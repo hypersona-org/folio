@@ -14,7 +14,7 @@ import { toggled, withDeck } from './links'
 import type { Details } from './details'
 import { shownTitle } from './details'
 import type { Reply, Suggestion } from './suggestions'
-import { DECK, DOCUMENT, EARLIER_TODOS, HOME, MENTIONS, TASKS_HOME, TITLE } from './vocab'
+import { COVER, DECK, DOCUMENT, EARLIER_TODOS, HOME, ICON, MENTIONS, TASKS_HOME, TITLE } from './vocab'
 
 /** A page: one Markdown file of the Document kind. */
 export interface Page {
@@ -83,16 +83,23 @@ export class LostAccess extends Error {}
 /** The key `Page.folder` holds for a page directly in the Docs folder. */
 export const HOME_KEY = 'home'
 
-type Body = FileData<{ title: string, mentions: string[] }>
+type PageFields = { title: string, mentions: string[], image: string, icon: string }
+type Body = FileData<PageFields>
 
-/** A Folio Docs page as a file: Markdown, with its title and mentions in its metadata. */
-export const documentKind: FileKind<{ title: string, mentions: string[] }> = {
+/**
+ * A Folio Docs page as a file: Markdown, with its title, mentions, cover and icon in its metadata. The cover is
+ * `schema:image` (a picture's IRI) and the icon `doc:icon` (an emoji): docs 1.0.0 does not declare them, but its
+ * metadata shape is open, so the server keeps them; docs 1.1.0 is to declare both (THU-794).
+ */
+export const documentKind: FileKind<PageFields> = {
   iri: DOCUMENT,
   name: 'Document',
   mediaType: 'text/markdown',
   details: {
     title: { iri: TITLE, kind: 'string', required: false, minLength: 1 },
     mentions: { iri: MENTIONS, kind: 'iri', required: false, many: true },
+    image: { iri: COVER, kind: 'iri', required: false },
+    icon: { iri: ICON, kind: 'string', required: false, minLength: 1 },
   },
 }
 
@@ -275,6 +282,16 @@ export class Library {
     this.pages.update(page.key, { title: title.trim() })
   }
 
+  /** Sets the page's cover, a picture's IRI, or takes it off. Only the metadata is written. */
+  setCover(page: Page, cover: string | undefined): void {
+    this.pages.update(page.key, { image: cover })
+  }
+
+  /** Sets the page's icon, an emoji, or takes it off. Only the metadata is written. */
+  setIcon(page: Page, icon: string | undefined): void {
+    this.pages.update(page.key, { icon: icon?.trim() || undefined })
+  }
+
   /** Records that the page mentions a person, in the page's metadata. */
   mention(page: Page, person: Person): void {
     const mentions = this.pages.rows.get(page.key)?.data.mentions ?? []
@@ -397,7 +414,12 @@ export class Library {
   }
 
   private pageOf(row: Row<Body>): Page {
-    const details: Details = { ...(row.data.title === undefined ? {} : { title: row.data.title }), mentions: row.data.mentions ?? [] }
+    const details: Details = {
+      ...(row.data.title === undefined ? {} : { title: row.data.title }),
+      mentions: row.data.mentions ?? [],
+      ...(row.data.image === undefined ? {} : { cover: row.data.image }),
+      ...(row.data.icon === undefined ? {} : { icon: row.data.icon }),
+    }
     const folder = row.elsewhere ? undefined : row.folder ?? HOME_KEY
     return {
       key: row.key,

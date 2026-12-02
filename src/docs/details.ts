@@ -2,6 +2,10 @@
 export interface Details {
   title?: string
   mentions: string[]
+  /** The page's cover: the IRI of a picture in the person's Hypersona, or of one of Folio's own covers. */
+  cover?: string
+  /** The page's icon: an emoji. */
+  icon?: string
 }
 
 /** The title a page shows: its stored title, else its first heading, else a placeholder. */

@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Editor, defaultValueCtx, editorViewCtx, parserCtx, rootCtx, schemaCtx } from '@milkdown/kit/core'
+import { Editor, defaultValueCtx, editorViewCtx, parserCtx, remarkStringifyOptionsCtx, rootCtx, schemaCtx } from '@milkdown/kit/core'
 import {
-  commonmark, createCodeBlockCommand, imageSchema, toggleEmphasisCommand, toggleInlineCodeCommand, toggleLinkCommand,
+  commonmark, createCodeBlockCommand, imageSchema, insertHrCommand, toggleEmphasisCommand, toggleInlineCodeCommand, toggleLinkCommand,
   toggleStrongCommand, turnIntoTextCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInHeadingCommand,
   wrapInOrderedListCommand,
 } from '@milkdown/kit/preset/commonmark'
-import { gfm, toggleStrikethroughCommand } from '@milkdown/kit/preset/gfm'
+import { gfm, insertTableCommand, toggleStrikethroughCommand } from '@milkdown/kit/preset/gfm'
+import { tableBlock, tableBlockConfig } from '@milkdown/kit/component/table-block'
+import { clipboard } from '@milkdown/kit/plugin/clipboard'
+import { cursor } from '@milkdown/kit/plugin/cursor'
+import { BlockProvider, block, blockSpec } from '@milkdown/kit/plugin/block'
+import { TextSelection } from '@milkdown/kit/prose/state'
+import { CellSelection } from '@milkdown/kit/prose/tables'
+import { wrapIn } from '@milkdown/kit/prose/commands'
+import { calloutSchema, remarkCallouts } from './callout'
+import type { CalloutKind } from './callout'
+import { TABLE_ICONS } from './table'
 import { history, undoCommand } from '@milkdown/kit/plugin/history'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/kit/utils'
@@ -89,6 +99,41 @@ function blockOf(state: EditorState, pos: number): { from: number, to: number } 
     return before === null ? undefined : { from: pos - before.nodeSize, to: pos }
   }
   return { from: $pos.before(1), to: $pos.after(1) }
+}
+
+/**
+ * The block handle (round v126): beside the block under the pointer, a + that adds a line below it and opens the slash
+ * menu, and a grip that drags the block up or down (Milkdown's block plugin moves it). Not on a phone, which has no
+ * pointer to rest on a block; there the slash menu and the phone row add blocks.
+ */
+function blockHandle(ctx: import('@milkdown/kit/ctx').Ctx) {
+  const handle = document.createElement('div')
+  handle.className = 'block-handle'
+  handle.setAttribute('data-show', 'false')
+  const add = document.createElement('button')
+  add.type = 'button'
+  add.className = 'block-add'
+  add.setAttribute('aria-label', 'Add a block below')
+  add.title = 'Add a block below'
+  add.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>'
+  const grip = document.createElement('span')
+  grip.className = 'block-grip'
+  grip.title = 'Drag to move'
+  grip.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>'
+  handle.append(add, grip)
+  const provider = new BlockProvider({ ctx, content: handle, getOffset: () => 6, getPlacement: () => 'left-start' })
+  add.addEventListener('mousedown', event => event.preventDefault())
+  add.addEventListener('click', () => {
+    const active = provider.active
+    const v = ctx.get(editorViewCtx)
+    if (active === null) return
+    const after = active.$pos.pos + active.node.nodeSize
+    const paragraph = v.state.schema.nodes.paragraph!.create(null, v.state.schema.text('/'))
+    const tr = v.state.tr.insert(after, paragraph)
+    v.dispatch(tr.setSelection(TextSelection.create(tr.doc, after + 2)).scrollIntoView())
+    v.focus()
+  })
+  return { update: () => provider.update(), destroy: () => provider.destroy() }
 }
 
 /** Blocks drawn while the editor was still being made, filled once it is there. */
@@ -449,7 +494,8 @@ const watching = $prose(() => new Plugin({
         emit('slash', undefined)
         return
       }
-      emit('formatting', formattingOf(v))
+      // A row or column of a table is selected: its own menu shows, not the formatting bar.
+      emit('formatting', v.state.selection instanceof CellSelection ? undefined : formattingOf(v))
       const { $from, empty } = v.state.selection
       const query = empty && $from.parent.type.name === 'paragraph' && $from.parentOffset === $from.parent.content.size ? slashQuery($from.parent.textContent) : undefined
       if (query === undefined) {
@@ -546,6 +592,10 @@ onMounted(async () => {
     .config((ctx) => {
       ctx.set(rootCtx, root.value!)
       ctx.set(defaultValueCtx, props.markdown)
+      // A divider is written `---`, as people type it.
+      ctx.update(remarkStringifyOptionsCtx, options => ({ ...options, rule: '-' as const }))
+      ctx.update(tableBlockConfig.key, config => ({ ...config, renderButton: type => TABLE_ICONS[type] }))
+      ctx.set(blockSpec.key, { view: () => blockHandle(ctx) })
       ctx.get(listenerCtx).markdownUpdated((_, markdown, previous) => {
         if (markdown !== previous) emit('change', markdown)
         reportIfChanged()
@@ -553,6 +603,12 @@ onMounted(async () => {
     })
     .use(commonmark)
     .use(gfm)
+    .use(remarkCallouts)
+    .use(calloutSchema)
+    .use(tableBlock)
+    .use(clipboard)
+    .use(block)
+    .use(cursor)
     .use(history)
     .use(listener)
     .use(tracking)
@@ -679,6 +735,35 @@ function format(what: Format | BlockKind, href?: string): void {
     case 'codeblock': run(createCodeBlockCommand); break
   }
   view()?.focus()
+}
+
+/**
+ * Puts in a block that is no kind of text: a table of three columns with a heading row and two rows (round v126), a
+ * divider, or a callout around the line the caret is on.
+ */
+function insertBlock(what: 'table' | 'divider' | 'callout', kind: CalloutKind = 'note'): void {
+  if (editor === undefined) return
+  if (what === 'table') editor.action(callCommand(insertTableCommand.key, { row: 3, col: 3 }))
+  else if (what === 'divider') editor.action(callCommand(insertHrCommand.key))
+  else {
+    const v = view()
+    const type = v?.state.schema.nodes.callout
+    if (v !== undefined && type !== undefined) wrapIn(type, { kind })(v.state, v.dispatch)
+  }
+  view()?.focus()
+}
+
+/** Changes the kind of the callout the caret is in. */
+function setCallout(kind: CalloutKind): void {
+  const v = view()
+  if (v === undefined) return
+  const { $from } = v.state.selection
+  for (let depth = $from.depth; depth > 0; depth--) {
+    if ($from.node(depth).type.name === 'callout') {
+      v.dispatch(v.state.tr.setNodeAttribute($from.before(depth), 'kind', kind))
+      return
+    }
+  }
 }
 
 /** Where the link the selection starts in begins and ends, when it starts in one. */
@@ -855,7 +940,7 @@ function undo(): void {
   view()?.focus()
 }
 
-defineExpose({ linkLine, forgetLine, syncTodos, removeTodoLine, undo, view, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
+defineExpose({ insertBlock, setCallout, linkLine, forgetLine, syncTodos, removeTodoLine, undo, view, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
 </script>
 
 <template>

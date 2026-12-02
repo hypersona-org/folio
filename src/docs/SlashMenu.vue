@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BarIcon from './BarIcon.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SlashItem } from './format'
 import { slashMatches } from './format'
@@ -93,7 +94,7 @@ const kind = (item: SlashItem) => `slash-${item.id}`
         @mouseenter="current = indexOf(item)"
         @click="emit('pick', item)"
       >
-        <span class="slash-glyph" aria-hidden="true">{{ item.glyph }}</span>
+        <span class="slash-glyph" aria-hidden="true"><BarIcon :name="item.glyph" :size="16" /></span>
         <span class="slash-text"><span class="slash-name">{{ item.name }}</span><span class="slash-hint">{{ item.hint }}</span></span>
         <kbd v-if="item.markdown" class="slash-md">{{ item.markdown }}</kbd>
       </button>
@@ -113,7 +114,7 @@ const kind = (item: SlashItem) => `slash-${item.id}`
         @mouseenter="current = indexOf(item)"
         @click="emit('pick', item)"
       >
-        <span class="slash-glyph" aria-hidden="true">{{ item.glyph }}</span>
+        <span class="slash-glyph" aria-hidden="true"><BarIcon :name="item.glyph" :size="16" /></span>
         <span class="slash-text"><span class="slash-name">{{ item.name }}</span><span class="slash-hint">{{ item.hint }}</span></span>
         <kbd v-if="item.markdown" class="slash-md">{{ item.markdown }}</kbd>
       </button>

@@ -22,6 +22,9 @@ export const CONFORMS_TO = 'http://purl.org/dc/terms/conformsTo'
 export const TITLE = 'http://purl.org/dc/terms/title'
 export const SCHEMA = 'https://schema.org/'
 export const MENTIONS = `${SCHEMA}mentions`
+/** A page's cover picture and its icon (round v126). Not declared in docs 1.0.0, kept as extra metadata until 1.1.0. */
+export const COVER = `${SCHEMA}image`
+export const ICON = `${DOC}icon`
 export const VCARD = 'http://www.w3.org/2006/vcard/ns#'
 export const XSD_DATETIME = 'http://www.w3.org/2001/XMLSchema#dateTime'
 
