@@ -87,6 +87,8 @@ const container = ref<string>()
 const text = ref('')
 const current = ref(0)
 const mode = ref<'slides' | 'markdown'>('slides')
+/** Round v129: on a desktop the Markdown and the live slide sit side by side, and a deck opens that way. */
+const split = computed(() => !phone.value && mode.value === 'markdown')
 const pending = computed<Suggestion[]>(() => store.suggestionsOn(deck.value))
 const media = shallowRef(new Map<string, ShownMedia>())
 const sizes = ref(new Map<string, number>())
@@ -136,6 +138,7 @@ const pane = ref<'side' | 'main'>('side')
 // The phone layout of the approved v53 frames (462:8883 and after): the slide first, a strip of slides under it, one
 // row of controls at the bottom, and sheets for inserting and for the deck panel.
 const phone = useMediaQuery('(max-width: 899px)')
+if (!phone.value) mode.value = 'markdown'
 const sheet = ref<'insert' | 'deck'>()
 const deckTab = ref<'suggestions' | 'attachments' | 'about'>('suggestions')
 const phoneMenu = ref(false)
@@ -777,7 +780,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
         </div>
 
         <div v-else class="body">
-          <SlideRail v-if="!phone" :slides="parsed.slides" :current="current" :suggested="suggestedSlides" @select="current = $event" @add="openPicker(undefined, $event)" />
+          <SlideRail v-if="!phone && !split" :slides="parsed.slides" :current="current" :suggested="suggestedSlides" @select="current = $event" @add="openPicker(undefined, $event)" />
 
           <section class="stage" aria-label="Slide">
             <div v-if="!phone" class="toolbar">
@@ -863,9 +866,30 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                   <span class="pager-sub">{{ previewHidden ? 'Tap to show the slide' : 'Follows the cursor. Tap to hide while typing.' }}</span>
                 </span>
               </button>
-              <MarkdownEditor ref="editor" :model-value="text" @update:model-value="edit" @cursor="onCursor" @focus="typing = $event" />
-              <div v-if="!phone" class="slide-card compact">
-                <SlideFrame :css="shown.css" :slide="shown.slides[current]" :media="media" :marks="marks" :label="`Slide ${current + 1}`" />
+              <div :class="{ split }">
+                <MarkdownEditor ref="editor" :model-value="text" @update:model-value="edit" @cursor="onCursor" @focus="typing = $event" />
+                <div v-if="!phone" class="split-preview">
+                  <div class="slide-card">
+                    <SlideFrame :css="shown.css" :slide="shown.slides[current]" :media="media" :marks="marks" :label="`Slide ${current + 1}`" />
+                  </div>
+                  <div class="pager split-pager">
+                    <Button variant="outline" size="icon" class="pager-step" aria-label="Previous slide" :disabled="current === 0" @click="go(-1)">
+                      ‹
+                    </Button>
+                    <p class="pager-where" aria-live="polite">
+                      <span class="pager-main">Slide {{ current + 1 }} of {{ slideCount }}</span>
+                      <span class="pager-sub">Follows the cursor</span>
+                    </p>
+                    <Button variant="outline" size="icon" class="pager-step" aria-label="Next slide" :disabled="current >= slideCount - 1" @click="go(1)">
+                      ›
+                    </Button>
+                  </div>
+                  <button v-if="pending.length > 0" type="button" class="split-suggest" @click="mode = 'slides'">
+                    <img src="./icons/agent.svg" alt="" width="20" height="20">
+                    <span>{{ agentName }} suggested {{ pending.length }} {{ pending.length === 1 ? 'change' : 'changes' }}</span>
+                    <span class="split-suggest-go">Review in Slides ›</span>
+                  </button>
+                </div>
               </div>
             </template>
             <button v-if="phone && mode === 'slides' && pending.length > 0" type="button" class="suggest-chip" @click="openDeckSheet('suggestions')">
@@ -876,7 +900,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
           </section>
 
           <DeckPanel
-            v-if="!phone"
+            v-if="!phone && !split"
             :placed="preview.placed"
             :stale="preview.stale"
             :attachments="attachments"
@@ -1427,8 +1451,47 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.08));
 }
 
-.slide-card.compact {
-  max-width: 420px;
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  flex: 1;
+  min-height: 0;
+}
+
+.split > .editor {
+  min-height: 0;
+}
+
+.split-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.split-pager {
+  justify-content: center;
+}
+
+.split-suggest {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid #e9e9e7;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+  color: #37352f;
+  text-align: left;
+  cursor: pointer;
+}
+
+.split-suggest-go {
+  margin-left: auto;
+  color: #5b4fe0;
+  font-weight: 500;
 }
 
 .notes {
@@ -1571,14 +1634,22 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   text-align: left;
 }
 
-.preview-strip .preview-text {
+.preview-strip:not(.folded) {
+  /* Round v129: the slide fills the width of the phone, its caption under it. */
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.preview-strip.folded .preview-text {
   align-items: flex-start;
 }
 
 .preview-slide {
-  width: 160px;
+  width: 100%;
   flex: none;
-  border-radius: 6px;
+  border-radius: 8px;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.06));
   overflow: hidden;
   background: #fbf8f3;
 }
