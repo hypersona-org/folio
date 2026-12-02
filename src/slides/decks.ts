@@ -5,7 +5,7 @@ import type { Row, Synced, SyncOptions, SyncStatus } from '@hypersona-org/sdk/sy
 import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
 import type { Suggestion as StoredSuggestion } from '@/generated/suggestion'
 import { suggestionShape } from '@/generated/suggestion'
-import { KINDS, MediaStore } from '@/suite/media'
+import { IMAGE, KIND_OF, KINDS, MediaStore } from '@/suite/media'
 import { parseDeck, starterDeck } from './deck'
 import type { Suggestion } from './tracked'
 
@@ -78,7 +78,7 @@ export class Decks {
   constructor(client: Client, fetchImpl: typeof globalThis.fetch, options: DecksOptions = {}) {
     this.client = client
     this.fetch = fetchImpl
-    this.media = new MediaStore(client, fetchImpl)
+    this.media = new MediaStore(client, fetchImpl, KIND_OF, { image: [IMAGE] })
     const shared = { onAuthRequired: () => options.onLost?.(), ...options.sync }
     this.decks = openFileSync(client, deckKind, { container: DECK_FOLDER, ...shared } as SyncOptions<Body>)
     this.suggestions = openSync(client, suggestionShape, { anywhere: true, ...shared } as SyncOptions<StoredSuggestion>)
