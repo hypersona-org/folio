@@ -167,6 +167,9 @@ export class Library {
    * and decks pages link to fill in afterwards (`linksRead`).
    */
   async open(): Promise<void> {
+    // The linked reads get their handlers first: when a required read fails, for example because the person left the
+    // page while it loaded, their failures are not left unhandled (iPhone Safari reports those as page errors).
+    const links = Promise.all(this.linked().map(synced => optional(synced.ready).catch(() => undefined)))
     try {
       await Promise.all(this.required().map(synced => synced.ready))
     }
@@ -177,7 +180,7 @@ export class Library {
     this.rebuild()
     // The to-dos and decks come after: they are read one by one, which takes seconds with a long to-do list, and the
     // pages do not wait for them. A 401 there reaches onLost through the sync's onAuthRequired.
-    void Promise.all(this.linked().map(synced => optional(synced.ready).catch(() => undefined))).then(() => {
+    void links.then(() => {
       this.state.linksRead = true
       this.rebuild()
     })
