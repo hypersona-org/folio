@@ -619,12 +619,18 @@ watch(() => page.value?.details.cover, async (cover) => {
 
 function setCover(cover: string | undefined) {
   choosing.value = undefined
-  if (page.value !== undefined) library.setCover(page.value, cover)
+  if (page.value === undefined) return
+  // A change the person made, so the top bar says Saved once it is stored.
+  wrote.value = true
+  library.setCover(page.value, cover)
 }
 
 function setIcon(icon: string | undefined) {
   choosing.value = undefined
-  if (page.value !== undefined) library.setIcon(page.value, icon)
+  if (page.value === undefined) return
+  // A change the person made, so the top bar says Saved once it is stored.
+  wrote.value = true
+  library.setIcon(page.value, icon)
 }
 
 let narrow: MediaQueryList | undefined

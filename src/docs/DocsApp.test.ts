@@ -356,6 +356,24 @@ describe('Folio Docs', () => {
     expect(wrapper!.find('.milkdown-table-block').exists()).toBe(true)
   })
 
+  it('puts a divider on a new empty line and keeps the line above it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { server, plan } = await openGarden()
+    const editor = wrapper!.findComponent(Editor)
+    const view = editor.vm.view()!
+    // A line, then a new empty line under it, as Enter makes one: the divider goes on the empty line.
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
+    view.dispatch(view.state.tr.insertText('Beds for this year.'))
+    view.dispatch(view.state.tr.split(view.state.selection.from))
+    view.dispatch(view.state.tr.insertText('/divider'))
+    editor.vm.clearSlash()
+    editor.vm.insertBlock('divider')
+    await settle()
+    await vi.advanceTimersByTimeAsync(1000)
+    await settle()
+    expect(server.body(plan)).toMatch(/Beds for this year\.\n\n---\n/)
+  })
+
   it('removes the cover and the icon again', async () => {
     const { server, plan } = await openGarden()
     await wrapper!.find('.add-cover').trigger('click')
