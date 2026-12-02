@@ -24,7 +24,7 @@ export interface Suggestion {
 export const suggestionShape: ShapeBinding<Suggestion> = {
   package: { slug: "docs", version: "1.0.0" },
   name: "Suggestion",
-  iri: "https://hypersona.org/shapehub/docs/1.0.0#Suggestion",
+  iri: "https://hypersona.org/shapehub/docs@1.0.0#Suggestion",
   targetClass: "https://hypersona.org/ns/docs#Suggestion",
   properties: {
     about: {"iri":"https://schema.org/about","kind":"iri","required":true},

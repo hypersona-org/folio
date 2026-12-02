@@ -17,7 +17,7 @@ export interface Event {
 export const eventShape: ShapeBinding<Event> = {
   package: { slug: "calendar", version: "1.0.0" },
   name: "Event",
-  iri: "https://hypersona.org/shapehub/calendar/1.0.0#Event",
+  iri: "https://hypersona.org/shapehub/calendar@1.0.0#Event",
   targetClass: "http://www.w3.org/2002/12/cal/ical#Vevent",
   properties: {
     summary: {"iri":"http://www.w3.org/2002/12/cal/ical#summary","kind":"string","required":true,"minLength":1},

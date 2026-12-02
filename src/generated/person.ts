@@ -19,7 +19,7 @@ export interface Person {
 export const personShape: ShapeBinding<Person> = {
   package: { slug: "people", version: "1.0.0" },
   name: "Person",
-  iri: "https://hypersona.org/shapehub/people/1.0.0#Person",
+  iri: "https://hypersona.org/shapehub/people@1.0.0#Person",
   targetClass: "http://www.w3.org/2006/vcard/ns#Individual",
   properties: {
     name: {"iri":"http://www.w3.org/2006/vcard/ns#fn","kind":"string","required":true,"minLength":1},

@@ -39,7 +39,7 @@ export interface Todo {
 export const todoShape: ShapeBinding<Todo> = {
   package: { slug: "todo", version: "1.4.0" },
   name: "Todo",
-  iri: "https://hypersona.org/shapehub/todo/1.4.0#Todo",
+  iri: "https://hypersona.org/shapehub/todo@1.4.0#Todo",
   targetClass: "https://schema.org/Action",
   properties: {
     name: {"iri":"https://schema.org/name","kind":"string","required":true,"minLength":1},

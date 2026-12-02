@@ -124,12 +124,12 @@ describe('Connect', () => {
     const kinds = details.flatMap(detail => detail.datatypes)
     expect(new Set(kinds).size).toBe(kinds.length)
     expect(kinds).toEqual(expect.arrayContaining([
-      'https://hypersona.org/shapehub/todo/1.4.0#Todo',
-      'https://hypersona.org/shapehub/todo/1.4.0#Status',
-      'https://hypersona.org/shapehub/docs/1.0.0#Document',
-      'https://hypersona.org/shapehub/docs/1.0.0#Deck',
+      'https://hypersona.org/shapehub/todo@1.4.0#Todo',
+      'https://hypersona.org/shapehub/todo@1.4.0#Status',
+      'https://hypersona.org/shapehub/docs@1.0.0#Document',
+      'https://hypersona.org/shapehub/docs@1.0.0#Deck',
     ]))
-    const todo = details.find(detail => detail.datatypes.includes('https://hypersona.org/shapehub/todo/1.4.0#Todo'))!
+    const todo = details.find(detail => detail.datatypes.includes('https://hypersona.org/shapehub/todo@1.4.0#Todo'))!
     expect(todo.actions).toEqual(['read', 'create', 'modify', 'delete'])
   })
 

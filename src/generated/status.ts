@@ -25,7 +25,7 @@ export interface Status {
 export const statusShape: ShapeBinding<Status> = {
   package: { slug: "todo", version: "1.4.0" },
   name: "Status",
-  iri: "https://hypersona.org/shapehub/todo/1.4.0#Status",
+  iri: "https://hypersona.org/shapehub/todo@1.4.0#Status",
   targetClass: "https://hypersona.org/ns/todo#Status",
   properties: {
     name: {"iri":"https://schema.org/name","kind":"string","required":true,"minLength":1},

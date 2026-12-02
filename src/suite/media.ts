@@ -10,7 +10,7 @@ import type { Quad } from 'n3'
  * grant on that kind opens the same bytes. Shared by Slides and Docs.
  */
 
-export const DOCS = 'https://hypersona.org/shapehub/docs/1.0.0#'
+export const DOCS = 'https://hypersona.org/shapehub/docs@1.0.0#'
 export const KINDS = {
   deck: `${DOCS}Deck`,
   document: `${DOCS}Document`,

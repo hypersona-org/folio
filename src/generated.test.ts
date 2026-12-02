@@ -15,7 +15,7 @@ it('keeps the generated binding in step with the shape documents (npm run genera
     '--context', here('../shape/Todo.context.jsonld'),
     '--slug', 'todo',
     '--version', '1.4.0',
-    '--iri', 'https://hypersona.org/shapehub/todo/1.4.0#Todo',
+    '--iri', 'https://hypersona.org/shapehub/todo@1.4.0#Todo',
     '--concepts', here('../shape/todo-status-1.1.0.jsonld'),
     '--import', '@hypersona-org/sdk',
     '--out', out,

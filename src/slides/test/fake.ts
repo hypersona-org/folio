@@ -22,7 +22,7 @@ export class SlidesFake extends FakeHypersona {
 
   /** Writes a deck the way an agent does over MCP: straight into a container, with the Deck kind. */
   agentWrites(container: string, markdown: string): string {
-    return this.declared(this.add({ kind: 'data', parent: container, body: markdown, mediaType: 'text/markdown', conformsTo: ['https://hypersona.org/shapehub/docs/1.0.0#Deck'] }))
+    return this.declared(this.add({ kind: 'data', parent: container, body: markdown, mediaType: 'text/markdown', conformsTo: ['https://hypersona.org/shapehub/docs@1.0.0#Deck'] }))
   }
 
   /** As the server does: the metadata says which kinds the resource declares, about it by its full IRI. */
@@ -41,7 +41,7 @@ export class SlidesFake extends FakeHypersona {
       kind: 'data',
       parent: folder,
       mediaType: 'text/turtle',
-      conformsTo: ['https://hypersona.org/shapehub/docs/1.0.0#Suggestion'],
+      conformsTo: ['https://hypersona.org/shapehub/docs@1.0.0#Suggestion'],
       body: `<urn:uuid:${crypto.randomUUID()}> a <${DOC}Suggestion> ; <https://schema.org/about> <${deck}>${facts === '' ? '' : ` ; ${facts}`} .`,
     }))
   }

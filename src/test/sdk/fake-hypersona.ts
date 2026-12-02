@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { compatibleWith } from '@hypersona-org/sdk'
 import { kindPlural } from './plural'
 
 /** What the server sends since the LWS drafts of 23 Nov 2026. */
@@ -15,15 +16,15 @@ const schema = JSON.parse(fixture('Todo.schema.json')) as object
 
 export const BASE = 'http://hypersona.test'
 export const PERSONA = 'persona-1'
-export const SHAPE = 'https://hypersona.org/shapehub/todo/1.0.0#Todo'
+export const SHAPE = 'https://hypersona.org/shapehub/todo@1.0.0#Todo'
 export const CONTEXT = `${BASE}/shapes/todo/1.0.0/Todo.context.jsonld`
 const SCHEMA = `${BASE}/shapes/todo/1.0.0/Todo.schema.json`
 const SEARCH = `${BASE}/p/${PERSONA}/types/search`
 export const HOMES = `${BASE}/p/${PERSONA}/types/homes`
 const CONFORMS_TO = 'http://purl.org/dc/terms/conformsTo'
 export const NOTIFICATIONS = `${BASE}/p/${PERSONA}/notifications`
-export const SUGGESTION = 'https://hypersona.org/shapehub/docs/1.0.0#Suggestion'
-export const DOCUMENT = 'https://hypersona.org/shapehub/docs/1.0.0#Document'
+export const SUGGESTION = 'https://hypersona.org/shapehub/docs@1.0.0#Suggestion'
+export const DOCUMENT = 'https://hypersona.org/shapehub/docs@1.0.0#Document'
 const KIND_NAMES: Record<string, string> = { [SHAPE]: 'Todo', [SUGGESTION]: 'Suggestion', [DOCUMENT]: 'Document' }
 const SUGGESTION_CONTEXT = `${BASE}/shapes/docs/1.0.0/Suggestion.context.jsonld`
 const SUGGESTION_SCHEMA = `${BASE}/shapes/docs/1.0.0/Suggestion.schema.json`
@@ -371,7 +372,7 @@ export class FakeHypersona {
     const filter = JSON.parse(request.body ?? '{}') as Record<string, (string | string[])[]>
     const wanted = filter[CONFORMS_TO] ?? []
     // As the server answers a search that names a kind the grant does not give: not found.
-    if (this.given !== undefined && wanted.flat().some(shape => !this.given!.includes(shape))) {
+    if (this.given !== undefined && wanted.flat().some(shape => !this.given!.some(granted => compatibleWith(granted, shape)))) {
       return problem(404)
     }
     const after = Number(new URL(request.url).searchParams.get('after') ?? 0)
@@ -381,7 +382,7 @@ export class FakeHypersona {
     if (after === 0) {
       this.firstBody = request.body
     }
-    const matches = this.indexed().filter(iri => wanted.every(group => [group].flat().some(shape => this.resources.get(iri)!.conformsTo.includes(shape))))
+    const matches = this.indexed().filter(iri => wanted.every(group => [group].flat().some(shape => this.resources.get(iri)!.conformsTo.some(held => compatibleWith(shape, held)))))
     const page = matches.slice(after, after + this.options.pageSize)
     const body = JSON.stringify({ type: 'ContainerPage', totalItems: matches.length, items: page.map(iri => this.item(iri)) })
     const etag = `"search-${after}-${page.map(iri => `${iri}@${this.resources.get(iri)!.version}`).join('|')}"`

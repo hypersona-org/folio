@@ -4,6 +4,7 @@ import suggestionContext from '../../../shape/Suggestion.context.jsonld?raw'
 import suggestionSchema from '../../../shape/Suggestion.schema.json?raw'
 import todoContext from '../../../shape/Todo.context.jsonld?raw'
 import todoSchema from '../../../shape/Todo.schema.json?raw'
+import { compatibleWith } from '@hypersona-org/sdk'
 
 /** What the server sends for a listing since the LWS drafts of 23 Nov 2026. */
 const LWS_JSON = 'application/ld+json; profile="https://www.w3.org/ns/lws/v1"'
@@ -113,7 +114,7 @@ export class StandIn {
       // As on the server: the groups are ANDed, and an inner array is a group whose kinds are ORed.
       const wanted = (JSON.parse(text ?? '{}') as Record<string, (string | string[])[]>)[CONFORMS_TO] ?? []
       const items = [...this.resources.entries()]
-        .filter(([, r]) => r.kind === 'file' && wanted.every(group => [group].flat().some(kind => r.conformsTo.includes(kind))))
+        .filter(([, r]) => r.kind === 'file' && wanted.every(group => [group].flat().some(kind => r.conformsTo.some(held => compatibleWith(kind, held)))))
         .map(([iri]) => this.item(iri))
       return json({ type: 'ContainerPage', totalItems: items.length, items }, 200, LWS_JSON)
     }
