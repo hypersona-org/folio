@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { Editor, defaultValueCtx, remarkStringifyOptionsCtx, rootCtx } from '@milkdown/kit/core'
+import { Editor, defaultValueCtx, editorViewCtx, remarkStringifyOptionsCtx, rootCtx } from '@milkdown/kit/core'
 import { commonmark } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
 import { getMarkdown } from '@milkdown/kit/utils'
-import { calloutOf, calloutSchema, remarkCallouts } from './callout'
+import { calloutOf, calloutSchema, kindOf, remarkCallouts } from './callout'
 
 let editor: Editor | undefined
 afterEach(async () => {
@@ -33,6 +33,19 @@ describe('callouts are GitHub alerts', () => {
     expect(markdown).toContain('> [!TIP]')
     expect(markdown).not.toContain('\\[')
     expect(markdown).toContain('> Water in the morning.')
+  })
+
+  it('reads a pasted callout of an unknown kind as a note, so nothing pasted is written as raw Markdown', async () => {
+    await roundTrip('Start.\n')
+    const view = editor!.ctx.get(editorViewCtx)
+    view.pasteHTML('<aside data-callout="X]\n\n<img src=x onerror=alert(1)>"><p>Pasted.</p></aside>')
+    const markdown = editor!.action(getMarkdown())
+    expect(markdown).toContain('> [!NOTE]')
+    expect(markdown).toContain('> Pasted.')
+    expect(markdown).not.toContain('<img')
+    expect(markdown).not.toContain('onerror')
+    expect(kindOf('Warning')).toBe('warning')
+    expect(kindOf('x]')).toBe('note')
   })
 
   it('leaves a plain quote a quote, and a marker in lower case is read too', async () => {

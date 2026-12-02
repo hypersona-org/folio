@@ -17,6 +17,12 @@ export const CALLOUT_NAMES: Record<CalloutKind, string> = {
   caution: 'Caution',
 }
 
+/** One of the five kinds, or `note` for anything else. */
+export function kindOf(value: string | undefined): CalloutKind {
+  const kind = value?.toLowerCase()
+  return (CALLOUT_KINDS as readonly string[]).includes(kind ?? '') ? kind as CalloutKind : 'note'
+}
+
 const MARKER = /^\[!(note|tip|important|warning|caution)\][ \t]*\n?/i
 
 interface MdNode {
@@ -67,7 +73,8 @@ export const calloutSchema = $nodeSchema('callout', () => ({
   attrs: { kind: { default: 'note' } },
   parseDOM: [{
     tag: 'aside[data-callout]',
-    getAttrs: (dom: HTMLElement) => ({ kind: dom.dataset.callout ?? 'note' }),
+    // Pasted HTML can carry any value here, and the kind is written back as raw Markdown: only the five kinds pass.
+    getAttrs: (dom: HTMLElement) => ({ kind: kindOf(dom.dataset.callout) }),
   }],
   toDOM: node => ['aside', { 'data-callout': String(node.attrs.kind), class: `callout callout-${String(node.attrs.kind)}` }, 0],
   parseMarkdown: {
@@ -81,7 +88,7 @@ export const calloutSchema = $nodeSchema('callout', () => ({
     runner: (state, node) => {
       // The marker as raw text on a line of its own, so it is not escaped, then the callout's blocks.
       state.openNode('blockquote')
-        .openNode('paragraph').addNode('html', undefined, `[!${String(node.attrs.kind).toUpperCase()}]`).closeNode()
+        .openNode('paragraph').addNode('html', undefined, `[!${kindOf(String(node.attrs.kind)).toUpperCase()}]`).closeNode()
         .next(node.content)
         .closeNode()
     },
