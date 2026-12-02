@@ -58,7 +58,12 @@ async function settle() {
   }
 }
 
-async function open(fake: SlidesFake) {
+/**
+ * Mounts Slides on `fake`. On a desktop a deck opens in the Markdown view, with the slide beside the editor (round
+ * v129); most tests here check the Slides view, with its rail and panel, so `open` switches to it unless `view` says
+ * otherwise. A phone opens on the Slides view anyway.
+ */
+async function open(fake: SlidesFake, view: 'slides' | 'markdown' = 'slides') {
   const client = createClient({ base: BASE, persona: PERSONA, fetch: fake.serve })
   const config: Config = { issuer: BASE, part: 'slides', parts: {} }
   const persona = { id: PERSONA, storage: `${BASE}/p/${PERSONA}/storage`, name: 'Personal' }
@@ -81,7 +86,17 @@ async function open(fake: SlidesFake) {
     global: { stubs: { SlideFrame: true }, provide: { [SUITE as symbol]: suite } },
   })
   await settle()
+  if (view === 'slides') await showView(wrapper, 'Slides')
   return wrapper
+}
+
+/** Picks a view in the desktop toolbar's Slides / Markdown switch, as a click does. */
+async function showView(w: VueWrapper, name: 'Slides' | 'Markdown') {
+  const tab = w.findAll('.toolbar [role="tab"]').find(t => t.text() === name)
+  if (tab === undefined) return
+  await tab.trigger('mousedown', { button: 0 })
+  await tab.trigger('click')
+  await settle()
 }
 
 const vm = (w: VueWrapper) => w.vm as unknown as { settle: () => Promise<void>, refresh: () => Promise<void> }
@@ -115,6 +130,7 @@ describe('Folio Slides', () => {
     const deck = [...fake.resources.entries()].find(([, r]) => r.conformsTo.includes(KINDS.deck))
     expect(deck).toBeDefined()
     expect(fake.metadataOf(deck![1].parent!)).toContain('"Slides"')
+    await showView(app, 'Slides')
     expect(titles(app)[0]).toBe('Untitled deck')
   })
 
@@ -137,6 +153,7 @@ describe('Folio Slides', () => {
     goOffline()
     await settle()
     expect(app.text()).not.toContain('could not read your decks')
+    await showView(app, 'Slides')
     expect(titles(app)[0]).toBe('Orchard plan')
     expect(app.find('.deck-name').text()).toBe('Orchard plan')
   })
@@ -163,6 +180,7 @@ describe('Folio Slides', () => {
     const deck = [...fake.resources.values()].find(r => r.conformsTo.includes(KINDS.deck))!
     expect(deck.body).toContain('theme: night')
     expect(deck.body).toContain('footer: Allotment season 2028')
+    await showView(app, 'Slides')
     expect(titles(app)).toEqual(['Allotment season 2028', 'This week', 'Blocked', 'Next week'])
     expect(app.find('.folio-pages').text()).toContain('Allotment season 2028')
   })
@@ -249,6 +267,33 @@ describe('Folio Slides', () => {
     const asks = [PARTS.slides.access].flat()
     expect(asks.find(ask => ask.datatypes.includes(KINDS.deck))?.actions).toEqual(['read', 'create', 'modify', 'delete'])
     expect(asks.find(ask => ask.datatypes.some(kind => kind.endsWith('#Suggestion')))?.actions).toEqual(['read', 'delete'])
+  })
+
+  it('opens a deck in the Markdown view on a desktop, with the slide beside the editor and no rail or panel (Figma v129)', async () => {
+    const fake = new SlidesFake()
+    fake.agentWrites(fake.root, AGENT_DECK)
+    const app = await open(fake, 'markdown')
+    expect(app.find('.toolbar [role="tab"][data-state="active"]').text()).toBe('Markdown')
+    expect(app.find('.split .editor').exists()).toBe(true)
+    expect(app.find('.split-preview .slide-card').exists()).toBe(true)
+    expect(app.find('.split-pager').text()).toContain('Slide 1 of 2')
+    expect(app.find('.rail').exists()).toBe(false)
+    expect(app.find('.panel').exists()).toBe(false)
+    await showView(app, 'Slides')
+    expect(app.find('.rail').exists()).toBe(true)
+    expect(app.find('.split').exists()).toBe(false)
+  })
+
+  it('says beside the slide that an agent suggested changes, and opens them in the Slides view (Figma v129)', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    fake.agentSuggests(iri, { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' })
+    const app = await open(fake, 'markdown')
+    expect(app.find('.split-suggest').text()).toContain('Claude suggested 1 change')
+    await app.find('.split-suggest').trigger('click')
+    await settle()
+    expect(app.find('.panel').exists()).toBe(true)
+    expect(app.findAll('.suggestion')).toHaveLength(1)
   })
 
   it('saves speaker notes into the deck\'s Markdown', async () => {
