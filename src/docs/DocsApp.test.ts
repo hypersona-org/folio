@@ -114,7 +114,7 @@ describe('Folio Docs', () => {
 
   it('opens the pages when Hypersona refuses the to-dos and decks, as with a grant from before Docs linked them', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    await openGarden(0, ['shapehub/todo/', 'docs/1.0.0#Deck'])
+    await openGarden(0, ['shapehub/todo', 'docs@1.0.0#Deck'])
     const page = wrapper!
     expect(page.find('.page-title').text()).toBe('Garden plan for spring')
     expect(page.find('.properties .mention').text()).toBe('Anna Peeters')
@@ -297,7 +297,7 @@ describe('Folio Docs', () => {
     const created = [...server.resources.entries()]
       .find(([key, r]) => r.kind === 'file' && server.resources.has(`${key}/meta`) && server.body(`${key}/meta`).includes('"Seed order"'))!
     expect(String(created[1].body)).toBe('')
-    expect(created[1].conformsTo).toEqual(['https://hypersona.org/shapehub/docs/1.0.0#Document'])
+    expect(created[1].conformsTo).toEqual(['https://hypersona.org/shapehub/docs@1.0.0#Document'])
     const meta = server.body(`${created[0]}/meta`)
     expect(meta).toContain(`<${created[0]}> <http://purl.org/dc/terms/conformsTo>`)
     expect(meta).toContain('"Seed order"')

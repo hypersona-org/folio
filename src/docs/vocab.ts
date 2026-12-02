@@ -1,19 +1,19 @@
 /** The kinds and terms Folio Docs reads and writes. All of them ship with the server (packages docs, files, people). */
-export const DOCS = 'https://hypersona.org/shapehub/docs/1.0.0#'
+export const DOCS = 'https://hypersona.org/shapehub/docs@1.0.0#'
 export const DOCUMENT = `${DOCS}Document`
 export const SUGGESTION = `${DOCS}Suggestion`
 /** Folio Slides decks: Docs reads their titles only, to link a page to one. */
 export const DECK = `${DOCS}Deck`
 /** Folio Tasks to-dos, in the version Tasks writes, and the earlier versions another app may have written. */
-export const TODO = 'https://hypersona.org/shapehub/todo/1.4.0#Todo'
+export const TODO = 'https://hypersona.org/shapehub/todo@1.4.0#Todo'
 export const EARLIER_TODOS = [
   'https://hypersona.org/shapehub/todo/1.3.0#Todo',
   'https://hypersona.org/shapehub/todo/1.2.0#Todo',
   'https://hypersona.org/shapehub/todo/1.1.0#Todo',
   'https://hypersona.org/shapehub/todo/1.0.0#Todo',
 ]
-export const IMAGE = 'https://hypersona.org/shapehub/files/1.0.0#Image'
-export const PERSON = 'https://hypersona.org/shapehub/people/1.0.0#Person'
+export const IMAGE = 'https://hypersona.org/shapehub/files@1.0.0#Image'
+export const PERSON = 'https://hypersona.org/shapehub/people@1.0.0#Person'
 
 /** Classes and predicates. */
 export const DOC = 'https://hypersona.org/ns/docs#'
