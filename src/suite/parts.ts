@@ -5,9 +5,9 @@ import { docsAccess } from '@/docs/access'
 import { SLIDES_ACCESS } from '@/slides/access'
 
 /**
- * The apps of the suite. Folio is one app at one address with one client and one consent: Tasks at `/`, Docs at
- * `/docs` and Slides at `/slides`. Chronicle is an app of its own at its own address (hypersona-org/chronicle); it is
- * listed here so the pages can link to it.
+ * The apps of the suite. Folio is one app at one address with one client and one consent: Tasks at `/tasks`, Docs
+ * at `/docs` and Slides at `/slides`; `/` is Folio's home. Chronicle is an app of its own at its own address
+ * (hypersona-org/chronicle); it is listed here so the pages can link to it.
  */
 export type PartId = 'tasks' | 'docs' | 'slides' | 'chronicle'
 

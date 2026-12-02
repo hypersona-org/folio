@@ -2,6 +2,8 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+// @ts-expect-error The build script is plain JavaScript, run by node after vite build.
+import { config } from '../../scripts/site.mjs'
 import FolioShell from './FolioShell.vue'
 import { PARTS } from './parts'
 import type { StoredDetails } from './stored'
@@ -209,5 +211,40 @@ describe('the quick switcher of the Folio shell', () => {
     await wrapper.get('button.folio-search').trigger('click')
     await nextTick()
     expect(options().map(option => option.getAttribute('aria-label'))).toEqual(['Garden plan, Page', 'Weekend, Page', 'Open Slides, App'])
+  })
+})
+
+describe('the Apps of the Folio sidebar, with the config the Pages build writes', () => {
+  // The same config.json scripts/site.mjs writes for folio.hypersona.org, here for the page's own address.
+  const pages = (part: string) => ({
+    ...suite,
+    config: { issuer: 'https://app.example', part, ...config({ issuer: 'https://app.example', url: window.location.origin }) },
+    part: PARTS[part as keyof typeof PARTS],
+  }) as unknown as Suite
+  const sidebar = (part: string, props: { finder?: Finder } = {}) => {
+    const wrapper = mount(FolioShell, { props, global: { provide: { [SUITE as symbol]: pages(part) } }, attachTo: document.body })
+    mounted.push(wrapper)
+    return wrapper
+  }
+  const links = (wrapper: ReturnType<typeof sidebar>) =>
+    wrapper.findAll('.folio-apps a.folio-nav').map(link => [link.text(), link.attributes('href')])
+
+  it.each([
+    ['docs', [['Tasks', '/tasks'], ['Slides', '/slides']]],
+    ['slides', [['Tasks', '/tasks'], ['Docs', '/docs']]],
+    ['tasks', [['Docs', '/docs'], ['Slides', '/slides']]],
+  ])('links each other part at its own path from %s, Tasks at /tasks and not at Folio\'s home', (part, expected) => {
+    expect(links(sidebar(part))).toEqual(expected)
+  })
+
+  it('opens the other parts at the same paths from the quick switcher', async () => {
+    const wrapper = sidebar('docs', { finder: () => [] })
+    await wrapper.get('button.folio-search').trigger('click')
+    await nextTick()
+    const apps = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].filter(option => option.getAttribute('aria-label')?.endsWith(', App'))
+    expect(apps.map(option => [option.getAttribute('aria-label'), option.getAttribute('href')])).toEqual([
+      ['Open Tasks, App', '/tasks'],
+      ['Open Slides, App', '/slides'],
+    ])
   })
 })
