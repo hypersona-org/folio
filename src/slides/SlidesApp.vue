@@ -87,7 +87,7 @@ const container = ref<string>()
 const text = ref('')
 const current = ref(0)
 const mode = ref<'slides' | 'markdown'>('slides')
-/** Round v125: on a desktop the Markdown and the live slide sit side by side, and a deck opens that way. */
+/** Round v129: on a desktop the Markdown and the live slide sit side by side, and a deck opens that way. */
 const split = computed(() => !phone.value && mode.value === 'markdown')
 const pending = computed<Suggestion[]>(() => store.suggestionsOn(deck.value))
 const media = shallowRef(new Map<string, ShownMedia>())
@@ -1635,7 +1635,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .preview-strip:not(.folded) {
-  /* Round v127: the slide fills the width of the phone, its caption under it. */
+  /* Round v129: the slide fills the width of the phone, its caption under it. */
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
