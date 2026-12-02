@@ -167,10 +167,10 @@ describe('formatting bar', () => {
 describe('slash menu', () => {
   const at = new DOMRect(344, 836, 1, 20)
 
-  it('groups the basic blocks and what comes from Hypersona, as the frame does', () => {
+  it('groups the basic blocks, with Table, Callout and Divider of round v126, and what comes from Hypersona', () => {
     wrapper = mount(SlashMenu, { props: { at, query: '' } })
     expect(wrapper.findAll('.format-label').map(l => l.text())).toEqual(['Basic blocks', 'From your Hypersona'])
-    expect(wrapper.findAll('.slash-name').map(n => n.text())).toEqual(['Heading 1', 'Heading 2', 'Bulleted list', 'To-do list', 'Quote', 'Code', 'Mention a person', 'Picture', 'Link to-dos'])
+    expect(wrapper.findAll('.slash-name').map(n => n.text())).toEqual(['Heading 1', 'Heading 2', 'Bulleted list', 'To-do list', 'Quote', 'Code', 'Table', 'Callout', 'Divider', 'Mention a person', 'Picture', 'Link to-dos'])
     expect(wrapper.find('.slash-item').classes()).toContain('current')
   })
 

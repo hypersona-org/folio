@@ -32,7 +32,7 @@ export const BLOCKS: { kind: BlockKind, name: string, glyph: string }[] = [
 ]
 
 /** What a slash menu item does: turn the block into a kind, or bring in a thing from the person's Hypersona. */
-export type SlashAction = { block: BlockKind } | { hypersona: 'mention' | 'picture' | 'todos' }
+export type SlashAction = { block: BlockKind } | { insert: 'table' | 'divider' | 'callout' } | { hypersona: 'mention' | 'picture' | 'todos' }
 
 export interface SlashItem {
   id: string
@@ -45,7 +45,7 @@ export interface SlashItem {
   action: SlashAction
 }
 
-/** The slash menu as frame 466:9285 draws it. Heading 3 and numbered lists are in the Text menu and in Markdown. */
+/** The slash menu as frame 466:9285 draws it, with Table, Callout and Divider from round v126. Heading 3 and numbered lists are in the Text menu and in Markdown. */
 export const SLASH_ITEMS: SlashItem[] = [
   { id: 'h1', name: 'Heading 1', hint: 'Big section heading', glyph: 'H1', markdown: '#', group: 'basic', action: { block: 'h1' } },
   { id: 'h2', name: 'Heading 2', hint: 'Medium section heading', glyph: 'H2', markdown: '##', group: 'basic', action: { block: 'h2' } },
@@ -53,6 +53,9 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'todo', name: 'To-do list', hint: 'Tick things off on the page', glyph: '☐', markdown: '[]', group: 'basic', action: { block: 'todo' } },
   { id: 'quote', name: 'Quote', hint: 'Set a passage apart', glyph: '❝', markdown: '>', group: 'basic', action: { block: 'quote' } },
   { id: 'code', name: 'Code', hint: 'Show code as it is', glyph: '</>', markdown: '```', group: 'basic', action: { block: 'codeblock' } },
+  { id: 'table', name: 'Table', hint: 'Rows and columns', glyph: '▦', markdown: '|', group: 'basic', action: { insert: 'table' } },
+  { id: 'callout', name: 'Callout', hint: 'Make a note stand out', glyph: 'ⓘ', markdown: '> [!NOTE]', group: 'basic', action: { insert: 'callout' } },
+  { id: 'divider', name: 'Divider', hint: 'A line between sections', glyph: '—', markdown: '---', group: 'basic', action: { insert: 'divider' } },
   { id: 'mention', name: 'Mention a person', hint: 'From your people', glyph: '@', markdown: '@', group: 'hypersona', action: { hypersona: 'mention' } },
   { id: 'picture', name: 'Picture', hint: 'From your pictures', glyph: '▣', group: 'hypersona', action: { hypersona: 'picture' } },
   { id: 'todos', name: 'Link to-dos', hint: 'From Folio Tasks', glyph: '☑', group: 'hypersona', action: { hypersona: 'todos' } },

@@ -18,6 +18,9 @@ import PeoplePicker from './PeoplePicker.vue'
 import LinkDialog from './LinkDialog.vue'
 import FormatBar from './FormatBar.vue'
 import SlashMenu from './SlashMenu.vue'
+import CoverPicker from './CoverPicker.vue'
+import IconPicker from './IconPicker.vue'
+import { ownCover } from './covers'
 import type { Formatting, SlashItem } from './format'
 import { slashMatches } from './format'
 import { dueTag, linkedLists, listTitle, sortMentions } from './links'
@@ -150,6 +153,10 @@ function pickSlash(item: SlashItem) {
   const action = item.action
   if ('block' in action) {
     editor.value?.format(action.block)
+    return
+  }
+  if ('insert' in action) {
+    editor.value?.insertBlock(action.insert)
     return
   }
   if (action.hypersona === 'mention') picker.value = at
@@ -601,6 +608,24 @@ async function loadImage(src: string): Promise<string | undefined> {
   }
 }
 
+/** The cover or icon picker that is open (round v126), and whether the person is choosing a picture as the cover. */
+const choosing = ref<'cover' | 'icon'>()
+const choosingCoverPicture = ref(false)
+const coverSrc = ref<string>()
+watch(() => page.value?.details.cover, async (cover) => {
+  coverSrc.value = cover === undefined ? undefined : (ownCover(cover) ?? await loadImage(cover))
+}, { immediate: true })
+
+function setCover(cover: string | undefined) {
+  choosing.value = undefined
+  if (page.value !== undefined) library.setCover(page.value, cover)
+}
+
+function setIcon(icon: string | undefined) {
+  choosing.value = undefined
+  if (page.value !== undefined) library.setIcon(page.value, icon)
+}
+
 let narrow: MediaQueryList | undefined
 const follow = () => (phone.value = narrow?.matches ?? false)
 
@@ -790,11 +815,44 @@ watch(() => state.suggestions, (list) => {
       </div>
       <div v-else class="body">
         <article class="sheet">
-          <div class="cover" aria-hidden="true">
-            <svg viewBox="0 0 1200 120" preserveAspectRatio="none"><path d="M0 120V92c160-40 330-52 520-30 180 20 330 18 480-8 80-14 150-18 200-14v80Z" fill="#93bf85" /><path d="M640 120c110-46 290-58 560-38v38Z" fill="#a9cf98" /></svg>
-            <span class="sun" />
+          <div v-if="coverSrc" class="cover has-picture">
+            <img :src="coverSrc" alt="">
+            <div class="cover-actions">
+              <Button type="button" variant="secondary" size="sm" class="change-cover" @click="choosing = 'cover'">
+                Change cover
+              </Button>
+            </div>
           </div>
-          <span class="page-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 21v-8m0 0c0-4-3-6-7-6 0 4 3 6 7 6Zm0-2c0-3 2.5-5 6-5 0 3.5-2.5 5-6 5Z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg></span>
+          <div class="page-head" :class="{ 'with-cover': coverSrc, 'with-icon': page.details.icon }">
+            <button v-if="page.details.icon" type="button" class="doc-icon" aria-label="Change icon" @click="choosing = 'icon'">
+              {{ page.details.icon }}
+            </button>
+            <div class="head-actions">
+              <Button v-if="!page.details.icon" type="button" variant="ghost" size="sm" class="add-icon text-(--f-muted)" @click="choosing = 'icon'">
+                ☺ Add icon
+              </Button>
+              <Button v-if="!coverSrc" type="button" variant="ghost" size="sm" class="add-cover text-(--f-muted)" @click="choosing = 'cover'">
+                ▣ Add cover
+              </Button>
+            </div>
+            <CoverPicker
+              v-if="choosing === 'cover'"
+              :phone="phone"
+              :has-cover="page.details.cover !== undefined"
+              @pick="iri => setCover(iri)"
+              @pictures="choosing = undefined; choosingCoverPicture = true"
+              @remove="setCover(undefined)"
+              @close="choosing = undefined"
+            />
+            <IconPicker
+              v-if="choosing === 'icon'"
+              :phone="phone"
+              :has-icon="page.details.icon !== undefined"
+              @pick="emoji => setIcon(emoji)"
+              @remove="setIcon(undefined)"
+              @close="choosing = undefined"
+            />
+          </div>
           <h1 v-if="!renaming" class="page-title" @dblclick="startRename">
             {{ page.title }}
           </h1>
@@ -916,6 +974,18 @@ watch(() => state.suggestions, (list) => {
       note="Folio sees your pictures because you allowed it in Hypersona. The page links to the file; nothing is copied."
       @choose="insertPicture"
       @close="addingPicture = false"
+    />
+    <AddMediaDialog
+      v-if="choosingCoverPicture && page"
+      title="Choose a cover"
+      insert-label="Use as cover"
+      :store="media"
+      :kinds="['image']"
+      start="image"
+      read-only
+      note="The page links to the picture as its cover; nothing is copied."
+      @choose="chosen => { choosingCoverPicture = false; if (chosen.kind !== 'link') setCover(chosen.iri) }"
+      @close="choosingCoverPicture = false"
     />
     <LinkDialog
       v-if="linking && page"
