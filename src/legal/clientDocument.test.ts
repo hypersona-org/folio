@@ -48,7 +48,7 @@ describe('the site the build writes for GitHub Pages', () => {
     expect(JSON.parse(read(built(PRODUCTION), 'config.json'))).toEqual({
       issuer: 'https://app.hypersona.org',
       parts: {
-        tasks: 'https://folio.hypersona.org',
+        tasks: 'https://folio.hypersona.org/tasks',
         docs: 'https://folio.hypersona.org/docs',
         slides: 'https://folio.hypersona.org/slides',
         chronicle: 'https://chronicle.hypersona.org',

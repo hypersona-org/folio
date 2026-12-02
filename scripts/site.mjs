@@ -51,7 +51,7 @@ export function config({ issuer, url, chronicle }) {
   return {
     issuer,
     parts: {
-      tasks: url,
+      tasks: `${url}/tasks`,
       docs: `${url}/docs`,
       slides: `${url}/slides`,
       ...(chronicle === undefined ? {} : { chronicle }),
