@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- The app's tile from the Folio sidebar (v45 384:10656), with its glyph from src/suite/icons/tasks.svg, at app icon size, drawn at 1.5 instead of 2. -->
+  <rect width="512" height="512" rx="112" fill="#6940a5"/>
+  <g transform="translate(136 136) scale(20)" fill="none">
+<path d="M1.5 8.5L2.5 9.5L4.5 7.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path d="M1.5 3.5L2.5 4.5L4.5 2.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path d="M6.5 3H10.5M6.5 6H10.5M6.5 9H10.5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+  </g>
+</svg>

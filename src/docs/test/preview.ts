@@ -1,0 +1,23 @@
+import '@fontsource-variable/inter'
+import '@fontsource-variable/bricolage-grotesque'
+import '@/style.css'
+// The same style sheets, in the same order, as the suite (src/main.ts): the apps share one page, so a class of one
+// app's sheet reaches the others, and the preview shows that as the suite does.
+import '@/suite/folio.css'
+import '@/tasks/tasks.css'
+import '@/tasks/dnd.css'
+import '@/suite/ui.css'
+import { createApp } from 'vue'
+import { garden } from './garden'
+import { docsHarness } from './mount'
+
+// Development only: shows Folio Docs on the synthetic garden story, without a server or a sign-in. With `?lines` the
+// beds are to-do lines that are Folio Tasks to-dos, and one line an agent wrote, as round v56 draws them.
+const { server, plan, todos } = garden()
+if (new URLSearchParams(window.location.search).has('lines')) {
+  const names = ['Order seed potatoes', 'Plant the garlic', 'Dig over bed 2']
+  const lines = names.map((name, i) => `- [${i === 2 ? 'x' : ' '}] [${name}](${todos[i]})`).join('\n')
+  server.change(plan, { body: `${server.body(plan)}\n${lines}\n- [ ] Clear the gutter on the shed\n` })
+}
+window.location.hash = encodeURIComponent(plan)
+createApp(docsHarness(server.fetch).Harness).mount('#app')

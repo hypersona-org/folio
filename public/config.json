@@ -1,0 +1,10 @@
+{
+  "issuer": "http://localhost:8080",
+  "clientId": "http://localhost:8080/clients/demo/folio",
+  "parts": {
+    "tasks": "http://localhost:5180/tasks",
+    "docs": "http://localhost:5180/docs",
+    "slides": "http://localhost:5180/slides",
+    "chronicle": "http://localhost:5183"
+  }
+}

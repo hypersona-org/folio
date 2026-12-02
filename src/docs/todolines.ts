@@ -1,0 +1,94 @@
+/**
+ * To-do lines in a page that are Folio Tasks to-dos (Figma round v56, approved 20 Nov 2026). A line stays a GitHub task
+ * list item in the Markdown, and its text is a link to the to-do's address: `- [ ] [Plant the garlic](https://…)`. The
+ * page's metadata mentions the same to-do (`schema:mentions`), which is the RDF statement; the link says which line it
+ * is. Every Markdown reader keeps the line readable, and an agent can follow the link.
+ */
+
+/** A task list item in the page's Markdown. */
+export interface TodoLine {
+  /** The line's number in the Markdown, from 0. */
+  line: number
+  checked: boolean
+  /** What the line says, without the link around it. */
+  text: string
+  /** The to-do's address, when the line is a link to one. */
+  iri?: string
+}
+
+const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]\s+(.*)$/
+const LINK = /\[((?:\\.|[^\]\\])*)\]\(<?([^()\s<>]+)>?\)/g
+
+/**
+ * The task list items of a page, in order, outside code blocks. A line belongs to a to-do when it links to exactly one
+ * address that `isTodo` accepts. That holds while the person is still changing the line's text, so a half-typed rename
+ * does not take the line from its to-do.
+ */
+export function todoLines(markdown: string, isTodo: (href: string) => boolean): TodoLine[] {
+  const lines: TodoLine[] = []
+  let fence: string | undefined
+  markdown.split('\n').forEach((source, line) => {
+    const opens = /^\s*(```|~~~)/.exec(source)
+    if (opens !== null) {
+      if (fence === undefined) fence = opens[1]
+      else if (source.trim().startsWith(fence)) fence = undefined
+      return
+    }
+    if (fence !== undefined) return
+    const task = TASK.exec(source)
+    if (task === null) return
+    const content = task[3]!.trim()
+    const links = [...content.matchAll(LINK)]
+    const todos = new Set(links.map(link => link[2]!).filter(isTodo))
+    const iri = todos.size === 1 ? [...todos][0]! : undefined
+    lines.push({
+      line,
+      checked: task[2] !== ' ',
+      text: iri === undefined ? content : unescape(content.replace(LINK, (_, text: string) => text)),
+      ...(iri === undefined ? {} : { iri }),
+    })
+  })
+  return lines
+}
+
+/** The to-dos that have a line in the page, in the order of their first line. */
+export function lineTodos(markdown: string, isTodo: (href: string) => boolean): string[] {
+  return [...new Set(todoLines(markdown, isTodo).flatMap(line => line.iri === undefined ? [] : [line.iri]))]
+}
+
+/** What the person changed on the to-do lines of a page, between two versions of its Markdown. */
+export interface LineChanges {
+  /** Lines that still link the same to-do, but say something else or are ticked differently now. */
+  changed: { iri: string, text: string, checked: boolean }[]
+  /** To-dos whose last line is gone: the page no longer mentions them, and they stay in Folio Tasks. */
+  removed: { iri: string, text: string }[]
+  /** To-dos that got a line, as when a line comes back with Undo. */
+  added: string[]
+}
+
+export function lineChanges(before: string, after: string, isTodo: (href: string) => boolean): LineChanges {
+  const first = (lines: TodoLine[]) => {
+    const found = new Map<string, TodoLine>()
+    for (const line of lines) if (line.iri !== undefined && !found.has(line.iri)) found.set(line.iri, line)
+    return found
+  }
+  const old = first(todoLines(before, isTodo))
+  const now = first(todoLines(after, isTodo))
+  const changes: LineChanges = { changed: [], removed: [], added: [] }
+  for (const [iri, line] of now) {
+    const was = old.get(iri)
+    if (was === undefined) changes.added.push(iri)
+    else if (was.text !== line.text || was.checked !== line.checked) changes.changed.push({ iri, text: line.text, checked: line.checked })
+  }
+  for (const [iri, line] of old) if (!now.has(iri)) changes.removed.push({ iri, text: line.text })
+  return changes
+}
+
+/** The Markdown link text for a to-do's name: brackets and backslashes are escaped, so the link stays one link. */
+export function linkText(name: string): string {
+  return name.replace(/[\\[\]]/g, match => `\\${match}`)
+}
+
+function unescape(text: string): string {
+  return text.replace(/\\(.)/g, '$1')
+}

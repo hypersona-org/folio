@@ -1,0 +1,198 @@
+import { createHash } from 'node:crypto'
+import { BASE, FakeHypersona, PERSONA } from './fake-hypersona'
+
+// FAKE OP: an in-memory fixture that mimics the shape of an OAuth discovery, authorize and token
+// exchange. It signs in nobody, shows no consent, validates no real identity and issues no real
+// token. Tests that use it prove SDK request building and response handling only. They are not
+// evidence that Hypersona's authorization server works or is secure.
+export const RESOURCE = `${BASE}/p/${PERSONA}`
+export const CLIENT_ID = 'fixture-client'
+export const REDIRECT_URI = 'http://localhost:5173/callback'
+export const ACCESS_TOKEN = 'fixture-access-token-not-a-real-credential'
+export const SUBJECT = `${BASE}/cid/${PERSONA}`
+export const STORAGE = `${BASE}/p/${PERSONA}/storage`
+
+interface IssuedCode {
+  challenge: string
+  redirectUri: string
+  resource: string
+  nonce: string
+  used: boolean
+}
+
+export interface FakeOpOptions {
+  /** Replace the issuer value in the metadata document. */
+  metadataIssuer?: string
+  /** Leave PKCE S256 out of the advertised methods. */
+  withoutS256?: boolean
+  /** Do not serve the protected-resource metadata. */
+  noResourceMetadata?: boolean
+  /** Make the token endpoint answer with this OAuth error. */
+  tokenError?: string
+  /** Advertise RFC 9207 support and add `iss` to authorization responses. */
+  issParameter?: boolean
+  /** Seconds the issued token is valid. */
+  expiresIn?: number
+  /** The client the fixture knows, in place of `CLIENT_ID`. */
+  clientId?: string
+  /** Replace claims of the ID token. */
+  idClaims?: Record<string, unknown>
+  /** Replace the `sub` of the ID token. */
+  subject?: string
+  /** Replace the identifier document served at the subject. */
+  cid?: unknown
+  /** Name a pushed authorization request endpoint in the metadata, or this value in its place. */
+  par?: true | unknown
+  /** Make the pushed authorization request endpoint answer with this body and status. */
+  parAnswer?: { status: number, body: unknown }
+  /** Issue a refresh token with each access token, rotated once as on the real server. */
+  refresh?: boolean
+}
+
+export class FakeOp {
+  readonly storage = new FakeHypersona()
+  readonly codes = new Map<string, IssuedCode>()
+  readonly requests: { url: string, method: string, headers: Headers, body?: string }[] = []
+  private issued = 0
+  private readonly options: FakeOpOptions
+  /** Pushed requests by `request_uri`: the form the client sent. */
+  readonly pushed = new Map<string, URLSearchParams>()
+  /** Refresh tokens issued, and whether each was used. Sending a used one again revokes them all, as the server does. */
+  readonly refreshTokens = new Map<string, { used: boolean }>()
+  /** Set when a used refresh token came back: every refresh token is refused from then on. */
+  revoked = false
+  /** Set to make the token endpoint unreachable, as with no network. */
+  offline = false
+
+  constructor(options: FakeOpOptions = {}) {
+    this.options = options
+  }
+
+  /** Stands in for the browser round trip: no sign-in, no consent, returns the redirect with a code. */
+  authorize(href: string): string {
+    const sent = new URL(href).searchParams
+    // A pushed request stands for the parameters the client pushed, as on the real server.
+    const params = this.pushed.get(sent.get('request_uri') ?? '') ?? sent
+    const code = `fixture-code-${++this.issued}`
+    this.codes.set(code, {
+      challenge: params.get('code_challenge') ?? '',
+      redirectUri: params.get('redirect_uri') ?? '',
+      resource: params.get('resource') ?? '',
+      nonce: params.get('nonce') ?? '',
+      used: false,
+    })
+    const redirect = new URL(params.get('redirect_uri') ?? REDIRECT_URI)
+    redirect.searchParams.set('code', code)
+    redirect.searchParams.set('state', params.get('state') ?? '')
+    if (this.options.issParameter) redirect.searchParams.set('iss', BASE)
+    return redirect.toString()
+  }
+
+  readonly fetch: typeof fetch = async (input, init = {}) => {
+    const url = String(input)
+    const headers = new Headers(init.headers)
+    const body = typeof init.body === 'string' ? init.body : init.body instanceof URLSearchParams ? init.body.toString() : undefined
+    this.requests.push({ url, method: init.method ?? 'GET', headers, body })
+    if (url === `${BASE}/.well-known/oauth-protected-resource/p/${PERSONA}`) {
+      return this.options.noResourceMetadata ? new Response('', { status: 404 }) : json({ resource: RESOURCE, authorization_servers: [BASE] })
+    }
+    if (url === `${BASE}/.well-known/oauth-authorization-server`) {
+      return json({
+        issuer: this.options.metadataIssuer ?? BASE,
+        authorization_endpoint: `${BASE}/authorize`,
+        token_endpoint: `${BASE}/token`,
+        ...(this.options.issParameter ? { authorization_response_iss_parameter_supported: true } : {}),
+        ...(this.options.par === undefined ? {} : { pushed_authorization_request_endpoint: this.options.par === true ? `${BASE}/par` : this.options.par }),
+        code_challenge_methods_supported: this.options.withoutS256 ? ['plain'] : ['S256'],
+      })
+    }
+    const other = this.options.subject
+    if (other !== undefined && other !== SUBJECT && other.startsWith(`${BASE}/cid/`) && url === other) {
+      // Another persona of the fixture, for switching: its storage is beside the first one's.
+      const id = other.slice(`${BASE}/cid/`.length)
+      return json({
+        '@context': ['https://www.w3.org/ns/cid/v1', 'https://www.w3.org/ns/lws/v1'],
+        id: other,
+        service: [{ type: 'https://www.w3.org/ns/lws#Storage', serviceEndpoint: `${BASE}/p/${id}/storage` }],
+      })
+    }
+    if (url === SUBJECT) {
+      return json(this.options.cid ?? {
+        '@context': ['https://www.w3.org/ns/cid/v1', 'https://www.w3.org/ns/lws/v1'],
+        id: SUBJECT,
+        service: [
+          { type: 'https://www.w3.org/ns/lws#OpenIdProvider', serviceEndpoint: BASE },
+          { type: 'https://www.w3.org/ns/lws#Storage', serviceEndpoint: STORAGE },
+        ],
+      })
+    }
+    if (url === `${BASE}/token`) {
+      if (this.offline) throw new TypeError('Failed to fetch')
+      const form = new URLSearchParams(body)
+      return form.get('grant_type') === 'refresh_token' ? this.refreshed(form) : this.token(form)
+    }
+    if (url === `${BASE}/par`) {
+      if (this.options.parAnswer) {
+        return json(this.options.parAnswer.body, this.options.parAnswer.status)
+      }
+      const requestUri = `urn:ietf:params:oauth:request_uri:fixture-${this.pushed.size + 1}`
+      this.pushed.set(requestUri, new URLSearchParams(body))
+      return json({ request_uri: requestUri, expires_in: 90 }, 201)
+    }
+    if (url.startsWith(`${BASE}/p/`) && headers.get('Authorization') !== `Bearer ${ACCESS_TOKEN}`) {
+      return new Response('', {
+        status: 401,
+        headers: { 'WWW-Authenticate': `Bearer resource_metadata="${BASE}/.well-known/oauth-protected-resource/p/${PERSONA}"` },
+      })
+    }
+    return this.storage.fetch(input, init)
+  }
+
+  private token(form: URLSearchParams): Response {
+    if (this.options.tokenError) {
+      return json({ error: this.options.tokenError, error_description: 'fixture refusal' }, 400)
+    }
+    const issued = this.codes.get(form.get('code') ?? '')
+    const challenge = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')
+    const valid = issued !== undefined && !issued.used && issued.challenge === challenge
+      && issued.redirectUri === form.get('redirect_uri') && issued.resource === (form.get('resource') ?? '')
+      && form.get('grant_type') === 'authorization_code' && form.get('client_id') === (this.options.clientId ?? CLIENT_ID)
+    if (!valid) {
+      return json({ error: 'invalid_grant' }, 400)
+    }
+    issued.used = true
+    // An unsigned fixture ID token: the SDK reads its claims, it does not verify a signature.
+    const claims = Buffer.from(JSON.stringify({ iss: BASE, aud: this.options.clientId ?? CLIENT_ID, sub: this.options.subject ?? SUBJECT, nonce: issued.nonce, ...this.options.idClaims })).toString('base64url')
+    return json({
+      access_token: ACCESS_TOKEN,
+      token_type: 'Bearer',
+      expires_in: this.options.expiresIn ?? 3600,
+      ...(issued.nonce === '' ? {} : { id_token: `fixture.${claims}.unsigned` }),
+      ...this.nextRefresh(),
+    })
+  }
+
+  private nextRefresh(): { refresh_token?: string } {
+    if (this.options.refresh !== true) return {}
+    const token = `fixture-refresh-${this.refreshTokens.size + 1}-not-a-real-credential`
+    this.refreshTokens.set(token, { used: false })
+    return { refresh_token: token }
+  }
+
+  private refreshed(form: URLSearchParams): Response {
+    const sent = this.refreshTokens.get(form.get('refresh_token') ?? '')
+    if (sent === undefined || this.revoked || form.get('client_id') !== (this.options.clientId ?? CLIENT_ID)) {
+      return json({ error: 'invalid_grant' }, 400)
+    }
+    if (sent.used) {
+      this.revoked = true
+      return json({ error: 'invalid_grant' }, 400)
+    }
+    sent.used = true
+    return json({ access_token: ACCESS_TOKEN, token_type: 'Bearer', expires_in: this.options.expiresIn ?? 3600, ...this.nextRefresh() })
+  }
+}
+
+function json(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
+}

@@ -1,0 +1,56 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "types": [
+      "vite/client",
+      "vite-plugin-pwa/client",
+      "node"
+    ],
+    "allowArbitraryExtensions": true,
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@hypersona-org/sdk": [
+        "../../packages/sdk/src/index.ts"
+      ],
+      "@hypersona-org/sdk/sync": [
+        "../../packages/sdk/src/sync.ts"
+      ],
+      "@hypersona-org/sdk/connect": [
+        "../../packages/sdk/src/connect.ts"
+      ],
+      "@tanstack/db": [
+        "./node_modules/@tanstack/db"
+      ],
+      "@tanstack/offline-transactions": [
+        "./node_modules/@tanstack/offline-transactions"
+      ],
+      "jsonld": [
+        "./node_modules/@types/jsonld"
+      ],
+      "jsonld/*": [
+        "./node_modules/@types/jsonld/*"
+      ],
+      "n3": [
+        "./node_modules/@types/n3"
+      ],
+      "ajv/*": [
+        "./node_modules/ajv/*"
+      ],
+      "ajv-formats": [
+        "./node_modules/ajv-formats"
+      ]
+    },
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.vue"
+  ]
+}

@@ -1,0 +1,393 @@
+<script setup lang="ts">
+import type { Component } from 'vue'
+import { computed, defineAsyncComponent, provide, reactive, ref, shallowRef, onBeforeUnmount, onMounted } from 'vue'
+import type { OAuthSession, PersonaChangedDetail, Remembered, SessionStore } from '@hypersona-org/sdk'
+import { PERSONA_CHANGED_EVENT } from '@hypersona-org/sdk'
+import BoardSkeleton from '@/components/BoardSkeleton.vue'
+import type { OpenOptions } from '@/notebook'
+import { LostAccess } from '@/notebook'
+import type { Config, Persona } from '@/session'
+import { clientFor, finish, isCallback, loadConfig, makeSession, persona as personaOf } from '@/session'
+import type { FolioPartId } from '@/suite/parts'
+import { PARTS, PATHS, isFolioPart, keepLastPart } from '@/suite/parts'
+import type { Suite } from '@/suite/suite'
+import { SUITE } from '@/suite/suite'
+import { moveToNewVersion } from '@/suite/version'
+import TasksApp from '@/tasks/TasksApp.vue'
+import SignedOut from '@/signed-out/SignedOut.vue'
+import { legalName } from '@/legal/path'
+
+/**
+ * A part's own chunk, loaded when the part opens. A page kept by an older service worker asks for the chunk of its own
+ * build, which a release has removed from the server: the page then moves to the newer build (suite/version.ts)
+ * instead of staying blank.
+ */
+function chunk(loader: () => Promise<Component | { default: Component }>): Component {
+  return defineAsyncComponent({
+    loader,
+    onError(error, _retry, fail) {
+      if (!moveToNewVersion()) fail()
+      else console.warn('Folio: a part of the app could not load, opening the newer version', error)
+    },
+  })
+}
+
+/** The terms, privacy notice and providers at /legal: loaded only when that address is opened. */
+const LegalPage = chunk(() => import('@/legal/LegalPage.vue'))
+
+/** The root component of each part of Folio. */
+const ROOTS: Record<FolioPartId, Component> = {
+  tasks: TasksApp,
+  // Loaded only on the docs part, so Tasks does not download the editor.
+  docs: chunk(() => import('@/docs/DocsApp.vue')),
+  // Marp and CodeMirror load only on the slides host.
+  slides: chunk(() => import('@/slides/SlidesApp.vue')),
+}
+
+const props = withDefaults(defineProps<{
+  /** Replace `fetch`, for tests. */
+  fetch?: typeof fetch
+  /** Where the session is kept between page loads. Default: this tab's session storage. */
+  store?: SessionStore
+  /** Where the app keeps where the to-dos live, so the next open is quicker. Default: this browser's local storage. */
+  remember?: Remembered
+  /** Sends the browser to Hypersona. Replaced in tests. */
+  go?: (href: string) => void
+  /**
+   * How often the to-dos are read again while no live stream is open, in milliseconds. 0 turns it off. Default: the
+   * SDK's, 30 seconds.
+   */
+  refreshMs?: number
+  /** Replaces where the device copy and the outbox are kept, for tests. */
+  sync?: OpenOptions['sync']
+  /** Picks the part instead of `/config.json`, for a local run (`?part=docs`, `VITE_PART`) and tests. */
+  part?: string
+}>(), {
+  go: (href: string) => window.location.assign(href),
+  refreshMs: undefined,
+})
+
+type Phase = 'starting' | 'welcome' | 'ready' | 'lost' | 'legal'
+
+/** How long the app waits before opening again after Hypersona could not be reached. */
+const RETRY_MS = 10_000
+
+const phase = ref<Phase>('starting')
+/** The legal document the address asks for (/legal/terms). It needs no connection, so nothing below runs for it. */
+const legal = typeof window === 'undefined' ? undefined : legalName(window.location.pathname)
+/** Back from Hypersona with a code: the part's frame shows while the connection finishes. */
+const connecting = typeof window !== 'undefined' && isCallback(window.location.href)
+const note = ref<string>()
+const busy = ref(false)
+const config = shallowRef<Config>()
+const session = shallowRef<OAuthSession>()
+const who = shallowRef<Persona>()
+/** The persona the person just switched to, for the "Now working in" note. */
+const switchedTo = ref<string>()
+/** What parts clear on this device before a disconnect. */
+const forgets: (() => unknown)[] = []
+
+const part = computed(() => PARTS[config.value?.part ?? 'tasks'])
+const root = computed(() => ROOTS[config.value?.part ?? 'tasks'])
+const client = computed(() => config.value && session.value && who.value
+  ? clientFor(config.value, session.value, who.value, props.fetch)
+  : undefined)
+
+function storage(): SessionStore | undefined {
+  if (props.store !== undefined) return props.store
+  try {
+    // Local storage keeps the connection when an installed app is closed and opened again, also without a network.
+    return window.localStorage
+  }
+  catch {
+    return undefined
+  }
+}
+
+function memory(): Remembered | undefined {
+  if (props.remember !== undefined) return props.remember
+  try {
+    return window.localStorage
+  }
+  catch {
+    return undefined
+  }
+}
+
+function override(): string | undefined {
+  if (props.part !== undefined) return props.part
+  const asked = new URL(window.location.href).searchParams.get('part') ?? import.meta.env.VITE_PART
+  return typeof asked === 'string' && asked !== '' ? asked : undefined
+}
+
+/** The persona another part of the suite opened this one with (`?persona=`), taken out of the address. */
+function handedOver(): string | undefined {
+  const url = new URL(window.location.href)
+  const id = url.searchParams.get('persona')
+  if (id === null) return undefined
+  url.searchParams.delete('persona')
+  window.history.replaceState(null, '', `${url.pathname}${url.search}`)
+  return /^[a-z0-9-]{1,64}$/.test(id) ? id : undefined
+}
+
+onMounted(async () => {
+  try {
+    config.value = await loadConfig(props.fetch, override(), window.location.pathname)
+    if (legal !== undefined) {
+      phase.value = 'legal'
+      return
+    }
+    // One page serves every part: the tab takes the part's name. An installed part takes it from its manifest.
+    document.title = config.value.home ? 'Folio' : PARTS[config.value.part].name
+    // The browser's bar takes the part's page colour; index.html starts with Folio's.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PARTS[config.value.part].background)
+    session.value = makeSession(config.value, window.location.origin, storage(), props.fetch)
+    session.value.addEventListener(PERSONA_CHANGED_EVENT, (event) => {
+      // A new page loads the new persona's data only, so nothing of the old one is left to clear.
+      switchedTo.value = (event as CustomEvent<PersonaChangedDetail>).detail.connection.name ?? 'another persona'
+    })
+    if (isCallback(window.location.href)) {
+      const href = window.location.href
+      // The code is single use: take it out of the address bar before anything else happens. Hypersona sends every
+      // part back to Folio's root; the part the person connected from opens again.
+      const from = cameFrom()
+      window.history.replaceState(null, '', from === undefined ? window.location.pathname : PATHS[from])
+      if (from !== undefined && props.part === undefined) config.value = { ...config.value, part: from, home: false }
+      if (await finish(session.value, href) === 'denied') {
+        note.value = 'Access wasn’t granted. Connect again when you’re ready.'
+      }
+    }
+    else {
+      // Opened from another part's switcher: connect to the same persona, unless this one already is.
+      const hint = handedOver()
+      if (hint !== undefined && personaOf(session.value)?.id !== hint) {
+        await connect(undefined, hint)
+        return
+      }
+    }
+    open()
+  }
+  catch (error) {
+    // A legal document is the same text whichever part this is, so it shows even when the settings cannot be read.
+    if (legal !== undefined) phase.value = 'legal'
+    else fail(error)
+  }
+})
+
+function open() {
+  who.value = session.value ? personaOf(session.value) : undefined
+  phase.value = config.value && session.value && who.value ? 'ready' : 'welcome'
+  if (phase.value === 'ready' && config.value !== undefined) {
+    // Folio's home opens the part used last; the address says which, so a reload stays there.
+    if (config.value.home) {
+      window.history.replaceState(null, '', `${PATHS[config.value.part]}${window.location.search}${window.location.hash}`)
+      config.value = { ...config.value, home: false }
+      document.title = PARTS[config.value.part].name
+    }
+    keepLastPart(config.value.part)
+  }
+}
+
+/**
+ * Set once Connect sent the browser to Hypersona. The pending request it saved must still be there when Hypersona sends
+ * the person back, so nothing on this page may end the session after that (THU-586).
+ */
+let leaving = false
+
+/**
+ * The person came back from Hypersona with Back, and the browser showed this page again as it was (back/forward cache).
+ * The trip is over, so a lost connection counts again.
+ */
+function shownAgain(event: PageTransitionEvent) {
+  if (event.persisted) leaving = false
+}
+
+onMounted(() => window.addEventListener('pageshow', shownAgain))
+onBeforeUnmount(() => window.removeEventListener('pageshow', shownAgain))
+
+/**
+ * True when what a part reports is about a connection that already ended here: the person disconnected (the part is
+ * gone, and its last reads may still come back refused) or Connect is under way. Ending the session then would drop the
+ * pending request, and Hypersona's answer would find "No authorization is in progress".
+ */
+function pastConnection(): boolean {
+  return leaving || phase.value === 'welcome'
+}
+
+function lose(onScreen: boolean) {
+  if (pastConnection()) return
+  // Connect again goes back to the same persona.
+  session.value?.disconnect({ keepPersona: true })
+  // With data on screen it stays, dimmed; with nothing to show yet, the person starts again.
+  phase.value = onScreen ? 'lost' : 'welcome'
+  if (!onScreen) {
+    note.value = `${part.value.name} lost its connection. Connect again to carry on.`
+  }
+}
+
+/**
+ * Hypersona could not be reached, or answered that it is busy or restarting: no network, a server going through a
+ * rollout, a 5xx or a 429. The connection is still good, so it is kept.
+ */
+function unreachable(error: unknown): boolean {
+  if (error instanceof TypeError) return true
+  const status = (error as { status?: unknown } | null)?.status
+  return typeof status === 'number' && (status >= 500 || status === 429 || status === 408)
+}
+
+/** Where the app counts its tries to open again, so a fault that is not the network does not reload forever. */
+const RETRIES_KEY = 'folio.retries'
+/** Tries in a row before the app stops and shows the error. About a minute at RETRY_MS. */
+const MAX_RETRIES = 6
+
+/** Counts one more try, unless the last one was long ago. False once the tries are used up. */
+function mayTryAgain(): boolean {
+  try {
+    const kept = JSON.parse(window.sessionStorage.getItem(RETRIES_KEY) ?? 'null') as { count?: unknown, at?: unknown } | null
+    const recent = typeof kept?.at === 'number' && Date.now() - kept.at < RETRY_MS * MAX_RETRIES * 2
+    const count = recent && typeof kept?.count === 'number' ? kept.count : 0
+    if (count >= MAX_RETRIES) return false
+    window.sessionStorage.setItem(RETRIES_KEY, JSON.stringify({ count: count + 1, at: Date.now() }))
+  }
+  catch {
+    // No session storage: try again; the reload is the browser's to stop.
+  }
+  return true
+}
+
+/** Opens the app again once Hypersona may be back: when the network returns, or after a short wait. */
+function tryAgainSoon() {
+  if (typeof window === 'undefined') return
+  const again = () => window.location.reload()
+  if (navigator.onLine === false) window.addEventListener('online', again, { once: true })
+  else window.setTimeout(again, RETRY_MS)
+}
+
+function fail(error: unknown) {
+  if (error instanceof LostAccess) {
+    lose(false)
+    return
+  }
+  phase.value = 'welcome'
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+  if (unreachable(error) && config.value === undefined) {
+    // Not even this app's own settings could be read: offline before the app was kept on this device.
+    if (offline || mayTryAgain()) {
+      note.value = 'This app can’t reach the network right now. It opens again once you’re back online.'
+      tryAgainSoon()
+      return
+    }
+  }
+  else if (unreachable(error) && session.value !== undefined && personaOf(session.value) !== undefined) {
+    // A network blip or a server restart is no reason to make the person connect again.
+    if (offline || mayTryAgain()) {
+      note.value = `${part.value.name} can’t reach Hypersona right now. You’re still connected; it tries again in a moment.`
+      tryAgainSoon()
+      return
+    }
+    // Tried for a while: the fault may be the app's own. Say what it is, and keep the connection.
+    note.value = `That didn’t work: ${error instanceof Error ? error.message : String(error)}`
+    return
+  }
+  session.value?.disconnect({ keepPersona: true })
+  note.value = `That didn’t work: ${error instanceof Error ? error.message : String(error)}`
+}
+
+/** Where the part the person connects from is kept during the trip to Hypersona, which sends them back to `/`. */
+const FROM_KEY = 'folio.connect.from'
+
+function rememberPart() {
+  try {
+    if (config.value !== undefined) window.sessionStorage.setItem(FROM_KEY, config.value.part)
+  }
+  catch {
+    // No session storage: the person comes back to Tasks.
+  }
+}
+
+/** The part Connect started from, once: the key is cleared as it is read. */
+function cameFrom(): FolioPartId | undefined {
+  try {
+    const from = window.sessionStorage.getItem(FROM_KEY)
+    window.sessionStorage.removeItem(FROM_KEY)
+    return isFolioPart(from) ? from : undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
+/** `ask` is Switch persona: Hypersona asks which persona, with the current one marked. */
+async function connect(persona?: 'ask', loginHint?: string) {
+  if (!session.value || busy.value) return
+  busy.value = true
+  note.value = undefined
+  try {
+    rememberPart()
+    const request = await session.value.start(persona === 'ask' ? { persona } : loginHint === undefined ? {} : { loginHint })
+    leaving = true
+    props.go(request.href)
+  }
+  catch (error) {
+    fail(error)
+  }
+  finally {
+    busy.value = false
+  }
+}
+
+function disconnect() {
+  forgets.splice(0).forEach(forget => void forget())
+  session.value?.disconnect()
+  who.value = undefined
+  note.value = undefined
+  phase.value = 'welcome'
+}
+
+function manage() {
+  window.open(`${config.value?.issuer}/admin/apps`, '_blank', 'noopener')
+}
+
+const suite = reactive({
+  config: computed(() => config.value!),
+  session: computed(() => session.value!),
+  persona: computed(() => who.value!),
+  part,
+  lost: computed(() => phase.value === 'lost'),
+  busy,
+  switchedTo,
+  lose: (onScreen: boolean) => lose(onScreen),
+  // A part's error after its connection ended here is not shown, and does not end the session again.
+  fail: (error: unknown) => {
+    if (!pastConnection()) fail(error)
+  },
+  connect: () => void connect(),
+  another: () => void connect('ask'),
+  manage,
+  disconnect,
+  onDisconnect: (forget: () => unknown) => { forgets.push(forget) },
+}) as unknown as Suite
+provide(SUITE, suite)
+
+/** Passed on to Folio Tasks, for tests. */
+const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refreshMs, sync: props.sync }))
+</script>
+
+<template>
+  <div class="app" :class="[`part-${config?.part ?? 'tasks'}`, { 'folio-part': phase !== 'welcome' && (config === undefined ? connecting : part.folio) }]">
+    <LegalPage v-if="phase === 'legal'" :name="legal ?? ''" :part="config?.part ?? 'tasks'" :config="config" />
+    <SignedOut v-else-if="phase === 'welcome'" :config="config" :part="config?.home ? 'home' : config?.part ?? 'tasks'" :note="note" :busy="busy" @connect="connect()" />
+    <component
+      :is="root"
+      v-else-if="(phase === 'ready' || phase === 'lost') && config && session && who && client"
+      :key="who.id"
+      :config="config"
+      :session="session"
+      :client="client"
+      :persona="who"
+      v-bind="config.part === 'tasks' ? tasksOptions : config.part === 'docs' ? { sync: props.sync } : {}"
+    />
+    <BoardSkeleton v-else-if="connecting && (config?.part ?? 'tasks') === 'tasks'" />
+    <p v-else class="starting" role="status" :aria-label="`Opening ${part.name}`" />
+  </div>
+</template>

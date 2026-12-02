@@ -1,0 +1,863 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Editor, defaultValueCtx, editorViewCtx, parserCtx, rootCtx, schemaCtx } from '@milkdown/kit/core'
+import {
+  commonmark, createCodeBlockCommand, imageSchema, toggleEmphasisCommand, toggleInlineCodeCommand, toggleLinkCommand,
+  toggleStrongCommand, turnIntoTextCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInHeadingCommand,
+  wrapInOrderedListCommand,
+} from '@milkdown/kit/preset/commonmark'
+import { gfm, toggleStrikethroughCommand } from '@milkdown/kit/preset/gfm'
+import { history, undoCommand } from '@milkdown/kit/plugin/history'
+import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
+import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/kit/utils'
+import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
+import type { EditorState } from '@milkdown/kit/prose/state'
+import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
+import type { EditorView } from '@milkdown/kit/prose/view'
+import { DOMSerializer } from '@milkdown/kit/prose/model'
+import type { Node } from '@milkdown/kit/prose/model'
+import type { Person } from './library'
+import type { LinkedTodo } from './links'
+import { dueTag, listTitle } from './links'
+import type { Suggestion } from './suggestions'
+import { apply, kindOf } from './suggestions'
+import type { Tracked } from './track'
+import { readable, track } from './track'
+import type { BlockKind, Format, Formatting } from './format'
+import { slashQuery } from './format'
+
+const props = defineProps<{
+  markdown: string
+  suggestions: Suggestion[]
+  people: Person[]
+  /** The suggestion whose popover is open, drawn a little stronger. */
+  active?: string
+  /** Loads a picture stored in Hypersona and answers an address the page may show, or undefined. */
+  loadImage: (src: string) => Promise<string | undefined>
+  /** True while the slash menu is open: the arrow keys, Enter and Esc go to it. */
+  slashOpen?: boolean
+  /** The to-dos of Folio Tasks, read live: a to-do line that links to one shows and ticks as it is there (round v56). */
+  todos?: LinkedTodo[]
+  /** The titles of the Folio Tasks lists, by container, once they were read. */
+  lists?: Map<string, string>
+  /** True once the to-dos were read, or could not be: until then a linked line says nothing about where it is. */
+  todosRead?: boolean
+  /** The service's address: a to-do line is a link to a to-do stored there. */
+  base?: string
+}>()
+
+const emit = defineEmits<{
+  /** The editor is made and shows the page. */
+  ready: []
+  /** The person changed the page. Never sent for opening a page. */
+  change: [markdown: string]
+  /** The person clicked a tracked change. */
+  select: [suggestion: Suggestion, at: DOMRect]
+  /** The person typed @: the caret's place, for the people picker. */
+  mention: [at: DOMRect]
+  /** Every suggestion whose text is no longer in the page, each time the page or the suggestions change. */
+  stale: [suggestions: Suggestion[]]
+  /** What the selection is now, for the formatting controls: undefined when the editor has no focus. */
+  formatting: [state: Formatting | undefined]
+  /** A paragraph that holds only `/` and a filter: where it is and the filter. Undefined once it is not. */
+  slash: [at: { rect: DOMRect, query: string } | undefined]
+  /** A key for the open slash menu. */
+  slashKey: [key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape']
+  /**
+   * The person typed or changed a to-do line that is no to-do yet, and left it: its text, to add it to Folio Tasks, and
+   * a key that finds the line again for `linkLine`, whatever its text is by then.
+   */
+  typedTodo: [text: string, line: string]
+  /** The person ticked a to-do line, or took the tick off. */
+  tick: [todo: string, done: boolean]
+  /** The person opened the menu of a to-do line. */
+  todoMenu: [todo: string, at: DOMRect]
+}>()
+
+const root = ref<HTMLElement>()
+let editor: Editor | undefined
+const key = new PluginKey<Tracked[]>('folio-track')
+
+function view(): EditorView | undefined {
+  return editor?.action(ctx => ctx.get(editorViewCtx))
+}
+
+function blockOf(state: EditorState, pos: number): { from: number, to: number } | undefined {
+  const $pos = state.doc.resolve(Math.min(pos, state.doc.content.size))
+  if ($pos.depth === 0) {
+    const before = $pos.nodeBefore
+    return before === null ? undefined : { from: pos - before.nodeSize, to: pos }
+  }
+  return { from: $pos.before(1), to: $pos.after(1) }
+}
+
+/** Blocks drawn while the editor was still being made, filled once it is there. */
+const unfilled: (() => void)[] = []
+
+function renderMarkdown(markdown: string): HTMLElement {
+  const box = document.createElement('div')
+  box.className = 'tc-ins-block'
+  box.contentEditable = 'false'
+  const fill = () => editor!.action((ctx) => {
+    const parsed = ctx.get(parserCtx)(markdown) as Node
+    box.append(DOMSerializer.fromSchema(ctx.get(schemaCtx)).serializeFragment(parsed.content))
+  })
+  if (editor === undefined) unfilled.push(fill)
+  else fill()
+  return box
+}
+
+function decorations(state: EditorState): DecorationSet {
+  const tracked = key.getState(state) ?? []
+  const found: Decoration[] = []
+  for (const t of tracked) {
+    const id = t.suggestion.id
+    const active = props.active === id ? ' tc-active' : ''
+    const attrs = { 'data-suggestion': id }
+    if (t.blockAt !== undefined) {
+      found.push(Decoration.widget(t.blockAt, () => {
+        const box = renderMarkdown(t.suggestion.after ?? '')
+        box.setAttribute('data-suggestion', id)
+        box.className += active
+        return box
+      }, { side: 1, key: `${id}:${t.suggestion.after}${active}` }))
+      continue
+    }
+    if (t.to > t.from) found.push(Decoration.inline(t.from, t.to, { class: `tc-del${active}`, ...attrs }))
+    if (kindOf(t.suggestion) !== 'remove') {
+      found.push(Decoration.widget(t.to, () => {
+        const span = document.createElement('ins')
+        span.className = `tc-ins${active}`
+        span.contentEditable = 'false'
+        span.setAttribute('data-suggestion', id)
+        span.textContent = `${t.to > t.from ? ' ' : ''}${readable(t.suggestion.after ?? '')}`
+        return span
+      }, { side: 1, key: `${id}:${t.suggestion.after}${active}` }))
+    }
+    const block = blockOf(state, t.from)
+    if (block !== undefined) found.push(Decoration.node(block.from, block.to, { class: 'tc-changed' }))
+  }
+  // A link to a person the app knows is a mention.
+  const people = new Set(props.people.map(p => p.id))
+  state.doc.descendants((node, pos) => {
+    if (!node.isText) return true
+    const link = node.marks.find(mark => mark.type.name === 'link')
+    if (link !== undefined && people.has(String(link.attrs.href))) {
+      found.push(Decoration.inline(pos, pos + node.nodeSize, { class: 'mention' }))
+    }
+    return false
+  })
+  found.push(...todoDecorations(state))
+  return DecorationSet.create(state.doc, found)
+}
+
+/**
+ * The to-do a task list item belongs to: its text links to exactly one address in the service that is not a person.
+ * The link covers the whole text once the person leaves the line; while they change it, part of it is enough.
+ */
+function linkedTodo(item: Node): string | undefined {
+  const paragraph = item.firstChild
+  if (paragraph === null || paragraph.type.name !== 'paragraph' || props.base === undefined) return undefined
+  const people = new Set(props.people.map(p => p.id))
+  const found = new Set<string>()
+  paragraph.descendants((child) => {
+    const link = child.isText ? child.marks.find(mark => mark.type.name === 'link') : undefined
+    const href = link === undefined ? undefined : String(link.attrs.href)
+    if (href !== undefined && href.startsWith(`${props.base}/`) && !people.has(href)) found.add(href)
+    return true
+  })
+  return found.size === 1 ? [...found][0] : undefined
+}
+
+/** True when the link to the to-do covers all of the line's text. */
+function wholeLine(item: Node, todo: string): boolean {
+  let whole = true
+  item.firstChild?.descendants((child) => {
+    if (child.isText && !child.marks.some(mark => mark.type.name === 'link' && String(mark.attrs.href) === todo)) whole = false
+    return true
+  })
+  return whole
+}
+
+/** Every task list item in the page, with where it starts. */
+function taskItems(doc: Node): { pos: number, node: Node }[] {
+  const items: { pos: number, node: Node }[] = []
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'code_block') return false
+    if (node.type.name === 'list_item' && node.attrs.checked != null) items.push({ pos, node })
+    return true
+  })
+  return items
+}
+
+/** The task list item the caret is in, by where it starts. */
+function taskItemAt(state: EditorState): number | undefined {
+  const { $from } = state.selection
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const node = $from.node(depth)
+    if (node.type.name === 'list_item') return node.attrs.checked != null ? $from.before(depth) : undefined
+  }
+  return undefined
+}
+
+/**
+ * How to-do lines look (round v56): a line that is a Folio Tasks to-do has the round tick of Tasks, its due date and its
+ * list after the text, and a menu; it ticks as the to-do is. A line that is no to-do yet keeps a square box, and says so
+ * once the caret is elsewhere.
+ */
+function todoDecorations(state: EditorState): Decoration[] {
+  const found: Decoration[] = []
+  const todos = new Map((props.todos ?? []).map(todo => [todo.id, todo]))
+  const here = taskItemAt(state)
+  for (const { pos, node } of taskItems(state.doc)) {
+    const paragraph = node.firstChild
+    if (paragraph === null || paragraph.type.name !== 'paragraph') continue
+    const end = pos + 1 + paragraph.nodeSize - 1
+    // The tags go after the line's paragraph, not in it: a widget at the end of the text takes End and the caret there.
+    const after = pos + 1 + paragraph.nodeSize
+    const iri = linkedTodo(node)
+    if (iri === undefined) {
+      found.push(Decoration.node(pos, pos + node.nodeSize, { class: 'todo-line todo-plain' }))
+      if (pos !== here && paragraph.textContent.trim() !== '') {
+        found.push(Decoration.widget(after, () => meta([['todo-not-yet', 'Not in Tasks yet']]), { side: -1, key: 'not-yet', ignoreSelection: true }))
+      }
+      continue
+    }
+    const todo = todos.get(iri)
+    const done = todo?.done ?? node.attrs.checked === true
+    found.push(Decoration.node(pos, pos + node.nodeSize, { 'class': `todo-line todo-linked${done ? ' todo-done' : ''}`, 'data-todo': iri, 'data-done': String(done) }))
+    found.push(Decoration.inline(pos + 1, end, { class: 'todo-link' }))
+    if (!props.todosRead) continue
+    const parts: [string, string][] = []
+    if (todo === undefined) parts.push(['todo-gone', 'Not shared with Folio'])
+    else {
+      if (todo.due !== undefined && !todo.done) {
+        const tag = dueTag(todo.due)
+        parts.push([`due-tag ${tag.tone}`, tag.label])
+      }
+      if (props.lists !== undefined) parts.push(['todo-list', listTitle(todo, props.lists)])
+    }
+    const key = `${iri}:${parts.map(p => p.join('=')).join('|')}`
+    found.push(Decoration.widget(after, () => meta(parts, todo === undefined ? undefined : iri), { side: -1, key, ignoreSelection: true }))
+  }
+  return found
+}
+
+/** What shows after a to-do line's text: tags, and the menu button of a to-do. */
+function meta(parts: [string, string][], menuFor?: string): HTMLElement {
+  const box = document.createElement('span')
+  box.className = 'todo-meta'
+  box.contentEditable = 'false'
+  for (const [className, text] of parts) {
+    const span = document.createElement('span')
+    span.className = className
+    if (className === 'todo-list') {
+      const glyph = document.createElement('span')
+      glyph.className = 'list-glyph'
+      glyph.setAttribute('aria-hidden', 'true')
+      span.append(glyph)
+    }
+    span.append(text)
+    box.append(span)
+  }
+  if (menuFor !== undefined) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'todo-menu-button'
+    button.setAttribute('aria-label', 'To-do menu')
+    button.setAttribute('data-todo-menu', menuFor)
+    button.textContent = '⋯'
+    box.append(button)
+  }
+  return box
+}
+
+/** Marks a change Docs makes to keep to-do lines as their to-dos are: it is not the person typing in the line. */
+const syncing = 'folio-todo-sync'
+
+interface Leaving {
+  /** The task list item the caret is in. */
+  item?: number | undefined
+  /** True once the person changed the page while the caret was in that item. */
+  edited: boolean
+  /** The item the caret just left after changing it. */
+  left?: number | undefined
+  /** Lines being added to Folio Tasks, by key, where they are now: the key finds a line whose text changed since. */
+  adding: ReadonlyMap<string, number>
+  /** The line just left that became one of `adding`, to report once. */
+  added?: { key: string, text: string } | undefined
+}
+
+const lineKey = new PluginKey<Leaving>('folio-todo-lines')
+/** Meta of the change that ends the adding of one line, linked or not: its key. */
+const addedKey = new PluginKey('folio-todo-added')
+
+/** The text of a to-do line that is no to-do yet, when the person typed one there. */
+function typedAt(state: EditorState, pos: number): string | undefined {
+  const node = state.doc.nodeAt(pos)
+  if (node === null || node.type.name !== 'list_item' || node.attrs.checked == null || linkedTodo(node) !== undefined) return undefined
+  const text = node.firstChild?.type.name === 'paragraph' ? node.firstChild.textContent.trim() : ''
+  return text === '' ? undefined : text
+}
+
+/**
+ * Notices when the person leaves a to-do line they typed or changed, so the page can add it to Folio Tasks (Laurens,
+ * 20 Nov 2026: lines the person types in Docs, never lines an agent wrote until the person edits them).
+ */
+const todoLines = $prose(() => new Plugin<Leaving>({
+  key: lineKey,
+  state: {
+    init: () => ({ edited: false, adding: new Map() }),
+    apply: (tr, value, _old, state) => {
+      const mapped = value.item === undefined || tr.mapping.mapResult(value.item).deleted ? undefined : tr.mapping.map(value.item)
+      const typed = tr.docChanged && tr.getMeta(syncing) !== true
+      const now = taskItemAt(state)
+      // A line being added keeps its key while the person types in it or around it; a line deleted drops it.
+      const adding = new Map<string, number>()
+      const done = tr.getMeta(addedKey) as string | undefined
+      for (const [key, pos] of value.adding) {
+        const result = tr.mapping.mapResult(pos)
+        if (!result.deleted && key !== done) adding.set(key, result.pos)
+      }
+      let next: Omit<Leaving, 'adding'>
+      if (tr.getMeta(lineKey) === 'blur') next = { item: now, edited: false, left: value.edited ? mapped : undefined }
+      else if (now !== undefined && now === mapped) next = { item: now, edited: value.edited || typed }
+      // The caret is in another line now. A change that put it there (Enter, or making a line a to-do) counts for it.
+      else next = { item: now, edited: typed && now !== undefined, left: value.edited ? mapped : undefined }
+      const text = next.left === undefined ? undefined : typedAt(state, next.left)
+      if (next.left === undefined || text === undefined || [...adding.values()].includes(next.left)) return { ...next, adding }
+      // Left again while it is being added: it is the same line, so the same to-do.
+      const key = crypto.randomUUID()
+      adding.set(key, next.left)
+      return { ...next, adding, added: { key, text } }
+    },
+  },
+  view: () => {
+    let reported: Leaving | undefined
+    return {
+      update: (v) => {
+        const value = lineKey.getState(v.state)
+        if (value === undefined || value === reported || value.left === undefined) return
+        reported = value
+        if (value.added !== undefined) {
+          emit('typedTodo', value.added.text, value.added.key)
+          return
+        }
+        // A line that is being added already: `linkLine` links it once its to-do is stored.
+        if (typedAt(v.state, value.left) !== undefined) return
+        // A to-do line the person renamed: the link covers its new text again, so the to-do takes that name.
+        const node = v.state.doc.nodeAt(value.left)
+        const todo = node === null ? undefined : linkedTodo(node)
+        if (node === null || todo === undefined || wholeLine(node, todo)) return
+        const from = value.left + 2
+        const to = from + node.firstChild!.content.size
+        const link = v.state.schema.marks.link!.create({ href: todo })
+        setTimeout(() => quietly(v, v.state.tr.removeMark(from, to, link.type).addMark(from, to, link)), 0)
+      },
+    }
+  },
+  props: {
+    handleDOMEvents: {
+      blur: (v) => {
+        setTimeout(() => {
+          if (!v.hasFocus() && !inControls() && lineKey.getState(v.state)?.edited) v.dispatch(v.state.tr.setMeta(lineKey, 'blur'))
+        }, 0)
+        return false
+      },
+    },
+  },
+}))
+
+const tracking = $prose(() => new Plugin<Tracked[]>({
+  key,
+  state: {
+    init: (_, state) => track(state.doc, props.suggestions),
+    apply: (tr, old, _, state) => (tr.docChanged || tr.getMeta(key) ? track(state.doc, props.suggestions) : old),
+  },
+  props: {
+    decorations,
+    handleDOMEvents: {
+      click(v, event) {
+        const target = (event.target as HTMLElement | null)?.closest('[data-suggestion]')
+        if (target) {
+          const id = target.getAttribute('data-suggestion')
+          const found = props.suggestions.find(s => s.id === id)
+          if (found) emit('select', found, target.getBoundingClientRect())
+          return false
+        }
+        const menu = (event.target as HTMLElement | null)?.closest('[data-todo-menu]')
+        if (menu) {
+          emit('todoMenu', menu.getAttribute('data-todo-menu')!, menu.getBoundingClientRect())
+          event.preventDefault()
+          return true
+        }
+        // A tick of a to-do in the page: clicking the box before the text checks or unchecks it. A line that is a Folio
+        // Tasks to-do ticks the to-do, and the line follows it.
+        const item = (event.target as HTMLElement | null)?.closest('li[data-item-type="task"]') as HTMLElement | null
+        if (item && event.clientX < item.getBoundingClientRect().left + 28) {
+          const todo = item.getAttribute('data-todo')
+          if (todo !== null) {
+            emit('tick', todo, item.getAttribute('data-done') !== 'true')
+            event.preventDefault()
+            return true
+          }
+          const pos = v.posAtDOM(item, 0)
+          const $pos = v.state.doc.resolve(pos)
+          for (let depth = $pos.depth; depth > 0; depth--) {
+            const node = $pos.node(depth)
+            if (node.type.name === 'list_item' && node.attrs.checked != null) {
+              v.dispatch(v.state.tr.setNodeMarkup($pos.before(depth), undefined, { ...node.attrs, checked: !node.attrs.checked }))
+              event.preventDefault()
+              return true
+            }
+          }
+        }
+        return false
+      },
+    },
+    handleKeyDown(v, event) {
+      if (props.slashOpen && ['ArrowUp', 'ArrowDown', 'Enter', 'Escape'].includes(event.key)) {
+        emit('slashKey', event.key as 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape')
+        event.preventDefault()
+        return true
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        linkAsked.value++
+        event.preventDefault()
+        return true
+      }
+      // After the @ is in the page, the people picker opens at the caret.
+      if (event.key === '@') {
+        setTimeout(() => {
+          const at = v.coordsAtPos(v.state.selection.from)
+          emit('mention', new DOMRect(at.left, at.top, 1, at.bottom - at.top))
+        }, 0)
+      }
+      return false
+    },
+  },
+}))
+
+/** Tells the page what the selection is after every change, for the toolbar and the slash menu. */
+const watching = $prose(() => new Plugin({
+  view: () => ({
+    update: (v) => {
+      if (!v.hasFocus()) {
+        // The link field has the focus, or a save changed the page meanwhile: the controls stay as they are.
+        if (inControls()) return
+        emit('formatting', undefined)
+        emit('slash', undefined)
+        return
+      }
+      emit('formatting', formattingOf(v))
+      const { $from, empty } = v.state.selection
+      const query = empty && $from.parent.type.name === 'paragraph' && $from.parentOffset === $from.parent.content.size ? slashQuery($from.parent.textContent) : undefined
+      if (query === undefined) {
+        emit('slash', undefined)
+        return
+      }
+      const at = v.coordsAtPos(v.state.selection.from)
+      emit('slash', { rect: new DOMRect(at.left, at.top, 1, at.bottom - at.top), query })
+    },
+  }),
+  props: {
+    // A line that holds only `/` says what to do next, as the frame draws it.
+    decorations: (state) => {
+      const { $from, empty } = state.selection
+      if (!empty || $from.parent.type.name !== 'paragraph' || $from.parent.textContent !== '/') return null
+      const hint = document.createElement('span')
+      hint.className = 'slash-placeholder'
+      hint.textContent = 'Type to filter'
+      return DecorationSet.create(state.doc, [Decoration.widget(state.selection.from, hint, { side: 1 })])
+    },
+    handleDOMEvents: {
+      blur: (v) => {
+        // A click in the toolbar takes the focus for a moment; the toolbar keeps its last state while it does.
+        setTimeout(() => {
+          if (!v.hasFocus() && !inControls()) {
+            emit('formatting', undefined)
+            emit('slash', undefined)
+          }
+        }, 0)
+        return false
+      },
+    },
+  },
+}))
+
+/** True while the focus is in the formatting controls, which belong to the page. */
+const inControls = () => document.activeElement?.closest('.format-bar, .slash-menu') != null
+
+/** The marks and block the selection has, and where it is on the screen. */
+function formattingOf(v: EditorView): Formatting {
+  const { state } = v
+  const { from, to, empty, $from } = state.selection
+  const marks = new Set<Format>()
+  const names: Record<string, Format> = { strong: 'strong', emphasis: 'emphasis', strike_through: 'strike', inlineCode: 'code', link: 'link' }
+  const has = (name: string) => {
+    const type = state.schema.marks[name]
+    if (type === undefined) return false
+    return empty ? type.isInSet(state.storedMarks ?? $from.marks()) !== undefined : state.doc.rangeHasMark(from, to, type)
+  }
+  for (const name of Object.keys(names)) if (has(name)) marks.add(names[name]!)
+  let block: BlockKind = 'text'
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const node = $from.node(depth)
+    const name = node.type.name
+    if (name === 'heading') { block = `h${Math.min(3, Number(node.attrs.level))}` as BlockKind; break }
+    if (name === 'code_block') { block = 'codeblock'; break }
+    if (name === 'blockquote') { block = 'quote'; break }
+    if (name === 'list_item' && node.attrs.checked != null) { block = 'todo'; break }
+    if (name === 'bullet_list') { block = 'bullet'; break }
+    if (name === 'ordered_list') { block = 'ordered'; break }
+  }
+  const start = v.coordsAtPos(from)
+  const end = v.coordsAtPos(to)
+  const rect = new DOMRect(Math.min(start.left, end.left), start.top, Math.abs(end.right - start.left), end.bottom - start.top)
+  // The link the selection starts in, so the link field shows its address.
+  const linkType = state.schema.marks.link
+  const at = empty ? $from : state.doc.resolve(Math.min(from + 1, to))
+  const link = linkType === undefined ? undefined : at.marks().find(mark => mark.type === linkType)
+  const href = link === undefined || !marks.has('link') ? undefined : String(link.attrs.href)
+  return { empty, marks: [...marks], block, rect, ...(href === undefined ? {} : { href }) }
+}
+
+/** Bumped by Cmd or Ctrl and K, so the page opens the link field. */
+const linkAsked = ref(0)
+watch(linkAsked, () => {
+  const v = view()
+  if (v !== undefined) emit('formatting', { ...formattingOf(v), askLink: true })
+})
+
+const images = $view(imageSchema.node, () => (node) => {
+  const img = document.createElement('img')
+  img.alt = String(node.attrs.alt ?? '')
+  img.title = String(node.attrs.title ?? '')
+  img.className = 'page-image loading'
+  void props.loadImage(String(node.attrs.src)).then((url) => {
+    if (url !== undefined) img.src = url
+    img.classList.remove('loading')
+  })
+  return { dom: img }
+})
+
+onMounted(async () => {
+  editor = await Editor.make()
+    .config((ctx) => {
+      ctx.set(rootCtx, root.value!)
+      ctx.set(defaultValueCtx, props.markdown)
+      ctx.get(listenerCtx).markdownUpdated((_, markdown, previous) => {
+        if (markdown !== previous) emit('change', markdown)
+        reportIfChanged()
+      })
+    })
+    .use(commonmark)
+    .use(gfm)
+    .use(history)
+    .use(listener)
+    .use(tracking)
+    .use(watching)
+    .use(images)
+    .use(todoLines)
+    .create()
+  unfilled.splice(0).forEach(fill => fill())
+  retrack()
+  emit('ready')
+})
+
+onBeforeUnmount(() => {
+  void editor?.destroy()
+})
+
+function report() {
+  const v = view()
+  if (v === undefined) return
+  const placed = new Set((key.getState(v.state) ?? []).map(t => t.suggestion))
+  const stale = props.suggestions.filter(s => !placed.has(s))
+  emit('stale', stale)
+}
+
+/** Finds the suggestions in the page again, and says which no longer fit. */
+function retrack() {
+  const v = view()
+  if (v === undefined) return
+  v.dispatch(v.state.tr.setMeta(key, true))
+  report()
+}
+
+watch(() => [props.suggestions, props.people, props.active, props.todos, props.lists, props.todosRead], retrack, { deep: true })
+// An edit of the person can take away, or bring back, the text a suggestion is for.
+let lastStale = ''
+function reportIfChanged() {
+  const v = view()
+  if (v === undefined) return
+  const placed = new Set((key.getState(v.state) ?? []).map(t => t.suggestion))
+  const now = props.suggestions.filter(s => !placed.has(s)).map(s => s.id).join('|')
+  if (now !== lastStale) {
+    lastStale = now
+    report()
+  }
+}
+
+/** Applies a suggestion to the page. Answers false when its text is no longer there. */
+function accept(suggestion: Suggestion): boolean {
+  const v = view()
+  if (v === undefined) return false
+  const tracked = (key.getState(v.state) ?? []).find(t => t.suggestion === suggestion)
+  if (tracked === undefined) {
+    // Not found as the person reads it: try the Markdown itself.
+    const current = editor!.action(getMarkdown())
+    const applied = apply(current, suggestion)
+    if (applied === undefined) return false
+    editor!.action(replaceAll(applied))
+    return true
+  }
+  if (tracked.blockAt !== undefined) {
+    const parsed = editor!.action(ctx => ctx.get(parserCtx)(suggestion.after ?? '')) as Node
+    v.dispatch(v.state.tr.insert(tracked.blockAt, parsed.content))
+    return true
+  }
+  const after = readable(suggestion.after ?? '')
+  const tr = after === '' ? v.state.tr.delete(tracked.from, tracked.to) : v.state.tr.insertText(after, tracked.from, tracked.to)
+  v.dispatch(tr)
+  return true
+}
+
+/** Replaces the @ just typed with a mention of the person: their name, linked to their record. */
+function insertMention(person: Person) {
+  const v = view()
+  if (v === undefined) return
+  const { from } = v.state.selection
+  const start = v.state.doc.textBetween(from - 1, from) === '@' ? from - 1 : from
+  const link = v.state.schema.marks.link!.create({ href: person.id })
+  const tr = v.state.tr.replaceWith(start, from, v.state.schema.text(person.name, [link])).insertText(' ')
+  v.dispatch(tr.removeStoredMark(link.type))
+  v.focus()
+}
+
+/** Puts a link at the caret. */
+function insertLink(href: string, text: string) {
+  const v = view()
+  if (v === undefined) return
+  const link = v.state.schema.marks.link!.create({ href })
+  const { from, to } = v.state.selection
+  v.dispatch(v.state.tr.replaceWith(from, to, v.state.schema.text(text, [link])).removeStoredMark(link.type))
+  v.focus()
+}
+
+/** Puts a picture from Hypersona at the caret, by its address. */
+function insertImage(src: string, alt: string) {
+  const v = view()
+  if (v === undefined) return
+  const node = v.state.schema.nodes.image!.create({ src, alt })
+  v.dispatch(v.state.tr.replaceSelectionWith(node))
+  v.focus()
+}
+
+/**
+ * Applies a format or turns the block the caret is in into another kind. Everything maps to Markdown: CommonMark
+ * plus GitHub task lists and strikethrough, so the file stays readable to other apps and agents.
+ */
+function format(what: Format | BlockKind, href?: string): void {
+  if (editor === undefined) return
+  const run = <T>(command: { key: import('@milkdown/kit/ctx').SliceType<unknown, string> } | unknown, payload?: T) =>
+    editor!.action(callCommand((command as { key: never }).key, payload as never))
+  switch (what) {
+    case 'strong': run(toggleStrongCommand); break
+    case 'emphasis': run(toggleEmphasisCommand); break
+    case 'strike': run(toggleStrikethroughCommand); break
+    case 'code': run(toggleInlineCodeCommand); break
+    case 'link': setLink(href); break
+    case 'text': run(turnIntoTextCommand); break
+    case 'h1': run(wrapInHeadingCommand, 1); break
+    case 'h2': run(wrapInHeadingCommand, 2); break
+    case 'h3': run(wrapInHeadingCommand, 3); break
+    case 'bullet': run(wrapInBulletListCommand); break
+    case 'ordered': run(wrapInOrderedListCommand); break
+    case 'todo': run(wrapInBulletListCommand); markTodo(); break
+    case 'quote': run(wrapInBlockquoteCommand); break
+    case 'codeblock': run(createCodeBlockCommand); break
+  }
+  view()?.focus()
+}
+
+/** Where the link the selection starts in begins and ends, when it starts in one. */
+function linkAround(state: EditorState): { from: number, to: number } | undefined {
+  const type = state.schema.marks.link
+  if (type === undefined) return undefined
+  const { from, to, empty } = state.selection
+  const $at = state.doc.resolve(empty ? from : Math.min(from + 1, to))
+  const href = $at.marks().find(mark => mark.type === type)?.attrs.href as string | undefined
+  if (href === undefined) return undefined
+  const parent = $at.parent
+  const same = (index: number) => parent.child(index).marks.some(mark => mark.type === type && mark.attrs.href === href)
+  let first = $at.index()
+  // At the end of a link the position counts as the next child: the link is the one before it.
+  if (first >= parent.childCount || !same(first)) first -= 1
+  if (first < 0 || !same(first)) return undefined
+  let last = first
+  while (first > 0 && same(first - 1)) first -= 1
+  while (last < parent.childCount - 1 && same(last + 1)) last += 1
+  let start = $at.start()
+  for (let i = 0; i < first; i++) start += parent.child(i).nodeSize
+  let end = start
+  for (let i = first; i <= last; i++) end += parent.child(i).nodeSize
+  return { from: start, to: end }
+}
+
+/** Puts a link on the selection, or takes it off when `href` is empty. */
+function setLink(href: string | undefined) {
+  const v = view()
+  if (v === undefined) return
+  const type = v.state.schema.marks.link!
+  let { from, to } = v.state.selection
+  // A caret or a selection inside a link stands for the whole link: Save changes its address, Remove takes it off.
+  const whole = linkAround(v.state)
+  if (whole !== undefined) {
+    from = Math.min(from, whole.from)
+    to = Math.max(to, whole.to)
+  }
+  if (href === undefined || href === '') {
+    v.dispatch(v.state.tr.removeMark(from, to, type))
+    return
+  }
+  if (whole !== undefined) {
+    v.dispatch(v.state.tr.removeMark(from, to, type).addMark(from, to, type.create({ href })))
+    return
+  }
+  if (from === to) {
+    insertLink(href, href)
+    return
+  }
+  editor!.action(callCommand(toggleLinkCommand.key, { href }))
+  if (!v.state.doc.rangeHasMark(from, to, type)) v.dispatch(v.state.tr.addMark(from, to, type.create({ href })))
+}
+
+/** Makes the list item the caret is in a to-do: a GitHub task list item, not checked. */
+function markTodo() {
+  const v = view()
+  if (v === undefined) return
+  const { $from } = v.state.selection
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const node = $from.node(depth)
+    if (node.type.name === 'list_item') {
+      v.dispatch(v.state.tr.setNodeMarkup($from.before(depth), undefined, { ...node.attrs, checked: false }))
+      return
+    }
+  }
+}
+
+/** Takes away the `/` and the filter typed for the slash menu, so the block it picks starts empty. */
+function clearSlash(): void {
+  const v = view()
+  if (v === undefined) return
+  const { $from } = v.state.selection
+  if (slashQuery($from.parent.textContent) === undefined) return
+  v.dispatch(v.state.tr.delete($from.start(), $from.end()))
+}
+
+/**
+ * Makes the line `typedTodo` reported under `line` a link to the to-do now stored for it, found by that key and not by
+ * its text, so a line the person changed while the to-do was being added still links to it (THU-549). Answers the
+ * line's text now, for the to-do to take that name, or undefined when the line is gone or no longer a to-do line.
+ */
+function linkLine(line: string, todo: string): string | undefined {
+  const v = view()
+  if (v === undefined) return undefined
+  const pos = lineKey.getState(v.state)?.adding.get(line)
+  const text = pos === undefined ? undefined : typedAt(v.state, pos)
+  if (pos === undefined || text === undefined) {
+    forgetLine(line)
+    return undefined
+  }
+  const node = v.state.doc.nodeAt(pos)!
+  const from = pos + 2
+  const to = from + node.firstChild!.content.size
+  const link = v.state.schema.marks.link!.create({ href: todo })
+  quietly(v, v.state.tr.removeMark(from, to, link.type).addMark(from, to, link).setMeta(addedKey, line))
+  return text
+}
+
+/** Stops waiting to link the line reported under `line`: its to-do was not added. Leaving it again adds it. */
+function forgetLine(line: string): void {
+  const v = view()
+  if (v === undefined || lineKey.getState(v.state)?.adding.has(line) !== true) return
+  v.dispatch(v.state.tr.setMeta(addedKey, line).setMeta(syncing, true).setMeta('addToHistory', false))
+}
+
+/**
+ * Applies a change Docs makes to keep a line with its to-do. It is not the person's: Undo leaves it, and the line is
+ * not counted as typed. The page is stored all the same: the Markdown listener skips a change kept out of the history,
+ * so a second step that changes nothing hands it the page as it is now, also over a change of the person it still
+ * waits to report.
+ */
+function quietly(v: EditorView, tr: import('@milkdown/kit/prose/state').Transaction): void {
+  v.dispatch(tr.setMeta(syncing, true).setMeta('addToHistory', false))
+  v.dispatch(v.state.tr.setStoredMarks(v.state.storedMarks).setMeta(syncing, true))
+}
+
+/**
+ * Brings to-do lines in line with their to-dos after a change in Folio Tasks: the tick and the name. Answers true when
+ * a line changed, which the page then stores.
+ */
+function syncTodos(): boolean {
+  const v = view()
+  if (v === undefined || !props.todosRead) return false
+  const todos = new Map((props.todos ?? []).map(todo => [todo.id, todo]))
+  let tr = v.state.tr
+  for (const { pos, node } of taskItems(v.state.doc)) {
+    const iri = linkedTodo(node)
+    const todo = iri === undefined ? undefined : todos.get(iri)
+    if (iri === undefined || todo === undefined) continue
+    const at = tr.mapping.map(pos)
+    if ((node.attrs.checked === true) !== todo.done) tr = tr.setNodeMarkup(at, undefined, { ...node.attrs, checked: todo.done })
+    const paragraph = node.firstChild!
+    if (paragraph.textContent !== todo.name && todo.name.trim() !== '') {
+      const link = v.state.schema.marks.link!.create({ href: iri })
+      tr = tr.replaceWith(at + 2, at + 2 + paragraph.content.size, v.state.schema.text(todo.name, [link]))
+    }
+  }
+  if (!tr.docChanged) return false
+  quietly(v, tr)
+  return true
+}
+
+/** Takes a to-do's lines out of the page. The to-do stays in Folio Tasks. */
+function removeTodoLine(todo: string): void {
+  const v = view()
+  if (v === undefined) return
+  let tr = v.state.tr
+  for (const { pos, node } of taskItems(v.state.doc).reverse()) {
+    if (linkedTodo(node) !== todo) continue
+    const $pos = tr.doc.resolve(tr.mapping.map(pos))
+    const list = $pos.parent
+    // The last item of a list takes the list with it: a list cannot be empty.
+    if (list.childCount === 1 && $pos.depth > 0) tr = tr.delete($pos.before(), $pos.after())
+    else tr = tr.delete($pos.pos, $pos.pos + node.nodeSize)
+  }
+  if (tr.docChanged) v.dispatch(tr)
+}
+
+/** Puts the caret in the page, once the editor is made when it is still being made. */
+function focus(): void {
+  if (editor === undefined) unfilled.push(() => view()?.focus())
+  else view()?.focus()
+}
+
+/** True while the caret is in the page. */
+function hasFocus(): boolean {
+  return view()?.hasFocus() === true
+}
+
+/** Takes back the person's last change, as Cmd or Ctrl Z does. */
+function undo(): void {
+  editor?.action(callCommand(undoCommand.key))
+  view()?.focus()
+}
+
+defineExpose({ linkLine, forgetLine, syncTodos, removeTodoLine, undo, view, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
+</script>
+
+<template>
+  <div ref="root" class="page-editor" />
+</template>

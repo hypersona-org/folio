@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+import { shownTitle } from './details'
+
+describe('page details', () => {
+  it('shows the title, else the first heading, else Untitled', () => {
+    expect(shownTitle({ title: 'Stored', mentions: [] }, '# Heading')).toBe('Stored')
+    expect(shownTitle({ mentions: [] }, 'Intro\n\n# Heading\n')).toBe('Heading')
+    expect(shownTitle({ mentions: [] }, '')).toBe('Untitled')
+  })
+})
+
+describe('the access Docs asks for', () => {
+  it('asks each kind only its own actions, one item per set: adds and changes to-dos, never deletes them, and only reads decks', async () => {
+    const { PARTS } = await import('@/suite/parts')
+    const { DECK, DOCUMENT, SUGGESTION, PERSON, IMAGE, TODO } = await import('./vocab')
+    expect(PARTS.docs.access).toEqual([
+      expect.objectContaining({ datatypes: [DOCUMENT], actions: ['read', 'create', 'modify', 'delete'] }),
+      expect.objectContaining({ datatypes: [SUGGESTION], actions: ['read', 'modify', 'delete'] }),
+      expect.objectContaining({ datatypes: [PERSON, IMAGE], actions: ['read'] }),
+      expect.objectContaining({ datatypes: [TODO], actions: ['read', 'create', 'modify'] }),
+      expect.objectContaining({ datatypes: [DECK], actions: ['read'] }),
+    ])
+    // Hypersona refuses a request whose details name more than one purpose (AuthorizationDetails).
+    expect(new Set((PARTS.docs.access as { purpose?: string }[]).map(item => item.purpose)).size).toBe(1)
+  })
+})

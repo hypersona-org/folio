@@ -1,0 +1,10 @@
+<svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="icon/pres" clip-path="url(#clip0_0_29)">
+<path id="Vector" d="M1 1.5H11M10.5 1.5V7C10.5 7.26522 10.3946 7.51957 10.2071 7.70711C10.0196 7.89464 9.76522 8 9.5 8H2.5C2.23478 8 1.98043 7.89464 1.79289 7.70711C1.60536 7.51957 1.5 7.26522 1.5 7V1.5M3.5 10.5L6 8L8.5 10.5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+<defs>
+<clipPath id="clip0_0_29">
+<rect width="12" height="12" fill="white"/>
+</clipPath>
+</defs>
+</svg>

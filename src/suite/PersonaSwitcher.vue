@@ -1,0 +1,61 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import PersonaMenu from '@/components/PersonaMenu.vue'
+import chev from './icons/chev.svg'
+
+// The persona switcher every part of the suite shows (Figma v59 for Folio, v68 for Chronicle): the persona's picture,
+// its name and its state, opening the persona menu. Each part themes it with its own colours; `compact` is the
+// phone header's pill, which leaves the state out. On a phone the menu is a sheet from the bottom (style.css).
+const props = withDefaults(defineProps<{
+  appName: string
+  personaName: string
+  lost: boolean
+  offline?: boolean
+  compact?: boolean
+  rawSwitch?: boolean
+  rawData?: boolean
+}>(), { offline: false, compact: false, rawSwitch: false, rawData: false })
+const emit = defineEmits<{ 'another': [], 'manage': [], 'raw-data': [value: boolean], 'disconnect': [] }>()
+
+const open = ref(false)
+const initial = computed(() => props.personaName.trim().charAt(0).toUpperCase() || 'P')
+const state = computed(() => props.lost ? 'Not connected' : props.offline ? 'Offline' : 'Persona')
+
+function then(event: 'another' | 'manage' | 'disconnect') {
+  open.value = false
+  if (event === 'another') emit('another')
+  else if (event === 'manage') emit('manage')
+  else emit('disconnect')
+}
+</script>
+
+<template>
+  <div class="persona-switch-wrap" :class="{ compact }">
+    <button
+      type="button"
+      class="persona-switch"
+      :aria-expanded="open"
+      aria-haspopup="menu"
+      :aria-label="compact ? `${personaName}, ${state}: switch persona or disconnect` : undefined"
+      @click="open = !open"
+    >
+      <span class="persona-switch-picture" aria-hidden="true">{{ initial }}</span>
+      <span class="persona-switch-name">{{ personaName }}</span>
+      <span v-if="!compact" class="persona-switch-state" :class="{ off: lost, away: !lost && offline }">{{ state }}</span>
+      <img :src="chev" alt="" width="14" height="14">
+    </button>
+    <PersonaMenu
+      v-if="open"
+      :app-name="appName"
+      :persona-name="personaName"
+      :lost="lost"
+      :raw-switch="rawSwitch"
+      :raw-data="rawData"
+      @close="open = false"
+      @another="then('another')"
+      @manage="then('manage')"
+      @raw-data="emit('raw-data', $event)"
+      @disconnect="then('disconnect')"
+    />
+  </div>
+</template>

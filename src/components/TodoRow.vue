@@ -1,0 +1,82 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import Icon from './Icon.vue'
+import { addedShort, dueLabel } from '@/dates'
+import type { Item } from '@/notebook'
+import { isDone } from '@/notebook'
+
+const props = defineProps<{
+  item: Item
+  /** Such as "1 of 2 steps", when the to-do has steps. */
+  steps?: string
+  current: boolean
+  disabled: boolean
+}>()
+
+defineEmits<{ open: [], done: [value: boolean], star: [value: boolean], retry: [], undo: [] }>()
+
+const todo = computed(() => props.item.entity.data)
+const done = computed(() => isDone(props.item))
+
+/** The line under the name: when it is due, its steps, and whether it has a note. */
+const meta = computed(() => {
+  if (props.item.fresh) return `Added from another app · ${addedShort(todo.value.dateCreated)}`
+  const parts = [
+    todo.value.due === undefined ? undefined : dueLabel(todo.value.due),
+    props.steps,
+    todo.value.description === undefined ? undefined : 'note',
+  ].filter(part => part !== undefined).join(' · ')
+  return parts.charAt(0).toUpperCase() + parts.slice(1)
+})
+
+/** Where the row stands with the server, after the usual line. Nothing when it is stored. */
+const mark = computed(() => {
+  switch (props.item.mark) {
+    case 'not-saved': return 'Not saved yet'
+    case 'failed': return 'Couldn’t save'
+    case 'conflict': return 'Changed elsewhere'
+    default: return undefined
+  }
+})
+</script>
+
+<template>
+  <div class="todo-row" :class="{ current, done, fresh: item.fresh, failed: item.mark === 'failed' }">
+    <button
+      type="button"
+      class="tick"
+      role="checkbox"
+      :aria-checked="done"
+      :aria-label="`Done: ${todo.name}`"
+      :disabled="disabled"
+      @click="$emit('done', !done)"
+    >
+      <Icon v-if="done" name="tick" :size="16" />
+    </button>
+    <button type="button" class="row-main" @click="$emit('open')">
+      <span class="row-title">{{ todo.name }}</span>
+      <span v-if="meta || mark" class="row-meta">
+        <svg v-if="item.fresh" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5L6.95 4.4L10 5.5L6.95 6.6L6 9.5L5.05 6.6L2 5.5L5.05 4.4L6 1.5Z" fill="currentColor" /></svg>
+        <template v-if="item.mark !== 'failed'">{{ meta }}</template>
+        <template v-if="mark && meta && item.mark !== 'failed'"> · </template>
+        <span v-if="mark" class="row-mark" :class="`mark-${item.mark}`" role="status">{{ mark }}</span>
+      </span>
+    </button>
+    <span v-if="item.mark === 'failed'" class="row-actions">
+      <button type="button" class="row-button" @click="$emit('undo')">Undo</button>
+      <button type="button" class="row-button primary" @click="$emit('retry')">Try again</button>
+    </span>
+    <button
+      v-else
+      type="button"
+      class="star"
+      :class="{ on: todo.starred }"
+      :aria-pressed="todo.starred === true"
+      :aria-label="`Star: ${todo.name}`"
+      :disabled="disabled"
+      @click="$emit('star', !todo.starred)"
+    >
+      <Icon name="star-row" :size="20" />
+    </button>
+  </div>
+</template>

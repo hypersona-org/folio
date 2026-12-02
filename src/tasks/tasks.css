@@ -1,0 +1,1302 @@
+/* Folio Tasks: the page and the board of the v43 frame 372:125. The list view keeps the rows of Ownderlist, on paper. */
+
+.folio .board {
+  display: flex;
+  height: auto;
+  min-height: calc(100% - 46px);
+}
+
+.folio .todos {
+  padding: 0 0 48px;
+  overflow: visible;
+}
+
+.folio .todos > * {
+  max-width: none;
+}
+
+.page-cover {
+  height: 120px;
+  overflow: hidden;
+  background: linear-gradient(90deg, #d1e8db, #fae5cc);
+}
+
+.page-cover svg {
+  display: block;
+  width: 100%;
+  height: 120px;
+}
+
+.page {
+  position: relative;
+  padding: 36px var(--gutter, 64px) 0;
+}
+
+.page-icon {
+  position: absolute;
+  top: -34px;
+  left: var(--gutter, 64px);
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 4px solid var(--f2-bg);
+  border-radius: 15px;
+  background: var(--f2-green-bg);
+}
+
+.folio .todos h1 {
+  margin: 0;
+  color: var(--f2-text);
+  font: 800 44px/56px var(--f2-display);
+  font-variation-settings: 'opsz' 96;
+  letter-spacing: -1.5px;
+}
+
+.page-summary {
+  min-height: 20px;
+  margin-top: 6px;
+  color: var(--f2-muted);
+  font: 400 14px/20px var(--f2-ui);
+}
+
+.views {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 16px;
+  border-bottom: 1px solid var(--f2-line);
+}
+
+.view {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 8px;
+  border-bottom: 2px solid transparent;
+  color: var(--f2-muted);
+  font: 400 14px/20px var(--f2-ui);
+}
+
+.view[aria-selected='true'] {
+  border-bottom-color: var(--f2-text);
+  color: var(--f2-text);
+  font-weight: 500;
+}
+
+.views-space,
+.column-space,
+.card-space {
+  flex: 1;
+}
+
+.new-button {
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--f2-blue);
+  color: var(--f2-bg);
+  font: 500 13px/18px var(--f2-ui);
+}
+
+.folio .offline-line,
+.folio .problem,
+.folio .columns,
+.folio .add-bar,
+.folio .rows,
+.folio .empty,
+.folio .completed {
+  margin-right: var(--gutter, 64px);
+  margin-left: var(--gutter, 64px);
+}
+
+.folio .add-bar,
+.folio .rows,
+.folio .empty,
+.folio .completed {
+  width: auto;
+  max-width: 640px;
+}
+
+.folio .add-bar {
+  margin-top: 16px;
+  border: 1px solid var(--f2-line);
+  background: var(--f2-bg);
+  color: var(--f2-text);
+}
+
+.folio .add-bar:focus-within {
+  background: var(--f2-bg);
+  border-color: var(--f2-faint);
+}
+
+.folio .add-bar input {
+  font: 400 14px/20px var(--f2-ui);
+}
+
+.folio .add-bar input::placeholder {
+  color: var(--f2-faint);
+}
+
+.folio .problem {
+  margin-top: 12px;
+  background: var(--f2-red-bg);
+  color: var(--f2-red);
+}
+
+.folio .offline-line {
+  margin-top: 12px;
+  color: var(--f2-orange);
+}
+
+.folio .todo-row {
+  border: 1px solid var(--f2-line);
+  background: var(--f2-bg);
+  color: var(--f2-text);
+}
+
+.folio .empty p,
+.folio .completed-count {
+  color: var(--f2-muted);
+}
+
+.folio .rule {
+  background: var(--f2-line);
+}
+
+/* v55 (469:8917): the board's columns follow the list's statuses, under a band that names each group. */
+.columns {
+  display: flex;
+  gap: 16px;
+  padding-top: 16px;
+  padding-bottom: 8px;
+  overflow-x: auto;
+}
+
+.band {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.band-name {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--f2-line);
+  color: var(--f2-muted);
+  font: 500 11px/16px var(--f2-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.band-columns {
+  display: flex;
+  gap: 16px;
+}
+
+.column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 200px;
+  max-width: 252px;
+  min-height: 120px;
+  border-radius: 10px;
+}
+
+.column-more {
+  color: var(--f2-muted);
+}
+
+.column.over {
+  background: var(--f2-hover);
+}
+
+.column-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px;
+}
+
+.column-count {
+  color: var(--f2-faint);
+  font: 400 13px/18px var(--f2-ui);
+}
+
+.column-add {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.column-add:hover {
+  background: var(--f2-hover);
+}
+
+.column-empty {
+  padding: 8px 4px;
+  color: var(--f2-faint);
+  font: 400 13px/18px var(--f2-ui);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font: 400 12px/16px var(--f2-ui);
+  white-space: nowrap;
+}
+
+.tag.red { background: var(--f2-red-bg); color: var(--f2-red); }
+.tag.green { background: var(--f2-green-bg); color: var(--f2-green); }
+.tag.orange { background: var(--f2-orange-bg); color: var(--f2-orange); }
+.tag.blue { background: var(--f2-blue-bg); color: var(--f2-blue); }
+.tag.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow); }
+.tag.grey { background: var(--f2-hover); color: var(--f2-muted); }
+.tag.purple { background: #eae4f2; color: var(--f2-purple); }
+.tag.pink { background: #f4dfeb; color: var(--f2-pink); }
+
+/* Edit statuses (v55): a dialog over the board (470:9360), a page of its own on a phone (471:8997). */
+.status-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(15 15 13 / 32%);
+}
+
+.status-editor {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  padding: 32px 24px 20px;
+  overflow-y: auto;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--f2-line);
+  border-radius: 12px;
+  background: var(--f2-bg);
+  box-shadow: 0 12px 40px rgb(15 15 13 / 18%);
+  color: var(--f2-text);
+}
+
+.status-editor .narrow,
+.status-back {
+  display: none;
+}
+
+.status-title {
+  font: 600 18px/24px var(--f2-ui);
+}
+
+.status-intro {
+  margin-top: 6px;
+  color: var(--f2-muted);
+  font: 400 13px/19px var(--f2-ui);
+}
+
+.status-unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--f2-yellow-bg);
+  font: 400 13px/19px var(--f2-ui);
+}
+
+.status-group-block {
+  padding: 16px 0 12px;
+  border-bottom: 1px solid var(--f2-line);
+}
+
+.status-group-name {
+  margin-bottom: 6px;
+  color: var(--f2-muted);
+  font: 500 11px/16px var(--f2-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.status-row,
+.status-add,
+.status-add-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 30px;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.status-row:hover,
+.status-row.over {
+  background: var(--f2-hover);
+}
+
+.status-row[draggable='true'] {
+  cursor: grab;
+}
+
+.status-grip {
+  color: var(--f2-faint);
+  font-size: 11px;
+}
+
+.status-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.status-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 400 14px/20px var(--f2-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-count {
+  color: var(--f2-faint);
+  font: 400 12px/16px var(--f2-ui);
+}
+
+.status-add {
+  color: var(--f2-muted);
+  font: 400 13px/18px var(--f2-ui);
+  text-align: left;
+}
+
+.status-add:hover:not(:disabled) {
+  background: var(--f2-hover);
+}
+
+.status-add-form input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font: 400 14px/20px var(--f2-ui);
+}
+
+.status-foot {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 18px;
+}
+
+.status-foot p {
+  flex: 1;
+  color: var(--f2-muted);
+  font: 400 12px/17px var(--f2-ui);
+}
+
+@media (max-width: 899px) {
+  .status-scrim {
+    display: none;
+  }
+
+  .status-editor {
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    padding: 14px 16px 20px;
+    transform: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .status-editor .wide {
+    display: none;
+  }
+
+  .status-editor .narrow {
+    display: inline;
+  }
+
+  .status-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 14px;
+    color: var(--f2-muted);
+    font: 400 14px/20px var(--f2-ui);
+  }
+
+  .status-title {
+    font: 700 22px/28px var(--f2-ui);
+  }
+
+  .status-groups {
+    flex: 1;
+  }
+
+  .status-group-block {
+    padding: 12px 0 10px;
+  }
+
+  .status-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .status-done {
+    width: 100%;
+    height: 42px;
+  }
+}
+
+.todo-card,
+.card-new {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--f2-line);
+  border-radius: 8px;
+  background: var(--f2-bg);
+  box-shadow: 0 1px 3px rgb(15 15 13 / 6%);
+}
+
+.todo-card.current {
+  border-color: var(--f2-agent);
+  box-shadow: 0 0 0 1px var(--f2-agent);
+}
+
+.todo-card.fresh {
+  border-color: var(--f2-agent);
+}
+
+.todo-card.movable {
+  cursor: grab;
+  touch-action: manipulation;
+}
+
+.todo-card.dragging {
+  cursor: grabbing;
+  box-shadow: 0 12px 28px rgb(15 15 15 / 0.16);
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.card-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--f2-text);
+  font: 600 14px/20px var(--f2-ui);
+  overflow-wrap: anywhere;
+}
+
+.todo-card.done .card-title {
+  color: var(--f2-muted);
+}
+
+.card-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 9px;
+  background: var(--f2-green);
+}
+
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.card-by {
+  color: var(--f2-agent);
+  font: 400 12px/17px var(--f2-ui);
+}
+
+.card-mark {
+  color: var(--f2-orange);
+  font: 500 12px/17px var(--f2-ui);
+}
+
+.card-mark.mark-failed {
+  color: var(--f2-red);
+}
+
+.card-avatar {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--f2-bg);
+  border-radius: 12px;
+  background: var(--f2-text);
+  color: var(--f2-bg);
+  font: 600 10px/14px var(--f2-ui);
+}
+
+.card-new input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--f2-text);
+  font: 600 14px/20px var(--f2-ui);
+}
+
+.todo-card.placeholder .bar {
+  background: var(--f2-hover);
+}
+
+/* The open to-do stands beside the board as a panel of the page, not a card over it (round v59, 494:9194). The board
+   keeps its toolbar: the main column is a container, and when it gets narrow the page gutter halves and the labels
+   of the toolbar fall away, so nothing wraps or runs under the panel. */
+
+.folio .todos {
+  container: todos / inline-size;
+}
+
+@media (min-width: 900px) {
+  @container todos (max-width: 820px) {
+    .folio .todos > * {
+      --gutter: 32px;
+    }
+
+    .view-tool .view-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  /* Hidden from the eye only: the tab keeps its name for a screen reader. */
+  @container todos (max-width: 620px) {
+    .view:not([aria-selected='true']) .view-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+}
+
+@media (min-width: 900px) {
+  .folio-main:has(> .board) > .folio-top {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background: var(--f2-bg);
+  }
+
+  .folio .detail {
+    position: sticky;
+    top: 46px;
+    align-self: flex-start;
+    width: 420px;
+    height: calc(100dvh - 46px);
+    margin: 0;
+    border-left: 1px solid var(--f2-line);
+    background: var(--f2-bg);
+  }
+
+  .folio .detail .card {
+    position: relative;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+  }
+
+  .folio .detail-crumb {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 8px 12px 0 24px;
+    color: var(--f2-faint);
+    font: 400 12px/18px var(--f2-ui);
+  }
+
+  .folio .detail-crumb .close,
+  .folio .detail-crumb .expand,
+  .folio .detail-title .star {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin: 0;
+    border-radius: 6px;
+    color: var(--f2-muted);
+  }
+
+  .folio .detail-crumb .expand {
+    margin-left: auto;
+  }
+
+  .folio .detail-crumb .close:hover,
+  .folio .detail-crumb .expand:hover,
+  .folio .detail-title .star:hover {
+    background: var(--f2-hover);
+  }
+
+  /* The star sits with Expand and Close above the name (frame 494:9194), and stays one button for a phone's title row. */
+  .folio .detail-title .star {
+    position: absolute;
+    top: 12px;
+    right: 76px;
+  }
+
+  .folio .detail-title .star.on {
+    color: var(--f2-yellow);
+  }
+
+  .folio .detail-title .star .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .folio .detail-crumb {
+    padding-right: 12px;
+  }
+
+  .folio .detail-crumb > span {
+    margin-right: 36px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The properties stand as one group under the name, with one line below the last (frame 494:9194). */
+  .folio .detail .detail-title {
+    border-bottom: 0;
+    padding-bottom: 10px;
+  }
+
+  .folio .detail .detail-body > .field {
+    height: 34px;
+    border-bottom: 0;
+  }
+
+  /* The tags close the group of properties (494:9194); many tags take a second line. */
+  .folio .detail .detail-body > .field.tags-field {
+    box-sizing: content-box;
+    height: auto;
+    min-height: 34px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--f2-line);
+  }
+
+  /* Expanded, the to-do takes the page beside the sidebar, its text in a column that reads well. */
+  .folio .detail.wide {
+    position: fixed;
+    top: 46px;
+    right: 0;
+    bottom: 0;
+    left: 248px;
+    align-self: auto;
+    width: auto;
+    height: auto;
+    border-left: 0;
+    box-shadow: none;
+    z-index: 5;
+  }
+
+  .folio .detail.wide .card {
+    width: min(720px, 100%);
+    margin: 0 auto;
+  }
+
+  .folio .detail-title {
+    padding-top: 8px;
+  }
+}
+
+/* Between a phone and a wide screen there is no room beside the board: the panel lies over its right side. */
+
+@media (min-width: 900px) and (max-width: 1239px) {
+  .folio .detail {
+    position: fixed;
+    top: 46px;
+    right: 0;
+    bottom: 0;
+    /* Not flex-start here: it would shrink a fixed box to its content. */
+    align-self: auto;
+    height: auto;
+    box-shadow: -12px 0 32px rgb(15 15 13 / 8%);
+    z-index: 5;
+  }
+}
+
+.detail-crumb {
+  display: none;
+}
+
+.status-value {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  text-align: left;
+}
+
+.status-value:disabled {
+  cursor: default;
+}
+
+.folio .card {
+  border: 1px solid var(--f2-line);
+  box-shadow: 0 12px 32px rgb(15 15 13 / 12%);
+}
+
+.folio .lost-card,
+.folio .switch-note {
+  z-index: 12;
+}
+
+/* Filter, Sort and the New split button, right of the view tabs (frame 372:125). */
+.view-tool {
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--f2-muted);
+  font: 400 13px/18px var(--f2-ui);
+}
+
+/* The view button of a phone: hidden where the tabs fit. */
+.view-pick {
+  display: none;
+}
+
+.view-tool.active {
+  color: var(--f2-blue);
+}
+
+.new-split {
+  display: inline-flex;
+  margin-left: 4px;
+}
+
+.new-split .new-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.new-split .new-more {
+  padding: 5px 6px;
+  border-left: 1px solid rgb(255 255 255 / 35%);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.share-button {
+  height: 26px;
+  padding: 0 10px;
+  color: var(--f2-muted);
+  font: 400 13px/18px var(--f2-ui);
+}
+
+.more-button {
+  color: var(--f2-muted);
+}
+
+/* Calendar view. */
+.folio .calendar,
+.folio .week {
+  margin: 16px var(--gutter, 64px) 48px;
+}
+
+.calendar-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.calendar-month {
+  color: var(--f2-text);
+  font: 600 16px/24px var(--f2-ui);
+}
+
+.calendar-today {
+  color: var(--f2-muted);
+  font: 400 13px/18px var(--f2-ui);
+}
+
+.calendar-grid {
+  overflow: hidden;
+  border: 1px solid var(--f2-line);
+  border-radius: 10px;
+}
+
+.calendar-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.calendar-row + .calendar-row {
+  border-top: 1px solid var(--f2-line);
+}
+
+.calendar-weekday {
+  padding: 6px 8px;
+  color: var(--f2-faint);
+  font: 500 11px/17px var(--f2-ui);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 96px;
+  padding: 6px;
+  background: var(--f2-bg);
+}
+
+.calendar-day + .calendar-day {
+  border-left: 1px solid var(--f2-line);
+}
+
+.calendar-day.outside {
+  background: var(--f2-side);
+}
+
+.calendar-day.outside .calendar-date {
+  color: var(--f2-faint);
+}
+
+.calendar-day.over {
+  background: var(--f2-hover);
+}
+
+.calendar-date {
+  align-self: flex-start;
+  min-width: 22px;
+  padding: 0 4px;
+  border-radius: 11px;
+  color: var(--f2-muted);
+  font: 400 12px/22px var(--f2-ui);
+  text-align: center;
+}
+
+.calendar-day.today .calendar-date {
+  background: var(--f2-red);
+  color: #fff;
+  font-weight: 600;
+}
+
+.calendar-todo {
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 1px solid var(--f2-line);
+  border-radius: 5px;
+  background: var(--f2-bg);
+  color: var(--f2-text);
+  font: 400 12px/17px var(--f2-ui);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgb(15 15 15 / 6%);
+}
+
+.calendar-todo:hover {
+  background: var(--f2-hover);
+}
+
+.calendar-todo.current {
+  border-color: var(--f2-agent);
+}
+
+.calendar-todo.done {
+  color: var(--f2-faint);
+  text-decoration: line-through;
+}
+
+.calendar-more,
+.calendar-hint {
+  color: var(--f2-faint);
+  font: 400 12px/17px var(--f2-ui);
+}
+
+.calendar-undated {
+  margin-top: 20px;
+}
+
+.calendar-undated h3,
+.week-name {
+  color: var(--f2-text);
+  font: 600 14px/20px var(--f2-ui);
+}
+
+.calendar-undated-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* This week view. */
+.week {
+  display: grid;
+  gap: 14px;
+  max-width: 640px;
+}
+
+.week-count {
+  margin-left: 6px;
+  color: var(--f2-faint);
+  font-weight: 400;
+}
+
+.week-day.late .week-name {
+  color: var(--f2-red);
+}
+
+.folio .week .rows {
+  margin: 8px 0 0;
+}
+
+.week-nothing {
+  margin-top: 2px;
+  color: var(--f2-faint);
+  font: 400 13px/18px var(--f2-ui);
+}
+
+/* An empty day takes one short line, so the days with to-dos stand out. */
+.week-day.is-empty {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.week-day.is-empty .week-name {
+  color: var(--f2-muted);
+  font-weight: 500;
+}
+
+
+@media (max-width: 899px) {
+  .page,
+  .folio .offline-line,
+  .folio .problem,
+  .folio .columns,
+  .folio .add-bar,
+  .folio .rows,
+  .folio .empty,
+  .folio .completed {
+    margin-right: 16px;
+    margin-left: 16px;
+  }
+
+  .page {
+    margin: 0;
+    padding: 36px 16px 0;
+  }
+
+  .page-icon {
+    left: 16px;
+  }
+
+  /* On a phone the groups and their columns stack, each group under its name. */
+  .columns,
+  .band-columns {
+    flex-direction: column;
+    overflow-x: visible;
+  }
+
+  /* A stacked group or column takes its content's height: flex: 1 1 0 would shrink it to nothing and its cards would run over the next heading. */
+  .band {
+    flex: none !important;
+    gap: 12px;
+  }
+
+  .column {
+    flex: none;
+    min-width: 0;
+    max-width: none;
+    min-height: 0;
+  }
+
+  /* The phone header (round v59, 496:9228): the lists, the name of this one, then search and the page's menu. */
+  .folio .phone-bar {
+    display: flex;
+    gap: 4px;
+    height: 52px;
+    margin: 0 6px;
+  }
+
+  .folio .phone-bar .back,
+  .folio .phone-bar .phone-tool {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--f2-text);
+  }
+
+  .folio .phone-bar .phone-title {
+    max-width: none;
+    font: 600 17px/24px var(--f2-ui);
+  }
+
+  .folio .phone-bar .phone-space {
+    flex: 1;
+  }
+
+  /* The page starts with its name: a phone has no room for the cover and the icon. */
+  .folio .todos .page-cover,
+  .folio .todos .page-icon {
+    display: none;
+  }
+
+  .folio .todos .page {
+    padding-top: 8px;
+  }
+
+  .folio .todos h1 {
+    display: block;
+  }
+
+  /* Under the name a phone keeps the count alone (496:9228). */
+  .folio .summary-more {
+    display: none;
+  }
+
+  /* One status at a time, picked from a row of chips that scrolls sideways; the group names and the column heads,
+     which say the same, are left out. */
+  .folio .status-chips {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    margin: 0 -16px;
+    padding: 4px 16px 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .folio .status-chip {
+    display: inline-flex;
+    flex: none;
+    gap: 8px;
+    align-items: center;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--f2-line);
+    border-radius: 18px;
+    background: var(--f2-bg);
+    color: var(--f2-muted);
+    font: 400 15px/20px var(--f2-ui);
+    white-space: nowrap;
+  }
+
+  .folio .status-chip.chosen {
+    border-color: transparent;
+    font-weight: 500;
+  }
+
+  .folio .status-chip.chosen.red { background: var(--f2-red-bg); color: var(--f2-red); }
+  .folio .status-chip.chosen.green { background: var(--f2-green-bg); color: var(--f2-green); }
+  .folio .status-chip.chosen.orange { background: var(--f2-orange-bg); color: var(--f2-orange); }
+  .folio .status-chip.chosen.blue { background: var(--f2-blue-bg); color: var(--f2-blue); }
+  .folio .status-chip.chosen.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow); }
+  .folio .status-chip.chosen.grey { background: var(--f2-hover); color: var(--f2-text); }
+  .folio .status-chip.chosen.purple { background: #eae4f2; color: var(--f2-purple); }
+  .folio .status-chip.chosen.pink { background: #f4dfeb; color: var(--f2-pink); }
+
+  .folio .status-chip-count {
+    opacity: 0.7;
+  }
+
+  .folio .columns .band-name,
+  .folio .columns .column-head,
+  .folio .columns .column:not(.chosen) {
+    display: none;
+  }
+
+  .folio .columns .band:not(:has(.column.chosen)) {
+    display: none;
+  }
+
+  /* One row on a phone (round v59, 496:9228): a button names the view and opens the others, the tools are icons,
+     and every control is 44 high for a thumb. */
+  .views {
+    gap: 0;
+    padding-bottom: 4px;
+  }
+
+  .views > [role='tablist'],
+  .views .statuses-button {
+    display: none;
+  }
+
+  .views .view-pick {
+    display: inline-flex;
+    gap: 6px;
+    height: 44px;
+    margin-left: -8px;
+    padding: 0 8px;
+    color: var(--f2-text);
+    font: 500 15px/20px var(--f2-ui);
+  }
+
+  .views .view-tool {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+
+  .views .view-tool .view-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .views .new-button {
+    height: 44px;
+    font-size: 15px;
+  }
+
+  .views .new-main {
+    padding: 0 14px;
+  }
+
+  .views .new-more {
+    padding: 0 10px;
+  }
+
+  .folio .calendar,
+  .folio .week {
+    margin-right: 16px;
+    margin-left: 16px;
+  }
+
+  .calendar-day {
+    min-height: 64px;
+    padding: 4px 2px;
+  }
+
+  .calendar-todo {
+    padding: 1px 3px;
+    font-size: 11px;
+  }
+
+  .share-button {
+    display: none;
+  }
+
+  /* The open to-do takes the whole phone screen: no fixed width or desktop margin. */
+  .folio .detail {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 auto;
+    margin: 0;
+  }
+
+  .folio .todos h1 {
+    font-size: 34px;
+    line-height: 42px;
+  }
+}
+
+/* The Tags row of a to-do (todo 1.4.0): its tags as chips, and a field that takes the next one. */
+
+.folio .tags-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 0;
+  font-weight: 400;
+}
+
+.folio .tag-chip {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* At rest a chip is the tag alone, as drawn; its button to take it off shows under the pointer or with the focus. */
+.folio .tag-chip button {
+  display: inline-flex;
+  width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.folio .tag-chip:hover button,
+.folio .tag-chip button:focus-visible {
+  width: 12px;
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .folio .tag-chip button {
+    width: 12px;
+    opacity: 1;
+  }
+}
+
+.folio .tag-field {
+  flex: 1;
+  min-width: 72px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--f2-text);
+  font: inherit;
+}
+
+.folio .tag-field::placeholder {
+  color: var(--f2-faint);
+}
+
+/* The row of status chips is the phone's way to the columns; a wide screen shows the columns themselves. */
+@media (min-width: 900px) {
+  .folio .status-chips {
+    display: none;
+  }
+}

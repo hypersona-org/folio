@@ -1,0 +1,86 @@
+/** The inline formats the toolbar offers. Each is Markdown: `**`, `_`, `~~`, a backtick, a link. */
+export type Format = 'strong' | 'emphasis' | 'strike' | 'code' | 'link'
+
+/** The kinds a block can be turned into. */
+export type BlockKind = 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'ordered' | 'todo' | 'quote' | 'codeblock'
+
+/** What the selection is, as the editor tells the page. */
+export interface Formatting {
+  /** True when nothing is selected: only the caret. */
+  empty: boolean
+  marks: Format[]
+  block: BlockKind
+  /** Where the selection is on the screen. */
+  rect: DOMRect
+  /** The address of the link the selection is in, when it is in one. */
+  href?: string
+  /** Set when the person pressed Cmd or Ctrl and K. */
+  askLink?: boolean
+}
+
+/** The block kinds as the Text menu lists them (frame 467:8916). */
+export const BLOCKS: { kind: BlockKind, name: string, glyph: string }[] = [
+  { kind: 'text', name: 'Text', glyph: 'Aa' },
+  { kind: 'h1', name: 'Heading 1', glyph: 'H1' },
+  { kind: 'h2', name: 'Heading 2', glyph: 'H2' },
+  { kind: 'h3', name: 'Heading 3', glyph: 'H3' },
+  { kind: 'bullet', name: 'Bulleted list', glyph: '•' },
+  { kind: 'ordered', name: 'Numbered list', glyph: '1.' },
+  { kind: 'todo', name: 'To-do list', glyph: '☐' },
+  { kind: 'quote', name: 'Quote', glyph: '❝' },
+  { kind: 'codeblock', name: 'Code', glyph: '</>' },
+]
+
+/** What a slash menu item does: turn the block into a kind, or bring in a thing from the person's Hypersona. */
+export type SlashAction = { block: BlockKind } | { hypersona: 'mention' | 'picture' | 'todos' }
+
+export interface SlashItem {
+  id: string
+  name: string
+  hint: string
+  glyph: string
+  /** The Markdown a person can type instead, shown on the right. */
+  markdown?: string
+  group: 'basic' | 'hypersona'
+  action: SlashAction
+}
+
+/** The slash menu as frame 466:9285 draws it. Heading 3 and numbered lists are in the Text menu and in Markdown. */
+export const SLASH_ITEMS: SlashItem[] = [
+  { id: 'h1', name: 'Heading 1', hint: 'Big section heading', glyph: 'H1', markdown: '#', group: 'basic', action: { block: 'h1' } },
+  { id: 'h2', name: 'Heading 2', hint: 'Medium section heading', glyph: 'H2', markdown: '##', group: 'basic', action: { block: 'h2' } },
+  { id: 'bullet', name: 'Bulleted list', hint: 'A simple list', glyph: '•', markdown: '-', group: 'basic', action: { block: 'bullet' } },
+  { id: 'todo', name: 'To-do list', hint: 'Tick things off on the page', glyph: '☐', markdown: '[]', group: 'basic', action: { block: 'todo' } },
+  { id: 'quote', name: 'Quote', hint: 'Set a passage apart', glyph: '❝', markdown: '>', group: 'basic', action: { block: 'quote' } },
+  { id: 'code', name: 'Code', hint: 'Show code as it is', glyph: '</>', markdown: '```', group: 'basic', action: { block: 'codeblock' } },
+  { id: 'mention', name: 'Mention a person', hint: 'From your people', glyph: '@', markdown: '@', group: 'hypersona', action: { hypersona: 'mention' } },
+  { id: 'picture', name: 'Picture', hint: 'From your pictures', glyph: '▣', group: 'hypersona', action: { hypersona: 'picture' } },
+  { id: 'todos', name: 'Link to-dos', hint: 'From Folio Tasks', glyph: '☑', group: 'hypersona', action: { hypersona: 'todos' } },
+]
+
+/** The filter after a `/` that is all a paragraph holds, or undefined when the paragraph is anything else. */
+export function slashQuery(text: string): string | undefined {
+  const match = /^\/([\p{L}\p{N} -]{0,24})$/u.exec(text)
+  return match === null ? undefined : match[1]!.trim().toLowerCase()
+}
+
+/** The slash items whose name or hint starts a word with the filter, in menu order. */
+export function slashMatches(query: string, items: SlashItem[] = SLASH_ITEMS): SlashItem[] {
+  if (query === '') return items
+  return items.filter(item => `${item.name} ${item.hint}`.toLowerCase().split(/\s+/).some(word => word.startsWith(query))
+    || item.name.toLowerCase().startsWith(query))
+}
+
+/** A link address the toolbar accepts: http, https or mailto, else undefined. */
+export function linkAddress(input: string): string | undefined {
+  const value = input.trim()
+  if (value === '') return undefined
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`
+  try {
+    const url = new URL(withScheme)
+    return ['http:', 'https:', 'mailto:'].includes(url.protocol) ? url.toString() : undefined
+  }
+  catch {
+    return undefined
+  }
+}

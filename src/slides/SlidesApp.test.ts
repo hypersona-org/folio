@@ -1,0 +1,461 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import type { VueWrapper } from '@vue/test-utils'
+import type { OAuthSession } from '@hypersona-org/sdk'
+import { createClient } from '@hypersona-org/sdk'
+import SlidesApp from './SlidesApp.vue'
+import { BASE, PERSONA, SlidesFake } from './test/fake'
+import { KINDS } from '@/suite/media'
+import type { Config } from '@/session'
+import { PARTS } from '@/suite/parts'
+import type { Suite } from '@/suite/suite'
+import { SUITE } from '@/suite/suite'
+import { MemoryStore, Network } from '@/test/server'
+
+const AGENT_DECK = `---
+marp: true
+theme: folio
+title: Allotment season 2027
+author: Claude
+---
+
+# Allotment season 2027
+
+---
+
+## Three beds this season
+
+- Bed 3: beans along the fence
+
+<!-- Start with the garlic. -->
+`
+
+let wrapper: VueWrapper | undefined
+afterEach(() => {
+  wrapper?.unmount()
+  vi.unstubAllGlobals()
+})
+
+/** A phone-sized window: the layout of the approved v53 frames. */
+function onPhone() {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(max-width: 899px)' || query === '(hover: none)',
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+  }))
+}
+
+/** This tab always leads: the fixture has no other tabs. */
+const leaderElection = { requestLeadership: async () => true, releaseLeadership: () => undefined, isLeader: () => true, onLeadershipChange: () => () => undefined }
+
+async function settle() {
+  for (let i = 0; i < 8; i++) {
+    await flushPromises()
+    await new Promise(resolve => setTimeout(resolve, 5))
+  }
+}
+
+async function open(fake: SlidesFake) {
+  const client = createClient({ base: BASE, persona: PERSONA, fetch: fake.serve })
+  const config: Config = { issuer: BASE, part: 'slides', parts: {} }
+  const persona = { id: PERSONA, storage: `${BASE}/p/${PERSONA}/storage`, name: 'Personal' }
+  const nothing = () => undefined
+  const suite: Suite = {
+    config, session: {} as OAuthSession, persona, part: PARTS.slides, lost: false, busy: false,
+    lose: nothing, fail: nothing, connect: nothing, another: nothing, manage: nothing, disconnect: nothing, onDisconnect: nothing,
+  }
+  wrapper = mount(SlidesApp, {
+    props: {
+      config,
+      session: {} as OAuthSession,
+      client,
+      persona,
+      fetch: fake.serve,
+      sync: { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 },
+    },
+    attachTo: document.body,
+    // The test DOM loads no frames; the slide inside one is tested in render.test.ts.
+    global: { stubs: { SlideFrame: true }, provide: { [SUITE as symbol]: suite } },
+  })
+  await settle()
+  return wrapper
+}
+
+const vm = (w: VueWrapper) => w.vm as unknown as { settle: () => Promise<void>, refresh: () => Promise<void> }
+
+const titles = (w: VueWrapper) => w.findAll('.rail .title').map(t => t.text())
+
+describe('Folio Slides', () => {
+  it('opens the deck an agent wrote over MCP, and shows its next change without a reload', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    const app = await open(fake)
+    expect(titles(app)).toEqual(['Allotment season 2027', 'Three beds this season'])
+    expect(app.text()).toContain('Made by Claude')
+    expect(app.text()).toContain('kind: Deck · 2 slides')
+
+    fake.update(iri, `${AGENT_DECK}\n---\n\n## What it costs\n`, 'text/markdown')
+    await vm(app).refresh()
+    await settle()
+    expect(titles(app)).toEqual(['Allotment season 2027', 'Three beds this season', 'What it costs'])
+  })
+
+  it('makes a first deck when there is none, as a Deck in a Slides folder', async () => {
+    const fake = new SlidesFake()
+    const app = await open(fake)
+    expect(app.text()).toContain('No decks yet')
+    expect(app.text()).not.toContain('Untitled deck')
+    await app.find('.state .primary').trigger('click')
+    await app.find('.new-deck').trigger('submit')
+    await vm(app).settle()
+    await settle()
+    const deck = [...fake.resources.entries()].find(([, r]) => r.conformsTo.includes(KINDS.deck))
+    expect(deck).toBeDefined()
+    expect(fake.metadataOf(deck![1].parent!)).toContain('"Slides"')
+    expect(titles(app)[0]).toBe('Untitled deck')
+  })
+
+  // THU-675: the browser went offline while the first read of the decks was still on its way, and "Folio could not
+  // read your decks" took the place of the deck the person had just made.
+  it('keeps a deck made while the first read is on its way open when that read fails', async () => {
+    const fake = new SlidesFake()
+    let goOffline: () => void = () => undefined
+    const offline = new Promise<void>(resolve => { goOffline = resolve })
+    ;(fake as { serve: typeof fetch }).serve = async () => {
+      await offline
+      throw new TypeError('Failed to fetch')
+    }
+    const app = await open(fake)
+    expect(app.text()).toContain('Opening your decks')
+    await app.find('.folio-new').trigger('click')
+    await app.find('.new-field').setValue('Orchard plan')
+    await app.find('.new-deck').trigger('submit')
+    await settle()
+    goOffline()
+    await settle()
+    expect(app.text()).not.toContain('could not read your decks')
+    expect(titles(app)[0]).toBe('Orchard plan')
+    expect(app.find('.deck-name').text()).toBe('Orchard plan')
+  })
+
+  it('says it could not read the decks when the first read fails and none is on this device', async () => {
+    const fake = new SlidesFake()
+    ;(fake as { serve: typeof fetch }).serve = async () => {
+      throw new TypeError('Failed to fetch')
+    }
+    const app = await open(fake)
+    expect(app.text()).toContain('could not read your decks')
+  })
+
+  it('makes a deck from a starter, in a theme, with the name typed (Figma v67)', async () => {
+    const fake = new SlidesFake()
+    const app = await open(fake)
+    await app.find('.state .primary').trigger('click')
+    await app.find('.new-field').setValue('Allotment season 2028')
+    await app.find('[role="radio"][aria-label^="Night"]').trigger('click')
+    await app.find('[role="radio"][aria-label^="Weekly review"]').trigger('click')
+    await app.find('.new-deck').trigger('submit')
+    await vm(app).settle()
+    await settle()
+    const deck = [...fake.resources.values()].find(r => r.conformsTo.includes(KINDS.deck))!
+    expect(deck.body).toContain('theme: night')
+    expect(deck.body).toContain('footer: Allotment season 2028')
+    expect(titles(app)).toEqual(['Allotment season 2028', 'This week', 'Blocked', 'Next week'])
+    expect(app.find('.folio-pages').text()).toContain('Allotment season 2028')
+  })
+
+  it('renames a deck in the top bar: the title, footer and cover change, and an empty name is not saved', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    const app = await open(fake)
+    await app.find('.deck-name').trigger('click')
+    const field = app.find('.rename-field')
+    await field.setValue('')
+    await field.trigger('keydown', { key: 'Enter' })
+    expect(app.text()).toContain('A deck needs a name')
+    await field.setValue('Allotment season 2028')
+    await field.trigger('keydown', { key: 'Enter' })
+    await vm(app).settle()
+    await settle()
+    expect(titles(app)[0]).toBe('Allotment season 2028')
+    expect(fake.resources.get(iri)!.body).toContain('title: Allotment season 2028')
+    expect(fake.resources.get(iri)!.body).toContain('# Allotment season 2028')
+    expect(app.find('.deck-name').text()).toBe('Allotment season 2028')
+  })
+
+  it('deletes a deck after the person confirms, and says the files it links to stay', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    const app = await open(fake)
+    ;(app.vm as unknown as { $: { setupState: { askDelete: () => void } } }).$.setupState.askDelete()
+    await settle()
+    expect(app.find('[role="alertdialog"]').text()).toContain('Delete “Allotment season 2027”?')
+    await app.find('.delete-go').trigger('click')
+    await vm(app).settle()
+    await settle()
+    expect(fake.resources.has(iri)).toBe(false)
+    expect(app.text()).toContain('No decks yet')
+  })
+
+  it('shows a suggestion as a tracked change, and changes the deck only when the person accepts it', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    const suggestion = fake.agentSuggests(iri, { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' })
+    const app = await open(fake)
+    expect(app.text()).toContain('Claude suggested 1 change')
+    expect(app.find('.suggestion .kicker').text()).toBe('Slide 2 · Add line')
+    expect(app.findAll('.rail .rail-dot')).toHaveLength(1)
+    expect(fake.resources.get(iri)!.body).not.toContain('Shed roof')
+
+    await app.find('.suggestion .accept').trigger('click')
+    await vm(app).settle()
+    await settle()
+    expect(fake.resources.get(iri)!.body).toContain('- Shed roof in February, when Anna\'s tiles arrive')
+    expect(fake.resources.has(suggestion)).toBe(false)
+    expect(app.findAll('.suggestion')).toHaveLength(0)
+  })
+
+  it('leaves the deck as it was when the person rejects a suggestion', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    const suggestion = fake.agentSuggests(iri, { before: 'beans', after: 'peas' })
+    const app = await open(fake)
+    expect(app.findAll('.suggestion')).toHaveLength(1)
+    await app.find('.suggestion .reject').trigger('click')
+    await vm(app).settle()
+    await settle()
+    expect(fake.resources.get(iri)!.body).toBe(AGENT_DECK)
+    expect(fake.resources.has(suggestion)).toBe(false)
+  })
+
+  it('writes the deck\'s title into its metadata, about the deck by its full IRI', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    const app = await open(fake)
+    await app.find('.segmented [role="tab"]:last-child').trigger('mousedown')
+    const editor = app.findComponent({ name: 'MarkdownEditor' })
+    editor.vm.$emit('update:modelValue', AGENT_DECK.replace('title: Allotment season 2027', 'title: Allotment plan 2027'))
+    await vm(app).settle()
+    await settle()
+    expect(fake.resources.get(iri)!.body).toContain('title: Allotment plan 2027')
+    expect(fake.metadataOf(iri)).toContain(`<${iri}> <http://purl.org/dc/terms/title> "Allotment plan 2027"`)
+    expect(fake.metadataOf(iri)).toContain(KINDS.deck)
+  })
+
+  it('asks to read and remove suggestions only, and for its own kinds in full', () => {
+    const asks = [PARTS.slides.access].flat()
+    expect(asks.find(ask => ask.datatypes.includes(KINDS.deck))?.actions).toEqual(['read', 'create', 'modify', 'delete'])
+    expect(asks.find(ask => ask.datatypes.some(kind => kind.endsWith('#Suggestion')))?.actions).toEqual(['read', 'delete'])
+  })
+
+  it('saves speaker notes into the deck\'s Markdown', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    const app = await open(fake)
+    await app.findAll('.rail .thumb')[1]!.trigger('click')
+    await app.find('textarea#speaker-notes').setValue('Ask Anna about the fence.')
+    await vm(app).settle()
+    await settle()
+    expect(fake.resources.get(iri)!.body).toContain('<!-- Ask Anna about the fence. -->')
+    expect(fake.resources.get(iri)!.body).not.toContain('Start with the garlic')
+  })
+
+  describe('on a phone', () => {
+    it('shows one row of controls at the bottom and the slides as a strip, without the desktop toolbar or panel', async () => {
+      onPhone()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      expect(app.find('.phone-bottom').text()).toContain('Present')
+      expect(app.find('.toolbar').exists()).toBe(false)
+      expect(app.find('.panel').exists()).toBe(false)
+      expect(app.find('.rail.strip').exists()).toBe(true)
+      expect(app.find('.pager-main').text()).toBe('Slide 1 of 2')
+      await app.find('.pager-step[aria-label="Next slide"]').trigger('click')
+      expect(app.find('.pager-main').text()).toBe('Slide 2 of 2')
+    })
+
+    it('opens on the decks, as Tasks opens on its lists, with the first deck open behind them', async () => {
+      // Slides showed the deck pane first: before the decks were read it was empty.
+      onPhone()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      expect(app.find('.folio').classes()).toContain('phone-side')
+      expect(app.find('.folio-pages .folio-nav.current').exists()).toBe(true)
+      await app.find('.folio-pages .folio-nav.current').trigger('click')
+      expect(app.find('.folio').classes()).toContain('phone-main')
+      await app.find('.slides-phone-back').trigger('click')
+      expect(app.find('.folio').classes()).toContain('phone-side')
+    })
+
+    it('shows the new-deck sheet from the deck list, and goes back to the list when it closes', async () => {
+      // The sheet sits in the deck pane: from the list on a phone, New deck seemed to do nothing.
+      onPhone()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      expect(app.find('.folio').classes()).toContain('phone-side')
+      await app.find('.folio-pages .folio-new').trigger('click')
+      expect(app.find('.folio').classes()).toContain('phone-main')
+      expect(app.findComponent({ name: 'NewDeckDialog' }).exists()).toBe(true)
+      app.findComponent({ name: 'NewDeckDialog' }).vm.$emit('close')
+      await settle()
+      expect(app.findComponent({ name: 'NewDeckDialog' }).exists()).toBe(false)
+      expect(app.find('.folio').classes()).toContain('phone-side')
+    })
+
+    it('opens the deck a link names, such as one from Folio Docs', async () => {
+      onPhone()
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      window.location.hash = encodeURIComponent(iri)
+      try {
+        const app = await open(fake)
+        expect(app.find('.folio').classes()).toContain('phone-main')
+      }
+      finally {
+        window.location.hash = ''
+      }
+    })
+
+    it('accepts a suggestion from the sheet the suggestion bar opens', async () => {
+      onPhone()
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      fake.agentSuggests(iri, { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' })
+      const app = await open(fake)
+      expect(app.find('.suggest-chip').text()).toContain('Claude suggested 1 change')
+      await app.find('.suggest-chip').trigger('click')
+      expect(app.find('[role="dialog"][aria-label="About this deck"]').exists()).toBe(true)
+      await app.find('.suggestion .accept').trigger('click')
+      await vm(app).settle()
+      await settle()
+      expect(fake.resources.get(iri)!.body).toContain('- Shed roof in February, when Anna\'s tiles arrive')
+      expect(app.find('.suggest-chip').exists()).toBe(false)
+    })
+
+    it('puts the row of Markdown keys at the bottom of the visible area, above the keyboard, also when innerHeight shrinks with it', async () => {
+      onPhone()
+      // As iOS Safari reports it with the keyboard open: innerHeight and the visual viewport are both 400 high, and the
+      // page is scrolled 120 down inside the layout viewport.
+      const viewport = Object.assign(new EventTarget(), { height: 400, offsetTop: 120, width: 390 })
+      vi.stubGlobal('visualViewport', viewport)
+      vi.stubGlobal('innerHeight', 400)
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await app.find('.phone-bottom .segmented [role="tab"]:last-child').trigger('mousedown')
+      await settle()
+      app.findComponent({ name: 'MarkdownEditor' }).vm.$emit('focus', true)
+      await settle()
+      const bar = app.find('.keys-bar')
+      expect(bar.exists()).toBe(true)
+      Object.defineProperty(bar.element, 'offsetHeight', { configurable: true, value: 48 })
+      viewport.dispatchEvent(new Event('resize'))
+      await settle()
+      expect((bar.element as HTMLElement).style.top).toBe('472px')
+      viewport.height = 844
+      viewport.offsetTop = 0
+      viewport.dispatchEvent(new Event('resize'))
+      await settle()
+      expect((bar.element as HTMLElement).style.top).toBe('796px')
+    })
+
+    it('adds a slide after the one shown from the end of the strip', async () => {
+      onPhone()
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await app.find('.rail.strip .add').trigger('click')
+      expect(app.text()).toContain('Add a slide after slide 1')
+      await app.find('.blank-link').trigger('click')
+      await vm(app).settle()
+      await settle()
+      expect(titles(app)).toEqual(['Allotment season 2027', 'New slide', 'Three beds this season'])
+      expect(app.find('.pager-main').text()).toBe('Slide 2 of 3')
+      expect(fake.resources.get(iri)!.body).toContain('# Allotment season 2027\n\n---\n\n## New slide\n')
+    })
+
+    it('adds a slide in a layout from the strip (Figma v67)', async () => {
+      onPhone()
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await app.find('.rail.strip .add').trigger('click')
+      await app.find('.layout[aria-label^="Big number"]').trigger('click')
+      await vm(app).settle()
+      await settle()
+      expect(titles(app)).toEqual(['Allotment season 2027', '72%', 'Three beds this season'])
+      expect(app.find('.pager-main').text()).toBe('Slide 2 of 3')
+      expect(fake.resources.get(iri)!.body).toContain('<!-- _class: number -->\n\n# 72%')
+    })
+
+    it('stores a camera photo next to the deck without where it was taken, and puts it on the slide', async () => {
+      onPhone()
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await app.find('.phone-insert').trigger('click')
+      // A JPEG with an Exif block that names a place, as a phone camera writes one.
+      const exif = [0x45, 0x78, 0x69, 0x66, 0, 0, 0x4D, 0x4D, 0, 42, 0, 0, 0, 8, 0, 0, ...new TextEncoder().encode('GPS Brussels')]
+      const photo = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE1, 0, exif.length + 2, ...exif, 0xFF, 0xDA, 0, 4, 1, 2, 0xFF, 0xD9])
+      const input = app.find('.photo-input')
+      Object.defineProperty(input.element, 'files', { value: [new File([photo], 'IMG_0001.jpg', { type: 'image/jpeg' })], configurable: true })
+      await input.trigger('change')
+      await settle()
+      await vm(app).settle()
+      await settle()
+      const stored = [...fake.resources.entries()].find(([, r]) => r.mediaType === 'image/jpeg')
+      expect(stored).toBeDefined()
+      const body = stored![1].body as unknown
+      const text = typeof body === 'string' ? body : new TextDecoder('latin1').decode(new Uint8Array(body instanceof Blob ? await body.arrayBuffer() : body as ArrayBuffer))
+      expect(text).not.toContain('Brussels')
+      expect(fake.resources.get(iri)!.body).toContain(`](${stored![0]})`)
+    })
+
+    it('stores a picture from the Upload tab without where it was taken too', async () => {
+      onPhone()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await app.find('.phone-insert').trigger('click')
+      await app.findAll('.insert-row')[0]!.trigger('click')
+      await settle()
+      const uploadTab = app.findAll('.tab').find(t => t.text().includes('Upload'))!
+      await uploadTab.trigger('mousedown', { button: 0 })
+      await uploadTab.trigger('click')
+      await settle()
+      const exif = [0x45, 0x78, 0x69, 0x66, 0, 0, 0x4D, 0x4D, 0, 42, 0, 0, 0, 8, 0, 0, ...new TextEncoder().encode('GPS Brussels')]
+      const photo = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE1, 0, exif.length + 2, ...exif, 0xFF, 0xDA, 0, 4, 1, 2, 0xFF, 0xD9])
+      const input = app.find('.file-input')
+      Object.defineProperty(input.element, 'files', { value: [new File([photo], 'IMG_0002.jpg', { type: 'image/jpeg' })], configurable: true })
+      await input.trigger('change')
+      await settle()
+      await vm(app).settle()
+      await settle()
+      const stored = [...fake.resources.values()].find(r => r.mediaType === 'image/jpeg')
+      expect(stored).toBeDefined()
+      const body = stored!.body as unknown
+      const text = typeof body === 'string' ? body : new TextDecoder('latin1').decode(new Uint8Array(body instanceof Blob ? await body.arrayBuffer() : body as ArrayBuffer))
+      expect(text).not.toContain('Brussels')
+    })
+
+    it('opens the add-media dialog on the link tab from the Link or embed row', async () => {
+      onPhone()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await app.find('.phone-insert').trigger('click')
+      const rows = app.findAll('.insert-row')
+      expect(rows.map(r => r.find('.insert-name').text())).toEqual(['Image', 'Video', 'File', 'Link or embed', 'Take a photo'])
+      await rows[3]!.trigger('click')
+      await settle()
+      expect(app.find('.insert-row').exists()).toBe(false)
+      expect(app.find('#link-address').exists()).toBe(true)
+    })
+  })
+})

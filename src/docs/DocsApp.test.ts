@@ -1,0 +1,753 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import type { VueWrapper } from '@vue/test-utils'
+import { TextSelection } from '@milkdown/kit/prose/state'
+import type { EditorView } from '@milkdown/kit/prose/view'
+import { garden } from './test/garden'
+import Editor from './Editor.vue'
+import { TASKS_HOME, TODO } from './vocab'
+import { docsHarness } from './test/mount'
+import { BASE, StandIn } from './test/stand-in'
+import { MemoryStore, Network } from '@/test/server'
+
+// Runs against the in-memory stand-in (src/docs/test/stand-in.ts), not a real server.
+
+let wrapper: VueWrapper | undefined
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+/** A phone-sized window, where the shell shows one pane at a time and hides its top bar. */
+function onPhone() {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(max-width: 899px)' || query === '(max-width: 760px)',
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+  }))
+}
+
+async function settle() {
+  for (let i = 0; i < 8; i++) {
+    await flushPromises()
+    await new Promise(resolve => setTimeout(resolve, 5))
+  }
+}
+
+/** This tab always leads: the stand-in has no other tabs. */
+const leaderElection = { requestLeadership: async () => true, releaseLeadership: () => undefined, isLeader: () => true, onLeadershipChange: () => () => undefined }
+
+let network: Network
+
+async function openGarden(refreshEvery = 0, refused: string[] = [], before?: (story: ReturnType<typeof garden>) => void): Promise<ReturnType<typeof garden>> {
+  const story = garden()
+  before?.(story)
+  window.location.hash = encodeURIComponent(story.plan)
+  network = new Network()
+  const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery }
+  wrapper = mount(docsHarness(refusingTodoCreates(refusing(story.server.fetch, refused)), sync).Harness, { attachTo: document.body })
+  for (let i = 0; i < 100 && wrapper.find('.tc-del').exists() === false; i++) await settle()
+  return story
+}
+
+/** While true, a to-do create is refused as Hypersona refuses a grant without create on the kind: 403. */
+let refuseTodoCreates = false
+/** The to-do creates refused so far. */
+let refusedCreates = 0
+/** Set to hold a request back before the stand-in answers it, as a slow network would. */
+let holdRequest: ((request: Request) => Promise<void> | undefined) | undefined
+afterEach(() => {
+  refuseTodoCreates = false
+  refusedCreates = 0
+  holdRequest = undefined
+})
+
+function refusingTodoCreates(fetchImpl: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const request = new Request(input, init)
+    await holdRequest?.(request.clone())
+    if (refuseTodoCreates && request.method === 'POST' && (await request.clone().text()).includes('actionStatus')) {
+      refusedCreates++
+      return new Response(JSON.stringify({ title: 'Forbidden' }), { status: 403, headers: { 'Content-Type': 'application/problem+json' } })
+    }
+    return fetchImpl(request)
+  }
+}
+
+/**
+ * The stand-in, except that a type search naming any of `kinds` is refused as Hypersona refuses a kind the grant does
+ * not cover: 404 with no content about it.
+ */
+function refusing(fetchImpl: typeof fetch, kinds: string[]): typeof fetch {
+  if (kinds.length === 0) return fetchImpl
+  return async (input, init) => {
+    const request = new Request(input, init)
+    if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/types/search')) {
+      const filter = await request.clone().text()
+      if (kinds.some(kind => filter.includes(kind))) return new Response(null, { status: 404 })
+    }
+    return fetchImpl(request)
+  }
+}
+
+const writes = (server: StandIn) => server.log.filter(line => !line.startsWith('GET') && !line.startsWith('HEAD') && !line.includes('/types/search'))
+
+describe('Folio Docs', () => {
+  it('opens a page with its title, the person it mentions and two tracked changes, and writes nothing', async () => {
+    const { server } = await openGarden()
+    const page = wrapper!
+    expect(page.find('.page-title').text()).toBe('Garden plan for spring')
+    expect(page.find('.properties .mention').text()).toBe('Anna Peeters')
+    expect(page.findAll('.suggestion-card').map(c => c.find('.suggestion-label').text())).toEqual(['Replace', 'Add section'])
+    expect(page.find('.tc-del').text()).toBe('before March')
+    expect(page.find('ins.tc-ins').text()).toContain('in February')
+    expect(page.find('.tc-ins-block').text()).toContain('Watering while I am in Lisbon')
+    expect(page.find('.who-here').text()).toContain('Claude suggested 2 changes')
+    expect(page.find('.access-manage').attributes('href')).toBe(`${BASE}/admin/apps`)
+    expect(writes(server)).toEqual([])
+  })
+
+  it('opens the pages when Hypersona refuses the to-dos and decks, as with a grant from before Docs linked them', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await openGarden(0, ['shapehub/todo/', 'docs/1.0.0#Deck'])
+    const page = wrapper!
+    expect(page.find('.page-title').text()).toBe('Garden plan for spring')
+    expect(page.find('.properties .mention').text()).toBe('Anna Peeters')
+    expect(page.text()).not.toContain('Could not read your docs')
+    expect(page.find('.linked-todo').exists()).toBe(false)
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('shows the pages before the to-dos and decks are read, and the links once they are', async () => {
+    const story = garden()
+    window.location.hash = encodeURIComponent(story.plan)
+    let release: () => void = () => undefined
+    const held = new Promise<void>(resolve => { release = resolve })
+    const slow: typeof fetch = async (input, init) => {
+      const request = new Request(input, init)
+      if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/types/search')) {
+        const filter = await request.clone().text()
+        if (filter.includes('shapehub/todo/') || filter.includes('docs/1.0.0#Deck')) await held
+      }
+      return story.server.fetch(request)
+    }
+    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 }
+    wrapper = mount(docsHarness(slow, sync).Harness, { attachTo: document.body })
+    for (let i = 0; i < 100 && wrapper.find('.tc-del').exists() === false; i++) await settle()
+    expect(wrapper.find('.page-title').text()).toBe('Garden plan for spring')
+    expect(wrapper.find('.properties .mention').text()).toBe('Anna Peeters')
+    expect(wrapper.text()).not.toContain('Reading your docs')
+    release()
+    await settle()
+    expect(wrapper.text()).not.toContain('Could not read your docs')
+  })
+
+  it('shows the empty state as Slides does when there are no pages, and adds no page by itself', async () => {
+    const server = new StandIn()
+    window.location.hash = ''
+    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 }
+    wrapper = mount(docsHarness(server.fetch, sync).Harness, { attachTo: document.body })
+    for (let i = 0; i < 40 && !wrapper.find('[data-state=empty]').exists(); i++) await settle()
+    expect(wrapper.find('[data-state=empty] h2').text()).toBe('No pages yet')
+    expect(wrapper.find('[data-state=empty] .primary').text()).toBe('New page')
+    expect([...server.resources.values()].filter(r => r.kind === 'file')).toEqual([])
+  })
+
+  it('puts the cursor in the name field when New page is pressed in the empty state', async () => {
+    const server = new StandIn()
+    window.location.hash = ''
+    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 }
+    wrapper = mount(docsHarness(server.fetch, sync).Harness, { attachTo: document.body })
+    for (let i = 0; i < 40 && !wrapper.find('[data-state=empty]').exists(); i++) await settle()
+    await wrapper.find('[data-state=empty] .primary').trigger('click')
+    await settle()
+    expect(document.activeElement).toBe(wrapper.find('.side-input').element)
+  })
+
+  it('puts the cursor in the new page once it is made', async () => {
+    const server = new StandIn()
+    window.location.hash = ''
+    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 }
+    wrapper = mount(docsHarness(server.fetch, sync).Harness, { attachTo: document.body })
+    for (let i = 0; i < 40 && !wrapper.find('[data-state=empty]').exists(); i++) await settle()
+    await wrapper.find('[data-state=empty] .primary').trigger('click')
+    await settle()
+    await wrapper.find('.side-input').setValue('Seeds')
+    await wrapper.find('.side-form').trigger('submit')
+    for (let i = 0; i < 40 && !document.activeElement?.closest('.ProseMirror'); i++) await settle()
+    expect(document.activeElement?.closest('.ProseMirror')).not.toBeNull()
+    // Once Hypersona has stored the page, it is shown as stored: the cursor stays in it.
+    for (let i = 0; i < 40; i++) await settle()
+    expect(document.activeElement?.closest('.ProseMirror')).not.toBeNull()
+  })
+
+  it('on a phone, shows the name field when New page is pressed in the empty state', async () => {
+    // The field lives with the pages; on a phone the empty state is the other pane, so the field stayed out of sight.
+    onPhone()
+    const server = new StandIn()
+    window.location.hash = ''
+    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 }
+    wrapper = mount(docsHarness(server.fetch, sync).Harness, { attachTo: document.body })
+    for (let i = 0; i < 40 && !wrapper.find('[data-state=empty]').exists(); i++) await settle()
+    // Docs opens on the pages; the empty state's New page keeps them in view.
+    expect(wrapper.find('.folio').classes()).toContain('phone-side')
+    await wrapper.find('[data-state=empty] .primary').trigger('click')
+    await settle()
+    expect(wrapper.find('.folio').classes()).toContain('phone-side')
+    expect(document.activeElement).toBe(wrapper.find('.side-input').element)
+  })
+
+  it('on a phone, opens on the pages, as Tasks opens on its lists, with the first page open behind them', async () => {
+    // Docs showed the page pane first, which is empty until the pages are read: the person saw an empty editor.
+    onPhone()
+    const story = garden()
+    window.location.hash = ''
+    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 }
+    wrapper = mount(docsHarness(story.server.fetch, sync).Harness, { attachTo: document.body })
+    expect(wrapper.find('.folio').classes()).toContain('phone-side')
+    for (let i = 0; i < 100 && !wrapper.find('.page-link.current').exists(); i++) await settle()
+    expect(wrapper.find('.page-link.current').exists()).toBe(true)
+    expect(wrapper.find('.folio').classes()).toContain('phone-side')
+    await wrapper.find('.page-link').trigger('click')
+    expect(wrapper.find('.folio').classes()).toContain('phone-main')
+    await wrapper.find('.docs-phone-back').trigger('click')
+    expect(wrapper.find('.folio').classes()).toContain('phone-side')
+  })
+
+  it('on a phone, a link to a page opens that page', async () => {
+    onPhone()
+    await openGarden()
+    expect(wrapper!.find('.folio').classes()).toContain('phone-main')
+  })
+
+  it('accepts a change: the page gets the new text and the suggestion is removed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { server, plan } = await openGarden()
+    await wrapper!.find('ins.tc-ins').trigger('click')
+    await wrapper!.find('.suggestion-popover .primary').trigger('click')
+    await settle()
+    await vi.advanceTimersByTimeAsync(1000)
+    await settle()
+    expect(server.body(plan)).toContain('a new roof in February, when Anna\'s spare tiles arrive.')
+    expect(server.body(plan)).not.toContain('before March')
+    expect(writes(server).filter(w => w.startsWith('DELETE'))).toHaveLength(1)
+    expect(wrapper!.findAll('.suggestion-card')).toHaveLength(1)
+  })
+
+  it('accepts a new section after the paragraph it follows', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { server, plan } = await openGarden()
+    await wrapper!.findAll('.suggestion-card')[1]!.trigger('click')
+    await wrapper!.find('.suggestion-popover .primary').trigger('click')
+    await settle()
+    await vi.advanceTimersByTimeAsync(1000)
+    await settle()
+    const body = server.body(plan)
+    expect(body.indexOf('Watering while I am in Lisbon')).toBeGreaterThan(body.indexOf('seed potatoes.'))
+    expect(body.indexOf('Watering while I am in Lisbon')).toBeLessThan(body.indexOf('Beds'))
+  })
+
+  it('marks the open suggestion in the list and in the page', async () => {
+    await openGarden()
+    await wrapper!.findAll('.suggestion-card')[1]!.trigger('click')
+    await settle()
+    expect(wrapper!.findAll('.suggestion-card').map(c => c.classes('active'))).toEqual([false, true])
+    expect(wrapper!.find('.tc-ins-block').classes()).toContain('tc-active')
+  })
+
+  it('rejects a change without touching the page', async () => {
+    const { server, plan } = await openGarden()
+    const before = server.body(plan)
+    await wrapper!.findAll('.suggestion-card')[0]!.trigger('click')
+    const reject = wrapper!.findAll('.suggestion-popover button').find(b => b.text() === 'Reject')!
+    await reject.trigger('click')
+    await settle()
+    expect(server.body(plan)).toBe(before)
+    expect(writes(server)).toHaveLength(1)
+    expect(writes(server)[0]).toMatch(/^DELETE /)
+  })
+
+  it('replies to a change, in the suggestion for the agent to read', async () => {
+    const { server } = await openGarden()
+    await wrapper!.findAll('.suggestion-card')[0]!.trigger('click')
+    await wrapper!.findAll('.suggestion-popover button').find(b => b.text() === 'Reply')!.trigger('click')
+    await wrapper!.find('.popover-reply textarea').setValue('Only if the tiles are really free')
+    await wrapper!.find('.popover-reply').trigger('submit')
+    await settle()
+    const put = writes(server).find(w => w.startsWith('PUT'))!
+    const record = put.slice(4)
+    expect(server.body(record)).toContain('Only if the tiles are really free')
+    expect(server.body(record)).toContain('before March')
+    expect(wrapper!.find('.popover-replies').text()).toContain('Only if the tiles are really free')
+  })
+
+  it('adds a page in a folder as an empty Document and writes its title about the file, not <>', async () => {
+    const { server } = await openGarden()
+    const folder = wrapper!.findAll('.docs-folder').find(f => f.text().startsWith('Garden'))!
+    await folder.find('.icon-button').trigger('click')
+    await wrapper!.find('.side-input').setValue('Seed order')
+    await wrapper!.find('.side-form').trigger('submit')
+    await settle()
+    const created = [...server.resources.entries()]
+      .find(([key, r]) => r.kind === 'file' && server.resources.has(`${key}/meta`) && server.body(`${key}/meta`).includes('"Seed order"'))!
+    expect(String(created[1].body)).toBe('')
+    expect(created[1].conformsTo).toEqual(['https://hypersona.org/shapehub/docs/1.0.0#Document'])
+    const meta = server.body(`${created[0]}/meta`)
+    expect(meta).toContain(`<${created[0]}> <http://purl.org/dc/terms/conformsTo>`)
+    expect(meta).toContain('"Seed order"')
+    expect(meta).not.toContain('<>')
+    expect(wrapper!.find('.page-title').text()).toBe('Seed order')
+  })
+
+  it('renames a page in its metadata and keeps the people it mentions', async () => {
+    const { server, plan } = await openGarden()
+    await wrapper!.find('.page-title').trigger('dblclick')
+    await wrapper!.find('input.page-title').setValue('Garden plan for 2027')
+    await wrapper!.find('input.page-title').trigger('keydown', { key: 'Enter' })
+    await settle()
+    const meta = server.body(`${plan}/meta`)
+    expect(meta).toContain('"Garden plan for 2027"')
+    expect(meta).toContain('<https://schema.org/mentions>')
+    expect(wrapper!.find('.page-title').text()).toBe('Garden plan for 2027')
+  })
+
+  it('keeps the cursor in the page when it shows what another app wrote to it', async () => {
+    const { server, plan } = await openGarden(40)
+    ;(wrapper!.find('.ProseMirror').element as HTMLElement).focus()
+    expect(document.activeElement?.closest('.ProseMirror')).not.toBeNull()
+    server.change(plan, { body: '# Garden plan\n\nThe shed roof waits until April.\n' })
+    for (let i = 0; i < 40 && !wrapper!.find('.ProseMirror').text().includes('April'); i++) await settle()
+    for (let i = 0; i < 40 && !document.activeElement?.closest('.ProseMirror'); i++) await settle()
+    expect(document.activeElement?.closest('.ProseMirror')).not.toBeNull()
+  })
+
+  it('shows what another app wrote to the open page', async () => {
+    const { server, plan } = await openGarden(40)
+    server.change(plan, { body: '# Garden plan\n\nThe shed roof waits until April.\n' })
+    for (let i = 0; i < 40 && !wrapper!.find('.ProseMirror').text().includes('April'); i++) await settle()
+    expect(wrapper!.find('.ProseMirror').text()).toContain('The shed roof waits until April.')
+    expect(writes(server)).toEqual([])
+  })
+
+  it('keeps a change on this device while offline and stores it when the connection is back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { server, plan } = await openGarden()
+    server.offline = true
+    await wrapper!.find('ins.tc-ins').trigger('click')
+    await wrapper!.find('.suggestion-popover .primary').trigger('click')
+    await vi.advanceTimersByTimeAsync(1000)
+    await settle()
+    expect(server.body(plan)).toContain('before March')
+    expect(wrapper!.find('.save-state').text()).toBe('Saved on this device')
+    server.offline = false
+    network.notifyOnline()
+    for (let i = 0; i < 40 && server.body(plan).includes('before March'); i++) await settle()
+    expect(server.body(plan)).not.toContain('before March')
+    for (let i = 0; i < 40 && wrapper!.find('.save-state').text() !== 'Saved'; i++) await settle()
+    expect(wrapper!.find('.save-state').text()).toBe('Saved')
+  })
+
+  it('adds a picture from Hypersona to the page, by its address, and writes nothing to the picture', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { server, plan, shed } = await openGarden()
+    await wrapper!.find('.more .icon-button').trigger('click')
+    await wrapper!.find('.more-menu .add-picture').trigger('click')
+    for (let i = 0; i < 40 && !wrapper!.find('.cell').exists(); i++) await settle()
+    expect(wrapper!.find('.cell-name').text()).toBe('shed-roof.png')
+    await wrapper!.find('#alt-text').setValue('The new shed roof')
+    await wrapper!.find('.insert').trigger('click')
+    await settle()
+    expect(wrapper!.find('.cell').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    for (let i = 0; i < 40 && !server.body(plan).includes(shed); i++) await settle()
+    expect(server.body(plan)).toContain(`![The new shed roof](${shed})`)
+    expect(writes(server).filter(w => w.includes(shed))).toEqual([])
+  })
+
+  it('on a phone, shows the bar of frame 467:8946 and goes back to the pages and the apps', async () => {
+    onPhone()
+    await openGarden()
+    const page = wrapper!
+    const bar = page.find('.docs-phone-bar')
+    expect(bar.find('.docs-phone-back').text()).toBe('‹ Garden')
+    expect(page.find('.folio').classes()).toContain('phone-main')
+    // The page menu lives in the phone bar, since the shell's top bar is hidden.
+    await bar.find('.more [aria-label=More]').trigger('click')
+    expect(bar.find('.more-menu .link-todos').exists()).toBe(true)
+    await bar.find('.more [aria-label=More]').trigger('click')
+    await bar.find('.docs-phone-back').trigger('click')
+    expect(page.find('.folio').classes()).toContain('phone-side')
+    expect(page.findAll('.folio-apps .folio-nav-name').map(a => a.text())).toEqual(['Tasks', 'Docs', 'Slides'])
+    const other = page.findAll('.page-link').find(b => b.text() === 'Shed checklist')!
+    await other.trigger('click')
+    await settle()
+    expect(page.find('.folio').classes()).toContain('phone-main')
+    expect(page.find('.page-title').text()).toBe('Shed checklist')
+  })
+
+  it('deletes a page only after a second click', async () => {
+    const { server, plan } = await openGarden()
+    await wrapper!.find('.more .icon-button').trigger('click')
+    await wrapper!.find('.more-menu .danger').trigger('click')
+    expect(server.resources.has(plan)).toBe(true)
+    await wrapper!.find('.more-menu .danger.strong').trigger('click')
+    await settle()
+    expect(server.resources.has(plan)).toBe(false)
+  })
+
+  describe('links to Folio Tasks and Folio Slides', () => {
+    async function openLinked(refreshEvery = 0) {
+      const story = await openGarden(refreshEvery)
+      for (let i = 0; i < 40 && !wrapper!.find('.linked-todo .todo-list').text().includes('Garden tasks'); i++) await settle()
+      return story
+    }
+
+    it('shows the linked list, the deck and the to-dos with their due tag and list, and writes nothing', async () => {
+      const { server, deck } = await openLinked()
+      const page = wrapper!
+      expect(page.find('.linked-list').text()).toBe('Garden tasks· 4 linked')
+      expect(page.find('.linked-list').attributes('href')).toMatch(/^http:\/\/tasks\.test\/\?persona=persona-1#/)
+      expect(page.find('.linked-deck').text()).toBe('Allotment season 2027')
+      expect(page.find('.linked-deck').attributes('href')).toBe(`http://slides.test/?persona=persona-1#${encodeURIComponent(deck)}`)
+      // In the order the person linked them, as the page's mentions keep them.
+      const rows = page.findAll('.linked-todo')
+      expect(rows.map(r => r.find('.todo-name').text())).toEqual(['Order seed potatoes', 'Plant the garlic', 'Dig over bed 2', 'Fix the rain barrel tap'])
+      expect(rows.map(r => r.find('.due-tag').exists() ? r.find('.due-tag').classes().filter(c => c !== 'due-tag')[0] : undefined)).toEqual(['soon', 'later', undefined, undefined])
+      expect(rows[2]!.classes()).toContain('done')
+      expect(rows.every(r => r.find('.todo-list').text() === 'Garden tasks')).toBe(true)
+      // The to-dos and the deck are not people: the People row shows only Anna.
+      expect(page.findAll('.properties .mention').map(m => m.text())).toEqual(['Anna Peeters'])
+      expect(page.find('.properties').text()).not.toContain('Tags')
+      expect(writes(server)).toEqual([])
+    })
+
+    it('links and unlinks a to-do in the page metadata, and never writes the to-do', async () => {
+      const { server, plan, other, todos } = await openLinked()
+      await wrapper!.find('.more .icon-button').trigger('click')
+      await wrapper!.find('.more-menu .link-todos').trigger('click')
+      await settle()
+      const row = (name: string) => wrapper!.findAll('.link-dialog .link-row').find(r => r.text().includes(name))!
+      expect(wrapper!.findAll('.link-dialog h3').map(h => h.text())).toEqual(['Garden tasks', 'Lisbon in May'])
+      await row('Book the train to Lisbon').find('[data-slot=switch]').trigger('click')
+      await settle()
+      for (let i = 0; i < 40 && !server.body(`${plan}/meta`).includes(other); i++) await settle()
+      expect(server.body(`${plan}/meta`)).toContain(`<${other}>`)
+      expect(wrapper!.findAll('.linked-list').map(l => l.text())).toEqual(['Garden tasks· 4 linked', 'Lisbon in May· 1 linked'])
+      await row('Plant the garlic').find('[data-slot=switch]').trigger('click')
+      await settle()
+      for (let i = 0; i < 40 && server.body(`${plan}/meta`).includes(todos[1]!); i++) await settle()
+      expect(server.body(`${plan}/meta`)).not.toContain(`<${todos[1]}>`)
+      expect(wrapper!.find('.linked-list').text()).toBe('Garden tasks· 3 linked')
+      expect(writes(server).filter(w => [...todos, other].some(t => w.endsWith(t)))).toEqual([])
+    })
+
+    it('links another deck in place of the one the page had', async () => {
+      const { server, plan, deck, otherDeck } = await openLinked()
+      await wrapper!.find('.more .icon-button').trigger('click')
+      await wrapper!.find('.more-menu .link-deck').trigger('click')
+      await settle()
+      const linked = wrapper!.findAll('.link-dialog .deck-row').map(r => [r.find('.link-name').text(), r.attributes('aria-pressed')])
+      expect(linked).toEqual([['Allotment season 2027', 'true'], ['Home renovation budget', 'false']])
+      await wrapper!.findAll('.link-dialog .deck-row')[1]!.trigger('click')
+      for (let i = 0; i < 40 && !server.body(`${plan}/meta`).includes(otherDeck); i++) await settle()
+      expect(server.body(`${plan}/meta`)).toContain(`<${otherDeck}>`)
+      expect(server.body(`${plan}/meta`)).not.toContain(`<${deck}>`)
+      expect(wrapper!.find('.linked-deck').text()).toBe('Home renovation budget')
+    })
+
+    it('shows a to-do as Folio Tasks changed it', async () => {
+      const { server, todos } = await openLinked(40)
+      server.change(todos[3]!, { body: String(server.body(todos[3]!)).replace('PotentialActionStatus', 'CompletedActionStatus') })
+      const row = () => wrapper!.findAll('.linked-todo').find(r => r.text().includes('Fix the rain barrel tap'))!
+      for (let i = 0; i < 60 && !row().classes().includes('done'); i++) await settle()
+      expect(row().classes()).toContain('done')
+    })
+  })
+
+  describe('to-do lines that are Folio Tasks to-dos (round v56)', { timeout: 30000 }, () => {
+    const view = () => (wrapper!.findComponent(Editor).vm as unknown as { view: () => EditorView }).view()
+    const openPage = async (title: string) => {
+      await wrapper!.findAll('.page-link').find(b => b.text() === title)!.trigger('click')
+      for (let i = 0; i < 40 && wrapper!.find('.page-title').text() !== title; i++) await settle()
+      for (let i = 0; i < 40 && (wrapper!.findComponent(Editor).vm as unknown as { view: () => EditorView | undefined }).view() === undefined; i++) await settle()
+    }
+    /** Puts the caret at the end of the first text that says `text`, as a click there does. */
+    const caretAfter = (text: string) => {
+      const v = view()
+      let at = -1
+      v.state.doc.descendants((node, pos) => {
+        if (at < 0 && node.isText && node.text!.includes(text)) at = pos + node.text!.indexOf(text) + text.length
+        return at < 0
+      })
+      v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, at)))
+    }
+    const caretAtStart = () => {
+      const v = view()
+      v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, 1)))
+    }
+    const type = (text: string) => {
+      const v = view()
+      v.dispatch(v.state.tr.insertText(text))
+    }
+    /** A page with one line that is the "Fix the rain barrel tap" to-do, and that mentions it. */
+    const withLinePage = (story: ReturnType<typeof garden>) => {
+      const folder = [...story.server.resources.keys()].find(iri => story.server.body(`${iri}/meta`).includes('"Garden"'))
+      const page = story.server.file(folder, `## Jobs\n\n- [ ] [Fix the rain barrel tap](${story.todos[3]})\n`, 'text/markdown', ['https://hypersona.org/shapehub/docs/1.0.0#Document'])
+      story.server.meta(page, `<${page}> <http://purl.org/dc/terms/conformsTo> <https://hypersona.org/shapehub/docs/1.0.0#Document> ; <http://purl.org/dc/terms/title> "Allotment jobs" ; <https://schema.org/mentions> <${story.todos[3]}> .`)
+      return page
+    }
+
+    it('shows a line another app wrote as no to-do yet, and writes nothing on opening', async () => {
+      const { server } = await openGarden()
+      await openPage('Shed checklist')
+      await settle()
+      const line = wrapper!.find('.page-editor li[data-item-type="task"]')
+      expect(line.classes()).toContain('todo-plain')
+      expect(line.find('.todo-not-yet').text()).toBe('Not in Tasks yet')
+      expect(writes(server)).toEqual([])
+    })
+
+    it('adds a line the person changed to the Folio Tasks Inbox, links the line to it, and mentions it', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { server } = await openGarden()
+      await openPage('Shed checklist')
+      const page = [...server.resources.keys()].find(iri => server.body(`${iri}/meta`).includes('"Shed checklist"'))!
+      caretAfter('Measure the roof')
+      type(' and the gutter')
+      caretAtStart()
+      const inbox = [...server.resources.keys()].find(iri => server.body(`${iri}/meta`).includes(`"${TASKS_HOME}"`))!
+      let added: string | undefined
+      for (let i = 0; i < 60 && added === undefined; i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+        added = [...server.resources.keys()].find(iri => !iri.endsWith('/meta') && String(server.body(iri)).includes('Measure the roof and the gutter') && String(server.body(iri)).includes('actionStatus'))
+      }
+      // Added directly in the To-dos folder of Folio Tasks: its Inbox.
+      expect(writes(server)).toContain(`POST ${inbox}`)
+      expect(added).toBeDefined()
+      expect(server.body(added!)).toContain('PotentialActionStatus')
+      expect(server.body(`${added}/meta`)).toContain(TODO)
+      for (let i = 0; i < 60 && !server.body(page).includes(added!); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(page)).toMatch(new RegExp(`[*-] \\[ \\] \\[Measure the roof and the gutter\\]\\(${added!.replace(/[.]/g, '\\.')}\\)`))
+      for (let i = 0; i < 40 && !server.body(`${page}/meta`).includes(added!); i++) await settle()
+      expect(server.body(`${page}/meta`)).toContain(`<${added}>`)
+      expect(wrapper!.find('.docs-toast').text()).toContain('Added “Measure the roof and the gutter” to Folio Tasks, Inbox')
+      const line = wrapper!.find('.page-editor li[data-item-type="task"]')
+      expect(line.classes()).toContain('todo-linked')
+      expect(line.find('.todo-list').text()).toBe('Inbox')
+    })
+
+    // THU-549: the person changes the line while its to-do is still being added (slow or offline). The line is found by
+    // the key set when the add started, not by its text: it links to that to-do, which takes the new text, and leaving
+    // the line again adds no second one.
+    it('links a line changed while its to-do is being added to that to-do, which takes the new text', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { server } = await openGarden()
+      await openPage('Shed checklist')
+      const page = [...server.resources.keys()].find(iri => server.body(`${iri}/meta`).includes('"Shed checklist"'))!
+      let release: () => void = () => undefined
+      const gate = new Promise<void>(resolve => { release = resolve })
+      let held = false
+      holdRequest = async (request) => {
+        if (held || request.method !== 'POST' || !(await request.text()).includes('Measure the roof and the gutter')) return
+        held = true
+        await gate
+      }
+      caretAfter('Measure the roof')
+      type(' and the gutter')
+      caretAtStart()
+      for (let i = 0; i < 60 && !held; i++) {
+        await vi.advanceTimersByTimeAsync(100)
+        await settle()
+      }
+      expect(held).toBe(true)
+      // While the to-do is on its way: the person adds to the line and leaves it again.
+      caretAfter('and the gutter')
+      type(' today')
+      caretAtStart()
+      await vi.advanceTimersByTimeAsync(800)
+      await settle()
+      release()
+
+      const todos = () => [...server.resources.keys()].filter(iri => !iri.endsWith('/meta') && String(server.body(iri)).includes('Measure the roof') && String(server.body(iri)).includes('actionStatus'))
+      for (let i = 0; i < 80 && !(todos().length === 1 && String(server.body(todos()[0]!)).includes('gutter today') && server.body(page).includes(todos()[0]!)); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(todos()).toHaveLength(1)
+      const added = todos()[0]!
+      expect(JSON.parse(server.body(added)).name).toBe('Measure the roof and the gutter today')
+      expect(server.body(page)).toMatch(new RegExp(`[*-] \\[ \\] \\[Measure the roof and the gutter today\\]\\(${added.replace(/[.]/g, '\\.')}\\)`))
+      expect(wrapper!.find('.page-editor li[data-item-type="task"]').classes()).toContain('todo-linked')
+    })
+
+    it('ticks the to-do from its line, and the line follows', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(0, [], (story) => { page = withLinePage(story) })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('li.todo-linked').exists(); i++) await settle()
+      const line = wrapper!.find('li.todo-linked')
+      expect(line.attributes('data-todo')).toBe(todos[3])
+      expect(line.find('.todo-list').text()).toBe('Garden tasks')
+      // The to-do shows once, on its line, not again after the page.
+      expect(wrapper!.findAll('.linked-todo').map(r => r.find('.todo-name').text())).not.toContain('Fix the rain barrel tap')
+      await line.trigger('click', { clientX: -100 })
+      for (let i = 0; i < 60 && !server.body(todos[3]!).includes('CompletedActionStatus'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(todos[3]!)).toContain('CompletedActionStatus')
+      for (let i = 0; i < 60 && !server.body(page).includes('- [x]'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(page)).toContain(`[x] [Fix the rain barrel tap](${todos[3]})`)
+    })
+
+    it('ticks and renames the line when Folio Tasks changes the to-do', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(40, [], (story) => { page = withLinePage(story) })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('li.todo-linked').exists(); i++) await settle()
+      server.change(todos[3]!, { body: String(server.body(todos[3]!)).replace('PotentialActionStatus', 'CompletedActionStatus').replace('Fix the rain barrel tap', 'Fix the barrel tap') })
+      for (let i = 0; i < 80 && !server.body(page).includes('[x] [Fix the barrel tap]'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(page)).toContain(`[x] [Fix the barrel tap](${todos[3]})`)
+      expect(wrapper!.find('li.todo-linked').classes()).toContain('todo-done')
+    })
+
+    it('removes a line from the page with its menu: the page no longer mentions the to-do, which stays in Folio Tasks', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(0, [], (story) => { page = withLinePage(story) })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('.todo-menu-button').exists(); i++) await settle()
+      await wrapper!.find('.todo-menu-button').trigger('click')
+      expect(wrapper!.find('.line-menu').text()).toContain('In Folio Tasks · Garden tasks')
+      expect(wrapper!.find('.line-menu-note').text()).toBe('The to-do stays in Folio Tasks.')
+      await wrapper!.find('.line-menu .remove-line').trigger('click')
+      for (let i = 0; i < 60 && server.body(page).includes('Fix the rain barrel tap'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(page)).not.toContain('Fix the rain barrel tap')
+      for (let i = 0; i < 40 && server.body(`${page}/meta`).includes(todos[3]!); i++) await settle()
+      expect(server.body(`${page}/meta`)).not.toContain(`<${todos[3]}>`)
+      expect(server.resources.has(todos[3]!)).toBe(true)
+      expect(wrapper!.find('.docs-toast').text()).toContain('Removed “Fix the rain barrel tap” from this page. It stays in Folio Tasks.')
+    })
+
+    it('leaves the line as it is when Hypersona refuses the to-do, keeps no to-do of it and does not try again', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { server } = await openGarden()
+      refuseTodoCreates = true
+      await openPage('Shed checklist')
+      const page = [...server.resources.keys()].find(iri => server.body(`${iri}/meta`).includes('"Shed checklist"'))!
+      const before = wrapper!.findAll('.linked-todo').length
+      caretAfter('Measure the roof')
+      type(' and the gutter')
+      caretAtStart()
+      for (let i = 0; i < 40 && !wrapper!.find('.note').exists(); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(wrapper!.find('.note').text()).toContain('could not add the to-do')
+      for (let i = 0; i < 10; i++) {
+        await vi.advanceTimersByTimeAsync(5000)
+        await settle()
+      }
+      expect(refusedCreates).toBe(1)
+      expect([...server.resources.keys()].filter(iri => String(server.body(iri)).includes('Measure the roof and the gutter') && String(server.body(iri)).includes('actionStatus'))).toEqual([])
+      const line = wrapper!.find('.page-editor li[data-item-type="task"]')
+      expect(line.classes()).toContain('todo-plain')
+      expect(server.body(page)).toMatch(/\[ \] Measure the roof and the gutter\n/)
+      // No row of it stays in the to-dos Docs reads, so the link dialog does not list it either.
+      await wrapper!.find('.more .icon-button').trigger('click')
+      await wrapper!.find('.more-menu .link-todos').trigger('click')
+      await settle()
+      expect(wrapper!.find('.link-dialog').text()).not.toContain('Measure the roof and the gutter')
+      expect(wrapper!.findAll('.linked-todo')).toHaveLength(before)
+    })
+
+    // THU-547 and the stuck "Saving…" seen in the app scenarios: a change made while the earlier save of the page is
+    // still being stored must be stored too, and the bar must end on Saved.
+    it('stores a line removed while the save of an earlier change is still under way', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      let release: () => void = () => undefined
+      const gate = new Promise<void>(resolve => { release = resolve })
+      let held = 0
+      const { server, todos } = await openGarden(0, [], (story) => {
+        page = withLinePage(story)
+        const inner = story.server.fetch
+        ;(story.server as { fetch: typeof fetch }).fetch = async (input, init) => {
+          const request = new Request(input, init)
+          if (request.method === 'PUT' && request.url === page && held++ === 0) await gate
+          return inner(request)
+        }
+      })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('.todo-menu-button').exists(); i++) await settle()
+      caretAfter('Jobs')
+      type(' for March')
+      for (let i = 0; i < 60 && held === 0; i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(held).toBe(1)
+      await wrapper!.find('.todo-menu-button').trigger('click')
+      await wrapper!.find('.line-menu .remove-line').trigger('click')
+      await vi.advanceTimersByTimeAsync(900)
+      release()
+      for (let i = 0; i < 60 && server.body(page).includes('Fix the rain barrel tap'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(page)).toContain('Jobs for March')
+      expect(server.body(page)).not.toContain('Fix the rain barrel tap')
+      for (let i = 0; i < 40 && server.body(`${page}/meta`).includes(todos[3]!); i++) await settle()
+      expect(server.body(`${page}/meta`)).not.toContain(`<${todos[3]}>`)
+      for (let i = 0; i < 40 && wrapper!.find('.save-state').text() !== 'Saved'; i++) await settle()
+      expect(wrapper!.find('.save-state').text()).toBe('Saved')
+    })
+
+    it('never changes a to-do because a line another app wrote ticks or names it otherwise, when the person edits another line', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(0, [], (story) => {
+        page = withLinePage(story)
+        // An agent wrote the line ticked and with another name; the to-do is not done and keeps its name.
+        story.server.change(page, { body: `## Jobs\n\n- [x] [Mend the tap](${story.todos[3]})\n\nThe barrel leaks.\n` })
+      })
+      const stored = server.body(todos[3]!)
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('li.todo-linked').exists(); i++) await settle()
+      caretAfter('The barrel leaks.')
+      type(' Since Monday.')
+      for (let i = 0; i < 60 && !server.body(page).includes('Since Monday.'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(page)).toContain('Since Monday.')
+      for (let i = 0; i < 5; i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(todos[3]!)).toBe(stored)
+      expect(writes(server).filter(w => w.endsWith(todos[3]!))).toEqual([])
+    })
+  })
+})

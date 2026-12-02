@@ -1,0 +1,989 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
+import type { Client, OAuthSession } from '@hypersona-org/sdk'
+import { bearerFetch } from '@hypersona-org/sdk'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import AddMediaDialog from '@/suite/AddMediaDialog.vue'
+import type { Chosen } from '@/suite/AddMediaDialog.vue'
+import { KIND_OF, MediaStore } from '@/suite/media'
+import AgentAccessCard from '@/suite/AgentAccessCard.vue'
+import AgentMark from '@/suite/AgentMark.vue'
+import SuggestionList from '@/suite/SuggestionList.vue'
+import SuggestionPopover from '@/suite/SuggestionPopover.vue'
+import type { Config, Persona } from '@/session'
+import Editor from './Editor.vue'
+import PeoplePicker from './PeoplePicker.vue'
+import LinkDialog from './LinkDialog.vue'
+import FormatBar from './FormatBar.vue'
+import SlashMenu from './SlashMenu.vue'
+import type { Formatting, SlashItem } from './format'
+import { slashMatches } from './format'
+import { dueTag, linkedLists, listTitle, sortMentions } from './links'
+import FolioShell from '@/suite/FolioShell.vue'
+import type { StoredDetails } from '@/suite/stored'
+import type { Finder } from '@/suite/switcher'
+import { addressOf, excerpt, found, recents } from '@/suite/switcher'
+import Icon from '@/components/Icon.vue'
+import { partHref, useSuite } from '@/suite/suite'
+import type { LibraryOptions, Opened, Page, Person } from './library'
+import { Library, LostAccess } from './library'
+import { HOME, IMAGE } from './vocab'
+import type { Suggestion } from './suggestions'
+import { lineChanges, lineTodos } from './todolines'
+import './docs.css'
+
+const props = defineProps<{
+  config: Config
+  session: OAuthSession
+  client: Client
+  persona: Persona
+  /** Replaces `fetch`, for tests and the preview. */
+  fetch?: typeof fetch
+  /** Replaces where the device copies and the outbox are kept, for tests. */
+  sync?: LibraryOptions['sync']
+}>()
+const suite = useSuite()
+
+/** Reads with the app's token, only from the Hypersona service. */
+const authed = bearerFetch(props.session, props.config.issuer, props.fetch)
+
+const opened = shallowRef<Opened>()
+// Pages, suggestions and people are kept on this device by the SDK's sync: a change shows at once and is stored in
+// the background, and a change waits on this device while the connection is gone.
+const library = new Library(props.client, {
+  onLost: () => suite.lose(opened.value !== undefined),
+  ...(props.sync === undefined ? {} : { sync: props.sync }),
+})
+const state = library.state
+suite.onDisconnect(() => library.forget())
+
+/** Bumped to make the editor start over, when another page opens or the page is read again. */
+const generation = ref(0)
+const editor = ref<InstanceType<typeof Editor>>()
+const note = ref<string>()
+const busy = ref(false)
+const popover = shallowRef<{ suggestion: Suggestion, at: DOMRect }>()
+const picker = shallowRef<DOMRect>()
+const stale = reactive(new Set<string>())
+/** Pictures the page can show: files of the base Image kind, which Docs may only read. */
+const media = new MediaStore(props.client, authed, { ...KIND_OF, image: IMAGE })
+const addingPicture = ref(false)
+const renaming = ref(false)
+const titleDraft = ref('')
+const menuOpen = ref(false)
+const typing = ref(false)
+const keyOf = (s: Suggestion) => s.id
+
+const personaName = computed(() => props.persona.name ?? 'Your persona')
+const page = computed(() => opened.value?.page)
+const folderOf = (p: Page) => state.folders.find(f => f.container === p.folder)
+const elsewhere = computed(() => state.pages.filter(p => p.folder === undefined))
+const loose = computed(() => state.pages.filter(p => p.folder === state.home))
+const agents = computed(() => [...new Set(state.suggestions.map(s => s.author ?? 'An agent'))])
+/** The page's mentions, split into people, to-dos and its deck. Each is read live from where it is kept. */
+const sorted = computed(() => sortMentions(page.value?.details.mentions ?? [], { people: new Set(state.people.map(p => p.id)), todos: state.todos, decks: state.decks }))
+const mentioned = computed(() => [
+  ...sorted.value.people.map(id => state.people.find(p => p.id === id)!),
+  // Until the to-dos and decks are read, a mention Docs does not know yet may be one of them: it waits.
+  ...(state.linksRead ? sorted.value.unknown : []).map(id => ({ id, resource: id, name: 'Not shared with Folio' })),
+])
+/** True for a link to a to-do in the person's Hypersona: an address in the service that is no person they keep. */
+function isTodo(href: string): boolean {
+  return href.startsWith(`${props.client.base}/`) && !state.people.some(p => p.id === href)
+}
+/** The to-dos that have a line in the open page (round v56). They show there, not again after the page. */
+const lineIds = ref<string[]>([])
+/** The page's to-dos that have no line in it: linked from the page menu, they show after the text (THU-527). */
+const linkedTodos = computed(() => sorted.value.todos.filter(todo => !lineIds.value.includes(todo.id)))
+const taskLists = computed(() => linkedLists(sorted.value.todos, state.lists))
+const listTitles = computed(() => new Map(state.lists.map(list => [list.container, list.title])))
+const linkedIds = computed(() => new Set(page.value?.details.mentions ?? []))
+const linking = ref<'todos' | 'deck'>()
+/** Folio Tasks, opened on the to-do's list when this copy serves Tasks. */
+function tasksHref(list?: string): string | undefined {
+  const base = partHref(props.config, 'tasks', props.persona)
+  return base === undefined ? undefined : list === undefined ? base : `${base}#${encodeURIComponent(list)}`
+}
+function slidesHref(deck: string): string | undefined {
+  const base = partHref(props.config, 'slides', props.persona)
+  return base === undefined ? undefined : `${base}#${encodeURIComponent(deck)}`
+}
+/** What the selection is, while the page has the focus: the formatting controls follow it. */
+const formatting = shallowRef<Formatting>()
+/** The `/` line the slash menu belongs to, and whether the person closed the menu with Esc on it. */
+const slash = shallowRef<{ rect: DOMRect, query: string }>()
+const slashClosed = ref(false)
+const slashPressed = shallowRef<{ key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape', n: number }>()
+const slashOpen = computed(() => slash.value !== undefined && !slashClosed.value && slashMatches(slash.value.query).length > 0)
+/** Phones get one row of controls above the keyboard instead of a bar over the selection (frame 467:8946). */
+const phone = ref(false)
+/** The caret stands in a link to a web or email address, not in a mention or a to-do line: its card shows (v66). */
+const linkCard = computed(() => {
+  const f = formatting.value
+  return f !== undefined && f.empty && !phone.value && f.href !== undefined && /^(https?:|mailto:)/i.test(f.href)
+    && !isTodo(f.href) && !state.people.some(p => p.id === f.href)
+})
+const showBar = computed(() => formatting.value !== undefined && !slashOpen.value && picker.value === undefined
+  && (phone.value || !formatting.value.empty || formatting.value.askLink === true || linkCard.value))
+
+/** The link field that Cmd or Ctrl and K opened is done: the bar goes back to following the selection. */
+function asked() {
+  if (formatting.value?.askLink === true) formatting.value = { ...formatting.value, askLink: false }
+}
+
+function onSlash(at: { rect: DOMRect, query: string } | undefined) {
+  if (at === undefined) slashClosed.value = false
+  slash.value = at
+}
+
+function onSlashKey(key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape') {
+  slashPressed.value = { key, n: (slashPressed.value?.n ?? 0) + 1 }
+}
+
+/** Runs what the person picked in the slash menu, on the line the `/` was typed on. */
+function pickSlash(item: SlashItem) {
+  const at = slash.value?.rect
+  editor.value?.clearSlash()
+  slash.value = undefined
+  const action = item.action
+  if ('block' in action) {
+    editor.value?.format(action.block)
+    return
+  }
+  if (action.hypersona === 'mention') picker.value = at
+  else if (action.hypersona === 'picture') addingPicture.value = true
+  else {
+    linking.value = 'todos'
+    void library.refreshLists().catch(() => undefined)
+  }
+}
+
+const manage = computed(() => `${props.config.issuer}/admin/apps`)
+/** Where the open page is in the persona's storage, for the top bar (round v59, 497:9228). */
+const trail = computed(() => page.value === undefined ? [HOME] : [HOME, ...(folderOf(page.value) ? [folderOf(page.value)!.title] : []), page.value.title])
+const stored = computed<StoredDetails | undefined>(() => page.value === undefined
+  ? undefined
+  : {
+      rows: [
+        ['Title', page.value.title],
+        ['Kind', 'Document, a Markdown file'],
+        ['Folder', [personaName.value, ...trail.value.slice(0, -1)].join(' / ')],
+      ],
+      ...(page.value.resource === undefined ? {} : { address: page.value.resource }),
+    })
+/**
+ * On a phone the shell shows the pages or the open page, one at a time. Docs opens on the pages, as Tasks opens on its
+ * lists (round v59, 496:9228): a page opens behind them, and shows once it is tapped or a link names it.
+ */
+const phonePane = ref<'side' | 'main'>('side')
+/**
+ * Below 900 px the shell hides its top bar and shows one pane at a time, so Docs shows its own bar over the page (the
+ * phone frame of round v54, 467:8946): back to the pages, the save state, and the page menu, or Done while typing.
+ */
+const narrowShell = useMediaQuery('(max-width: 899px)')
+const backLabel = computed(() => (page.value === undefined ? undefined : folderOf(page.value)?.title) ?? 'Pages')
+/** The page menu shows in the shell's top bar or in the phone bar: one template for both places. */
+const [DefineMore, UseMore] = createReusableTemplate()
+
+/** Done on the phone bar: leaves the page, which closes the keyboard, and stores what was typed. */
+function doneTyping() {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  formatting.value = undefined
+  saveNow()
+}
+const saved = computed(() => page.value === undefined ? undefined : state.saves[page.value.key])
+const saveText = computed(() => {
+  if (typing.value || saved.value === 'saving') return 'Saving…'
+  if (saved.value === 'waiting') return 'Saved on this device'
+  if (saved.value === 'failed' || saved.value === 'conflict') return 'Not saved'
+  return saved.value === 'saved' && wrote.value ? 'Saved' : ''
+})
+/** True once the person changed the open page, so opening a page does not say Saved. */
+const wrote = ref(false)
+
+function failed(error: unknown, what: string) {
+  if (error instanceof LostAccess) {
+    suite.lose(opened.value !== undefined)
+    return
+  }
+  note.value = `Could not ${what}. Try again.`
+  console.error(error)
+}
+
+/** The Markdown the editor shows: as opened, or as last typed. */
+let shown: string | undefined
+
+/**
+ * Puts the caret in the next editor once it is made: for a new page, and for a page shown again (as stored, or as
+ * another app wrote it) while its editor had the caret. Showing a page makes a new editor, which has no focus.
+ */
+let caretNext = false
+
+function show(p: Page) {
+  caretNext ||= editor.value?.hasFocus() === true
+  const read = library.read(p)
+  opened.value = read
+  shown = read.markdown
+  reconciled = read.markdown
+  lineIds.value = lineTodos(read.markdown, isTodo)
+  generation.value++
+}
+
+const recent = recents('docs')
+
+function open(p: Page) {
+  recent.touch(p.key)
+  saveNow()
+  phonePane.value = 'main'
+  popover.value = undefined
+  stale.clear()
+  wrote.value = false
+  show(p)
+  void library.refreshSuggestions(p.resource).catch(error => failed(error, 'read the suggestions'))
+  if (typeof window !== 'undefined') window.history.replaceState(null, '', `#${encodeURIComponent(p.resource ?? p.key)}`)
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined
+let pending: string | undefined
+/** The Markdown the to-do lines were last compared with: what was opened, or what was last stored. */
+let reconciled: string | undefined
+/** Saves a little after the person stops typing. Opening a page never saves. */
+function changed(markdown: string) {
+  pending = markdown
+  shown = markdown
+  typing.value = true
+  wrote.value = true
+  if (timer !== undefined) clearTimeout(timer)
+  timer = setTimeout(saveNow, 700)
+}
+
+function saveNow() {
+  if (timer !== undefined) clearTimeout(timer)
+  timer = undefined
+  typing.value = false
+  const current = opened.value
+  const markdown = pending
+  pending = undefined
+  if (current === undefined || markdown === undefined) return
+  try {
+    reconcile(current.page, markdown)
+    library.save(current.page, markdown)
+    reconciled = markdown
+  }
+  catch (error) {
+    failed(error, 'save the page')
+  }
+}
+
+// The pages change when a write is stored, when another app changes them, or when the page gets its address.
+watch(() => state.pages, (pages) => {
+  const current = opened.value
+  if (current === undefined) return
+  const now = pages.find(p => p.key === current.page.key)
+  if (now === undefined) {
+    opened.value = undefined
+    return
+  }
+  // Another app changed the text: show what is stored, unless the person is typing.
+  if (pending === undefined && library.read(now).markdown !== shown) {
+    show(now)
+    return
+  }
+  if (now !== current.page) opened.value = { ...current, page: now }
+})
+
+// A change made elsewhere at the same time as this one: Folio keeps the stored page and shows it.
+watch(saved, (status) => {
+  const current = opened.value
+  if (current === undefined) return
+  if (status === 'conflict') {
+    library.keepStored(current.page)
+    pending = undefined
+    note.value = 'This page changed in another app. Folio read it again.'
+    const now = state.pages.find(p => p.key === current.page.key)
+    if (now) show(now)
+  }
+  if (status === 'failed') note.value = `Could not save the page: ${library.failure(current.page) ?? 'the server refused it'}.`
+})
+
+/** A short note at the bottom with one action, as Folio Tasks shows a move (round v56). */
+const toast = shallowRef<{ text: string, action: string, href?: string, run?: () => void }>()
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+function showToast(next: { text: string, action: string, href?: string, run?: () => void }) {
+  clearTimeout(toastTimer)
+  toast.value = next
+  toastTimer = setTimeout(() => { toast.value = undefined }, 6000)
+}
+
+/**
+ * Carries what the person changed on the page's to-do lines to the to-dos, when the page is stored: a new name or a
+ * tick goes to the to-do, a line that is gone unlinks its to-do, which stays in Folio Tasks, and a line that came back
+ * links it again.
+ */
+function reconcile(p: Page, markdown: string) {
+  const before = reconciled ?? markdown
+  lineIds.value = lineTodos(markdown, isTodo)
+  const changes = lineChanges(before, markdown, isTodo)
+  for (const line of changes.changed) {
+    library.renameTodo(line.iri, line.text)
+    library.setTodoDone(line.iri, line.checked)
+  }
+  for (const iri of changes.added) library.linkTodo(p, iri, true)
+  for (const line of changes.removed) {
+    library.linkTodo(p, line.iri, false)
+    showToast({ text: `Removed “${line.text}” from this page. It stays in Folio Tasks.`, action: 'Undo', run: () => editor.value?.undo() })
+  }
+}
+
+/**
+ * The person typed a to-do line and left it: it becomes a to-do in the Folio Tasks Inbox, and the line links to it.
+ * The editor finds the line again by `line`, so a line changed while the to-do was being added still links to it and
+ * the to-do takes its new text (THU-549). Leaving the line again meanwhile adds nothing more.
+ */
+async function typedTodo(text: string, line: string) {
+  try {
+    const iri = await library.addTodo(text)
+    if (iri === undefined) {
+      editor.value?.forgetLine(line)
+      note.value = 'Folio could not add the to-do to Folio Tasks. Connect Docs again in Hypersona to allow it.'
+      return
+    }
+    const now = editor.value?.linkLine(line, iri)
+    if (now !== undefined && now !== text.trim()) library.renameTodo(iri, now)
+    const href = tasksHref()
+    showToast({ text: `Added “${now ?? text}” to Folio Tasks, Inbox`, action: 'Open', ...(href === undefined ? {} : { href }) })
+  }
+  catch (error) {
+    editor.value?.forgetLine(line)
+    failed(error, 'add the to-do to Folio Tasks')
+  }
+}
+
+/** The person ticked a to-do line: the to-do changes, and the line follows it. */
+function tick(todo: string, done: boolean) {
+  try {
+    library.setTodoDone(todo, done)
+  }
+  catch (error) {
+    failed(error, 'tick the to-do')
+  }
+}
+
+// A to-do changed in Folio Tasks, or here: its lines in the open page show the same tick and name.
+watch(() => state.todos, () => editor.value?.syncTodos(), { deep: true, flush: 'post' })
+
+/** The menu of one to-do line (frame 472:9363): open it in Folio Tasks, give it a due date, or take it off the page. */
+const lineMenu = shallowRef<{ todo: string, at: DOMRect }>()
+const lineMenuTodo = computed(() => lineMenu.value === undefined ? undefined : state.todos.find(t => t.id === lineMenu.value!.todo))
+const dueDraft = ref<string>()
+function openLineMenu(todo: string, at: DOMRect) {
+  lineMenu.value = { todo, at }
+  dueDraft.value = undefined
+}
+function setDue(value: string) {
+  const todo = lineMenu.value?.todo
+  if (todo === undefined) return
+  library.setTodoDue(todo, value === '' ? undefined : new Date(`${value}T09:00:00`).toISOString())
+  lineMenu.value = undefined
+}
+function removeLine() {
+  const todo = lineMenu.value?.todo
+  lineMenu.value = undefined
+  if (todo !== undefined) editor.value?.removeTodoLine(todo)
+}
+
+/** The name being typed for a new page (in a folder) or a new folder, in the sidebar. */
+const adding = ref<{ kind: 'page', folder: string } | { kind: 'folder' }>()
+const addName = ref('')
+
+async function startAdding(what: { kind: 'page', folder: string } | { kind: 'folder' }) {
+  adding.value = what
+  addName.value = ''
+  // The name field sits with the pages: on a phone, show that pane, even when the button was the empty state's.
+  phonePane.value = 'side'
+  // autofocus counts only when a page loads: the field comes later, from a button that keeps the focus.
+  await nextTick()
+  document.querySelector<HTMLInputElement>('.side-input')?.focus()
+}
+
+/** A new editor is made: give it the caret when the page asked for it. */
+function editorReady() {
+  if (!caretNext) return
+  caretNext = false
+  editor.value?.focus()
+}
+
+function finishAdding() {
+  const what = adding.value
+  const title = addName.value.trim()
+  adding.value = undefined
+  if (what === undefined || title === '') return
+  try {
+    if (what.kind === 'folder') {
+      library.createFolder(title)
+      return
+    }
+    // The new page is empty: the next keys go into it, not to the sidebar or the page around the editor.
+    caretNext = true
+    open(library.create(what.folder, title))
+  }
+  catch (error) {
+    caretNext = false
+    failed(error, what.kind === 'folder' ? 'add the folder' : 'add the page')
+  }
+}
+
+/** What the quick switcher finds in Folio Docs: the pages by name, and what can be made. */
+const finder: Finder = (query) => {
+  const matching = state.pages
+    .map(p => ({ p, named: found(p.title, query), inside: excerpt(library.read(p).markdown, query) }))
+    .filter(each => each.named || each.inside !== undefined)
+  // Nothing typed: the pages opened last on this device come first, as Recent.
+  const pages = (query === '' ? recent.sort(matching, each => each.p.key) : matching).slice(0, 8).map(({ p, named, inside }) => ({
+    id: `page-${p.key}`,
+    title: p.title,
+    // Found by its title: the folder it is in. Found by its text: the words around what was typed.
+    hint: named ? (state.folders.find(folder => folder.container === p.folder)?.title ?? 'Page') : inside,
+    tile: 'green' as const,
+    address: addressOf(p.resource ?? p.key),
+    run: () => open(p),
+  }))
+  const home = state.home
+  const actions = home === undefined
+    ? []
+    : query === ''
+      ? [
+          { id: 'new-page', title: 'New page', tile: 'plus' as const, run: () => void startAdding({ kind: 'page', folder: home }) },
+          { id: 'new-folder', title: 'New folder', tile: 'plus' as const, run: () => void startAdding({ kind: 'folder' }) },
+        ]
+      : [{
+          id: 'new-page-named',
+          title: `New page “${query}”`,
+          tile: 'plus' as const,
+          run: () => {
+            adding.value = { kind: 'page', folder: home }
+            addName.value = query
+            finishAdding()
+          },
+        }]
+  return [{ label: query === '' ? 'Recent' : 'Pages', items: pages }, { label: 'Actions', items: actions }]
+}
+
+function startRename() {
+  if (page.value === undefined) return
+  titleDraft.value = page.value.title
+  renaming.value = true
+}
+
+function rename() {
+  const p = page.value
+  renaming.value = false
+  if (p === undefined || titleDraft.value.trim() === '' || titleDraft.value.trim() === p.title) return
+  try {
+    library.rename(p, titleDraft.value)
+  }
+  catch (error) {
+    failed(error, 'rename the page')
+  }
+}
+
+const confirming = ref(false)
+
+function remove() {
+  const p = page.value
+  menuOpen.value = false
+  confirming.value = false
+  if (p === undefined) return
+  try {
+    pending = undefined
+    library.remove(p)
+    opened.value = undefined
+  }
+  catch (error) {
+    failed(error, 'delete the page')
+  }
+}
+
+function accept(s: Suggestion) {
+  if (editor.value?.accept(s) !== true) {
+    stale.add(keyOf(s))
+    return
+  }
+  dismiss(s)
+}
+
+function dismiss(s: Suggestion) {
+  try {
+    library.dismiss(s)
+    popover.value = undefined
+  }
+  catch (error) {
+    failed(error, 'close the suggestion')
+  }
+}
+
+function acceptAll() {
+  for (const s of [...state.suggestions]) {
+    if (!stale.has(keyOf(s))) accept(s)
+  }
+}
+
+function reply(s: Suggestion, text: string) {
+  try {
+    library.reply(s, { text, author: 'You', created: new Date().toISOString() })
+    const updated = state.suggestions.find(x => x.id === s.id)
+    if (updated && popover.value) popover.value = { ...popover.value, suggestion: updated }
+  }
+  catch (error) {
+    failed(error, 'send the reply')
+  }
+}
+
+/** Puts the chosen picture at the caret, or a link when the person gave an address. */
+function insertPicture(chosen: Chosen) {
+  addingPicture.value = false
+  if (chosen.kind === 'link') editor.value?.insertLink(chosen.iri, chosen.name)
+  else editor.value?.insertImage(chosen.iri, chosen.alt)
+}
+
+function mention(person: Person) {
+  picker.value = undefined
+  editor.value?.insertMention(person)
+  const p = page.value
+  if (p === undefined) return
+  try {
+    library.mention(p, person)
+  }
+  catch (error) {
+    failed(error, 'record the mention')
+  }
+}
+
+function linkTodo(id: string, on: boolean) {
+  const p = page.value
+  if (p === undefined) return
+  try {
+    library.linkTodo(p, id, on)
+  }
+  catch (error) {
+    failed(error, 'link the to-do')
+  }
+}
+
+function linkDeck(id: string | undefined) {
+  const p = page.value
+  if (p === undefined) return
+  try {
+    library.linkDeck(p, id)
+    linking.value = undefined
+  }
+  catch (error) {
+    failed(error, 'link the deck')
+  }
+}
+
+const pictures = new Map<string, string>()
+/** A picture from the person's Hypersona, read with the app's token. Pictures from anywhere else are not loaded. */
+async function loadImage(src: string): Promise<string | undefined> {
+  if (!src.startsWith(`${props.config.issuer}/`)) return undefined
+  if (pictures.has(src)) return pictures.get(src)
+  try {
+    const response = await authed(src)
+    if (!response.ok) return undefined
+    const url = URL.createObjectURL(await response.blob())
+    pictures.set(src, url)
+    return url
+  }
+  catch {
+    return undefined
+  }
+}
+
+let narrow: MediaQueryList | undefined
+const follow = () => (phone.value = narrow?.matches ?? false)
+
+onMounted(async () => {
+  narrow = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : undefined
+  follow()
+  narrow?.addEventListener('change', follow)
+  try {
+    await library.open()
+    const wanted = decodeURIComponent(window.location.hash.slice(1))
+    const linked = state.pages.find(p => p.resource === wanted || p.key === wanted)
+    const first = linked ?? loose.value[0] ?? state.pages[0]
+    if (first) {
+      const naming = adding.value !== undefined
+      // The pane the person is in stays: a page they opened while the pages loaded, or the pages.
+      const pane = phonePane.value
+      open(first)
+      // A link to a page opens it, as a link to a list does in Tasks. Otherwise, and while a name for a new page is
+      // typed, the first page opens behind the pages.
+      phonePane.value = linked !== undefined && !naming ? 'main' : pane
+    }
+  }
+  catch (error) {
+    failed(error, 'read your docs')
+  }
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(toastTimer)
+  narrow?.removeEventListener('change', follow)
+  saveNow()
+  library.close()
+  pictures.forEach(url => URL.revokeObjectURL(url))
+})
+
+watch(() => state.suggestions, (list) => {
+  const live = new Set(list.map(keyOf))
+  for (const key of stale) if (!live.has(key)) stale.delete(key)
+})
+</script>
+
+<template>
+  <DefineMore>
+    <div v-if="page" class="more">
+      <Button type="button" variant="ghost" size="icon-sm" class="icon-button text-base text-(--f-muted)" aria-label="More" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+        ⋯
+      </Button>
+      <div v-if="menuOpen" class="more-menu" role="menu">
+        <Button type="button" role="menuitem" variant="ghost" size="sm" class="justify-start font-normal text-foreground" @click="menuOpen = false; startRename()">
+          Rename
+        </Button>
+        <Button type="button" role="menuitem" variant="ghost" size="sm" class="add-picture justify-start font-normal text-foreground" @click="menuOpen = false; addingPicture = true">
+          Add picture
+        </Button>
+        <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-todos justify-start font-normal text-foreground" @click="menuOpen = false; linking = 'todos'; void library.refreshLists().catch(() => undefined)">
+          Link to-dos
+        </Button>
+        <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-deck justify-start font-normal text-foreground" @click="menuOpen = false; linking = 'deck'">
+          Link a deck
+        </Button>
+        <template v-if="!confirming">
+          <Button type="button" role="menuitem" variant="ghost" size="sm" class="danger justify-start font-normal text-destructive hover:text-destructive" @click="confirming = true">
+            Delete page
+          </Button>
+        </template>
+        <template v-else>
+          <p class="confirm-delete">
+            Delete "{{ page.title }}"? Other apps that read your docs no longer see it either.
+          </p>
+          <Button type="button" role="menuitem" size="sm" class="danger strong justify-start bg-destructive text-white hover:bg-destructive/90" @click="remove">
+            Delete for good
+          </Button>
+          <Button type="button" role="menuitem" variant="ghost" size="sm" class="justify-start font-normal text-foreground" @click="confirming = false">
+            Keep it
+          </Button>
+        </template>
+      </div>
+    </div>
+  </DefineMore>
+
+  <FolioShell :trail="trail" :details="stored" :finder="finder" :phone-pane="phonePane">
+    <template #pages>
+      <ul class="folio-pages docs-pages">
+        <template v-for="folder in state.folders" :key="folder.container">
+          <li class="folio-nav docs-folder">
+            <Icon name="folder" :size="16" />
+            <span class="folio-nav-name">{{ folder.title }}</span>
+            <Button type="button" variant="ghost" size="icon-xs" class="icon-button text-base text-(--f-muted)" :aria-label="`New page in ${folder.title}`" @click="startAdding({ kind: 'page', folder: folder.container })">
+              +
+            </Button>
+          </li>
+          <li v-for="p in state.pages.filter(x => x.folder === folder.container)" :key="p.key">
+            <button
+              type="button"
+              class="folio-nav nested page-link"
+              :class="{ current: page?.key === p.key }"
+              :aria-current="page?.key === p.key ? 'page' : undefined"
+              @click="open(p)"
+            >
+              <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
+            </button>
+          </li>
+        </template>
+        <li v-for="p in loose" :key="p.key">
+          <button type="button" class="folio-nav page-link" :class="{ current: page?.key === p.key }" @click="open(p)">
+            <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
+          </button>
+        </li>
+      </ul>
+      <template v-if="elsewhere.length > 0">
+        <p class="folio-label">
+          Added from another app
+        </p>
+        <ul class="folio-pages docs-pages">
+          <li v-for="p in elsewhere" :key="p.key">
+            <button type="button" class="folio-nav page-link" :class="{ current: page?.key === p.key }" @click="open(p)">
+              <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
+            </button>
+          </li>
+        </ul>
+      </template>
+      <form v-if="adding" class="side-form" @submit.prevent="finishAdding">
+        <Input
+          v-model="addName"
+          class="side-input"
+          :aria-label="adding.kind === 'folder' ? 'Name of the new folder' : 'Name of the new page'"
+          :placeholder="adding.kind === 'folder' ? 'Folder name' : 'Page name'"
+          autofocus
+          @keydown.esc="adding = undefined"
+          @blur="finishAdding"
+        />
+      </form>
+      <p v-else class="docs-add">
+        <button type="button" class="folio-nav folio-new" @click="startAdding({ kind: 'page', folder: state.home! })">
+          <Icon name="plus" :size="16" />
+          <span class="folio-nav-name">New page</span>
+        </button>
+        <button type="button" class="folio-nav folio-new" @click="startAdding({ kind: 'folder' })">
+          <Icon name="plus" :size="16" />
+          <span class="folio-nav-name">New folder</span>
+        </button>
+      </p>
+    </template>
+
+    <template #top>
+        <p v-if="state.suggestions.length > 0" class="who-here">
+        <span class="initial small">{{ personaName.slice(0, 1).toUpperCase() }}</span>
+        <AgentMark />
+        {{ agents.join(', ') }} suggested {{ state.suggestions.length }} {{ state.suggestions.length === 1 ? 'change' : 'changes' }}
+      </p>
+      <p v-if="!narrowShell" class="save-state" role="status">
+        {{ saveText }}
+      </p>
+      <UseMore v-if="!narrowShell" />
+    </template>
+
+    <div class="docs">
+      <header v-if="narrowShell" class="docs-phone-bar">
+        <Button type="button" variant="ghost" size="sm" class="docs-phone-back" @click="phonePane = 'side'">
+          ‹ {{ backLabel }}
+        </Button>
+        <p class="save-state" role="status">
+          {{ saveText }}
+        </p>
+        <span class="docs-phone-end">
+          <!-- Pressing Done must not take the focus first: the button would go before the tap lands. -->
+          <Button v-if="formatting !== undefined" type="button" variant="ghost" size="sm" class="docs-phone-done" @mousedown.prevent @click="doneTyping">
+            Done
+          </Button>
+          <UseMore v-else />
+        </span>
+      </header>
+
+      <p v-if="note" class="note" role="alert">
+        {{ note }} <Button type="button" variant="link" size="xs" class="h-auto p-0 text-(--f-agent)" @click="note = undefined">Close</Button>
+      </p>
+
+      <div v-if="!state.loaded" class="state" data-state="loading">
+        Reading your docs…
+      </div>
+      <div v-else-if="!page" class="state" data-state="empty">
+        <h2>No pages yet</h2>
+        <p>A page is one Markdown file in your Hypersona. Any app or agent you allow to read docs sees the same file.</p>
+        <Button type="button" class="primary" @click="startAdding({ kind: 'page', folder: state.home! })">
+          New page
+        </Button>
+      </div>
+      <div v-else class="body">
+        <article class="sheet">
+          <div class="cover" aria-hidden="true">
+            <svg viewBox="0 0 1200 120" preserveAspectRatio="none"><path d="M0 120V92c160-40 330-52 520-30 180 20 330 18 480-8 80-14 150-18 200-14v80Z" fill="#93bf85" /><path d="M640 120c110-46 290-58 560-38v38Z" fill="#a9cf98" /></svg>
+            <span class="sun" />
+          </div>
+          <span class="page-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 21v-8m0 0c0-4-3-6-7-6 0 4 3 6 7 6Zm0-2c0-3 2.5-5 6-5 0 3.5-2.5 5-6 5Z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg></span>
+          <h1 v-if="!renaming" class="page-title" @dblclick="startRename">
+            {{ page.title }}
+          </h1>
+          <input v-else v-model="titleDraft" class="page-title editing" aria-label="Page title" autofocus @keydown.enter="rename" @keydown.esc="renaming = false" @blur="rename">
+          <dl class="properties">
+            <dt><span class="prop-icon owner" aria-hidden="true" />Owner</dt>
+            <dd><span class="initial small">{{ personaName.slice(0, 1).toUpperCase() }}</span> You</dd>
+            <template v-if="mentioned.length > 0">
+              <dt><span class="prop-icon people" aria-hidden="true" />People</dt>
+              <dd class="chips">
+                <span v-for="person in mentioned" :key="person.id" class="mention" :class="{ unknown: sorted.unknown.includes(person.id) }">{{ person.name }}</span>
+              </dd>
+            </template>
+            <!-- Tags wait for docs 1.1.0, whose DocumentDetails holds them (THU-527): until then the row is left out. -->
+            <template v-if="taskLists.length > 0 && state.listsRead">
+              <dt><span class="prop-icon tasks" aria-hidden="true" />Tasks</dt>
+              <dd class="linked-lists">
+                <a v-for="list in taskLists" :key="list.title" class="linked-list" :href="tasksHref(list.container)" target="_blank" rel="noopener">
+                  <span class="list-glyph" aria-hidden="true" />{{ list.title }}<span class="linked-count">· {{ list.count }} linked</span>
+                </a>
+              </dd>
+            </template>
+            <template v-if="sorted.deck">
+              <dt><span class="prop-icon deck" aria-hidden="true" />Deck</dt>
+              <dd>
+                <a class="linked-deck" :href="slidesHref(sorted.deck.id)" target="_blank" rel="noopener"><span class="deck-glyph" aria-hidden="true" />{{ sorted.deck.title }}</a>
+              </dd>
+            </template>
+          </dl>
+          <Editor
+            :key="generation"
+            ref="editor"
+            :markdown="opened!.markdown"
+            :suggestions="state.suggestions"
+            :people="state.people"
+            :active="popover ? keyOf(popover.suggestion) : undefined"
+            :load-image="loadImage"
+            :slash-open="slashOpen"
+            :todos="state.todos"
+            :lists="state.listsRead ? listTitles : undefined"
+            :todos-read="state.linksRead"
+            :base="client.base"
+            @ready="editorReady"
+            @change="changed"
+            @typed-todo="typedTodo"
+            @tick="tick"
+            @todo-menu="openLineMenu"
+            @formatting="f => (formatting = f)"
+            @slash="onSlash"
+            @slash-key="onSlashKey"
+            @select="(s, at) => (popover = { suggestion: s, at })"
+            @stale="list => { stale.clear(); list.forEach(s => stale.add(keyOf(s))) }"
+            @mention="at => (picker = at)"
+          />
+          <ul v-if="linkedTodos.length > 0" class="linked-todos" aria-label="Linked to-dos">
+            <li v-for="todo in linkedTodos" :key="todo.id">
+              <a class="linked-todo" :class="{ done: todo.done }" :href="tasksHref(todo.list)" target="_blank" rel="noopener">
+                <span class="todo-circle" :aria-label="todo.done ? 'Done' : 'Not done'" role="img" />
+                <span class="todo-name">{{ todo.name }}</span>
+                <span v-if="todo.due && !todo.done" class="due-tag" :class="dueTag(todo.due).tone">{{ dueTag(todo.due).label }}</span>
+                <span v-if="state.listsRead" class="todo-list"><span class="list-glyph" aria-hidden="true" />{{ listTitle(todo, listTitles) }}</span>
+              </a>
+            </li>
+          </ul>
+        </article>
+
+        <aside class="panel" aria-label="About this page">
+          <SuggestionList
+            :suggestions="state.suggestions"
+            :active="popover ? keyOf(popover.suggestion) : undefined"
+            :stale="stale"
+            @open="(s, at) => (popover = { suggestion: s, at })"
+            @accept-all="acceptAll"
+          />
+          <section class="on-page" aria-labelledby="on-page-heading">
+            <h2 id="on-page-heading">
+              On this page
+            </h2>
+            <p class="presence">
+              <span class="initial">{{ personaName.slice(0, 1).toUpperCase() }}</span>
+              <span><strong>You</strong><span>{{ typing ? 'Editing' : 'Reading' }}</span></span>
+            </p>
+            <p v-for="agent in agents" :key="agent" class="presence">
+              <AgentMark />
+              <span><strong>{{ agent }}</strong><span class="agent-text">Suggested {{ state.suggestions.filter(s => (s.author ?? 'An agent') === agent).length }} changes, waiting for you</span></span>
+            </p>
+          </section>
+          <AgentAccessCard
+            v-for="agent in agents.length > 0 ? agents : ['Your agents']"
+            :key="agent"
+            :agent="agent"
+            :persona="personaName"
+            :manage="manage"
+            app="Folio"
+          />
+        </aside>
+      </div>
+    </div>
+
+    <SuggestionPopover
+      v-if="popover"
+      :suggestion="popover.suggestion"
+      :at="popover.at"
+      :stale="stale.has(keyOf(popover.suggestion))"
+      :busy="busy"
+      @accept="accept(popover.suggestion)"
+      @reject="dismiss(popover.suggestion)"
+      @reply="text => reply(popover!.suggestion, text)"
+      @close="popover = undefined"
+    />
+    <AddMediaDialog
+      v-if="addingPicture && page"
+      title="Add to this page"
+      insert-label="Insert in the page"
+      :store="media"
+      :kinds="['image']"
+      start="image"
+      read-only
+      note="Folio sees your pictures because you allowed it in Hypersona. The page links to the file; nothing is copied."
+      @choose="insertPicture"
+      @close="addingPicture = false"
+    />
+    <LinkDialog
+      v-if="linking && page"
+      :what="linking"
+      :todos="state.todos"
+      :lists="state.lists"
+      :decks="state.decks"
+      :linked="linkedIds"
+      @todo="linkTodo"
+      @deck="linkDeck"
+      @close="linking = undefined"
+    />
+    <FormatBar
+      v-if="showBar && formatting"
+      :state="formatting"
+      :phone="phone"
+      :card="linkCard"
+      @format="what => editor?.format(what)"
+      @link="href => { asked(); editor?.format('link', href) }"
+      @mention="at => (picker = at)"
+      @picture="addingPicture = true"
+      @done="editor?.blur()"
+      @back="asked(); editor?.focus()"
+    />
+    <SlashMenu
+      v-if="slashOpen && slash"
+      :at="slash.rect"
+      :query="slash.query"
+      :pressed="slashPressed"
+      @pick="pickSlash"
+      @close="slashClosed = true; editor?.focus()"
+    />
+    <div v-if="lineMenu" class="line-menu-scrim" @click="lineMenu = undefined" />
+    <div
+      v-if="lineMenu"
+      class="line-menu"
+      role="menu"
+      :aria-label="`To-do ${lineMenuTodo?.name ?? ''}`"
+      :style="{ top: `${lineMenu.at.bottom + 6}px`, left: `${Math.max(16, lineMenu.at.right - 250)}px` }"
+      @keydown.esc="lineMenu = undefined"
+    >
+      <p class="line-menu-label">
+        In Folio Tasks · {{ lineMenuTodo && state.listsRead ? listTitle(lineMenuTodo, listTitles) : 'Inbox' }}
+      </p>
+      <a class="line-menu-item" role="menuitem" :href="tasksHref(lineMenuTodo?.list)" target="_blank" rel="noopener" @click="lineMenu = undefined">
+        <span class="line-menu-glyph" aria-hidden="true">↗</span>Open in Folio Tasks
+      </a>
+      <button v-if="dueDraft === undefined" type="button" class="line-menu-item" role="menuitem" @click="dueDraft = lineMenuTodo?.due?.slice(0, 10) ?? ''">
+        <span class="line-menu-glyph" aria-hidden="true">▦</span>Change due date
+      </button>
+      <label v-else class="line-menu-due">
+        <span class="sr-only">Due date</span>
+        <input type="date" :value="dueDraft" autofocus @change="e => setDue((e.target as HTMLInputElement).value)">
+      </label>
+      <button type="button" class="line-menu-item remove-line" role="menuitem" @click="removeLine">
+        <span class="line-menu-glyph" aria-hidden="true">×</span>Remove from page
+      </button>
+      <p class="line-menu-note">
+        The to-do stays in Folio Tasks.
+      </p>
+    </div>
+    <p v-if="toast" class="switch-note move-note docs-toast" role="status">
+      <span>{{ toast.text }}</span>
+      <a v-if="toast.href" :href="toast.href" target="_blank" rel="noopener" class="toast-action" @click="toast = undefined">{{ toast.action }}</a>
+      <button v-else type="button" class="toast-action" @click="toast.run?.(); toast = undefined">
+        {{ toast.action }}
+      </button>
+    </p>
+    <PeoplePicker v-if="picker" :people="state.people" :at="picker" @pick="mention" @close="picker = undefined" />
+  </FolioShell>
+</template>
