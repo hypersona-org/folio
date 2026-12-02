@@ -27,10 +27,12 @@ const folioHighlight = HighlightStyle.define([
 
 /**
  * What the scoped styles gave the editor before it moved into the shadow root, where they do not reach. Inherited
- * properties (the font size) and custom properties (`--md-max-height`) still come in from `.editor`.
+ * properties (the font size) still come in from `.editor`. The editor fills its host, and the host takes the height
+ * the Slides view leaves it: the text scrolls inside it to its last line. Before, the editor was up to 560 px tall in a
+ * host the view shrank to fit the window, so the end of a long deck was cut off and could not be scrolled to.
  */
 const folioTheme = EditorView.theme({
-  '&': { minHeight: '320px', maxHeight: 'var(--md-max-height, 560px)' },
+  '&': { flex: '1 1 auto', minHeight: '0' },
   '.cm-scroller': { fontFamily: 'var(--folio-mono, ui-monospace, monospace)', lineHeight: '1.55' },
 })
 
@@ -40,6 +42,8 @@ let view: EditorView | undefined
 onMounted(() => {
   const root = host.value!.shadowRoot ?? host.value!.attachShadow({ mode: 'open' })
   const parent = document.createElement('div')
+  // Set through the style object, which the content security policy allows; a style attribute in markup it refuses.
+  Object.assign(parent.style, { flex: '1 1 auto', minHeight: '0', display: 'flex', flexDirection: 'column' })
   root.replaceChildren(parent)
   view = new EditorView({
     root,
@@ -117,6 +121,9 @@ onBeforeUnmount(() => view?.destroy())
 
 <style scoped>
 .editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
   width: 100%;
   min-height: 320px;
   border: 1px solid #e9e9e7;
@@ -130,8 +137,8 @@ onBeforeUnmount(() => view?.destroy())
   /* Safari on iPhone zooms into editable text smaller than 16 px. The editor grows with the deck, so the page
      scrolls once instead of a scroll area inside another. */
   .editor {
+    flex: none;
     font-size: 16px;
-    --md-max-height: none;
   }
 }
 </style>

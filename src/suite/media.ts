@@ -11,6 +11,9 @@ import type { Quad } from 'n3'
  */
 
 export const DOCS = 'https://hypersona.org/shapehub/docs@1.0.0#'
+/** The base kind of every picture, from the files package: Docs reads it, and Slides lists it beside SlideImage. */
+export const IMAGE = 'https://hypersona.org/shapehub/files@1.0.0#Image'
+
 export const KINDS = {
   deck: `${DOCS}Deck`,
   document: `${DOCS}Document`,
@@ -67,15 +70,23 @@ export class MediaStore {
   private readonly client: Client
   private readonly fetch: typeof globalThis.fetch
   private readonly kinds: Readonly<Record<MediaKind, string>>
+  private readonly alsoFound: Readonly<Partial<Record<MediaKind, readonly string[]>>>
 
   /**
    * `kinds` is the kind each kind of media is stored and found as. Docs reads the base Image kind instead of
-   * SlideImage.
+   * SlideImage. `alsoFound` names more kinds a listing finds beside it: Slides stores pictures as SlideImage and
+   * lists every picture of the base Image kind too, as Docs does.
    */
-  constructor(client: Client, fetchImpl: typeof globalThis.fetch, kinds: Readonly<Record<MediaKind, string>> = KIND_OF) {
+  constructor(
+    client: Client,
+    fetchImpl: typeof globalThis.fetch,
+    kinds: Readonly<Record<MediaKind, string>> = KIND_OF,
+    alsoFound: Readonly<Partial<Record<MediaKind, readonly string[]>>> = {},
+  ) {
     this.client = client
     this.fetch = fetchImpl
     this.kinds = kinds
+    this.alsoFound = alsoFound
   }
 
   private where() {
@@ -87,8 +98,10 @@ export class MediaStore {
   async list(kinds: readonly MediaKind[]): Promise<MediaFile[]> {
     const { search } = await this.where()
     if (search === undefined || kinds.length === 0) return []
-    const pages = await this.client.lws.search(search, { [CONFORMS_TO]: [kinds.map(kind => this.kinds[kind])] })
-    const members = pages.flatMap(page => page.items)
+    const shapes = [...new Set(kinds.flatMap(kind => [this.kinds[kind], ...(this.alsoFound[kind] ?? [])]))]
+    const pages = await this.client.lws.search(search, { [CONFORMS_TO]: [shapes] })
+    // A file of two of the kinds searched for comes once.
+    const members = [...new Map(pages.flatMap(page => page.items).map(member => [member.id, member])).values()]
     const files = await inParallel(members, async (member) => {
       const mediaType = member.format ?? await this.mediaTypeOf(member.id)
       const kind = mediaType === undefined ? undefined : kindOfMediaType(mediaType)

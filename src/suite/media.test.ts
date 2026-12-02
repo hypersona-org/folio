@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createClient } from '@hypersona-org/sdk'
-import { KINDS, MediaStore, kindOfMediaType, readableSize } from './media'
+import { IMAGE, KINDS, KIND_OF, MediaStore, kindOfMediaType, readableSize } from './media'
 import { BASE, PERSONA, SlidesFake } from '../slides/test/fake'
 
 function setUp() {
@@ -41,6 +41,19 @@ describe('media next to a deck', () => {
     const all = await store.list(['image', 'file'])
     expect(all.map(f => [f.name, f.kind]).sort()).toEqual([['a.jpg', 'image'], ['seed-order.pdf', 'file']])
     expect(await (await store.bytes(all.find(f => f.kind === 'image')!.iri)).text()).toBe('a')
+  })
+
+  it('lists every picture of the base Image kind beside its own, once each, when asked to', async () => {
+    const fake = new SlidesFake()
+    const client = createClient({ base: BASE, persona: PERSONA, fetch: fake.serve })
+    const slides = new MediaStore(client, fake.serve, KIND_OF, { image: [IMAGE] })
+    await slides.upload(fake.root, new Blob(['a'], { type: 'image/jpeg' }), 'from-slides.jpg')
+    const photo = fake.add({ kind: 'data', parent: fake.root, body: 'b', mediaType: 'image/png', conformsTo: [IMAGE] })
+    fake.update(`${photo}/meta`, `<${photo}> <http://purl.org/dc/terms/conformsTo> <${IMAGE}> ; <http://purl.org/dc/terms/title> "from-docs.png" .`, 'text/turtle')
+    const both = fake.add({ kind: 'data', parent: fake.root, body: 'c', mediaType: 'image/png', conformsTo: [IMAGE, KINDS.image] })
+    fake.update(`${both}/meta`, `<${both}> <http://purl.org/dc/terms/title> "both.png" .`, 'text/turtle')
+    expect((await slides.list(['image'])).map(f => f.name).sort()).toEqual(['both.png', 'from-docs.png', 'from-slides.jpg'])
+    expect((await new MediaStore(client, fake.serve).list(['image'])).map(f => f.name).sort()).toEqual(['both.png', 'from-slides.jpg'])
   })
 
   it('refuses a kind of file a deck does not take', async () => {
