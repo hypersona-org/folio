@@ -261,9 +261,9 @@ function mention(event: MouseEvent) {
         @mousedown.prevent
         @click="block(b.kind)"
       >
-        <span class="text-menu-glyph" aria-hidden="true">{{ b.glyph }}</span>
+        <span class="text-menu-glyph" aria-hidden="true"><BarIcon :name="b.glyph" :size="14" /></span>
         <span class="text-menu-name">{{ b.name }}</span>
-        <span v-if="state.block === b.kind" class="text-menu-check" aria-hidden="true">✓</span>
+        <span v-if="state.block === b.kind" class="text-menu-check" aria-hidden="true"><BarIcon name="check" :size="14" /></span>
       </button>
       <template v-if="phone">
         <p class="format-label">

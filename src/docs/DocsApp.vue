@@ -18,6 +18,7 @@ import PeoplePicker from './PeoplePicker.vue'
 import LinkDialog from './LinkDialog.vue'
 import FormatBar from './FormatBar.vue'
 import SlashMenu from './SlashMenu.vue'
+import BarIcon from './BarIcon.vue'
 import CoverPicker from './CoverPicker.vue'
 import IconPicker from './IconPicker.vue'
 import { ownCover } from './covers'
@@ -819,7 +820,7 @@ watch(() => state.suggestions, (list) => {
             <img :src="coverSrc" alt="">
             <div class="cover-actions">
               <Button type="button" variant="secondary" size="sm" class="change-cover" @click="choosing = 'cover'">
-                Change cover
+                <BarIcon name="image" :size="15" />Change cover
               </Button>
             </div>
           </div>
@@ -829,10 +830,10 @@ watch(() => state.suggestions, (list) => {
             </button>
             <div class="head-actions">
               <Button v-if="!page.details.icon" type="button" variant="ghost" size="sm" class="add-icon text-(--f-muted)" @click="choosing = 'icon'">
-                ☺ Add icon
+                <BarIcon name="smile" :size="15" />Add icon
               </Button>
               <Button v-if="!coverSrc" type="button" variant="ghost" size="sm" class="add-cover text-(--f-muted)" @click="choosing = 'cover'">
-                ▣ Add cover
+                <BarIcon name="image" :size="15" />Add cover
               </Button>
             </div>
             <CoverPicker
@@ -1031,17 +1032,17 @@ watch(() => state.suggestions, (list) => {
         In Folio Tasks · {{ lineMenuTodo && state.listsRead ? listTitle(lineMenuTodo, listTitles) : 'Inbox' }}
       </p>
       <a class="line-menu-item" role="menuitem" :href="tasksHref(lineMenuTodo?.list)" target="_blank" rel="noopener" @click="lineMenu = undefined">
-        <span class="line-menu-glyph" aria-hidden="true">↗</span>Open in Folio Tasks
+        <span class="line-menu-glyph" aria-hidden="true"><BarIcon name="open" :size="15" /></span>Open in Folio Tasks
       </a>
       <button v-if="dueDraft === undefined" type="button" class="line-menu-item" role="menuitem" @click="dueDraft = lineMenuTodo?.due?.slice(0, 10) ?? ''">
-        <span class="line-menu-glyph" aria-hidden="true">▦</span>Change due date
+        <span class="line-menu-glyph" aria-hidden="true"><BarIcon name="calendar" :size="15" /></span>Change due date
       </button>
       <label v-else class="line-menu-due">
         <span class="sr-only">Due date</span>
         <input type="date" :value="dueDraft" autofocus @change="e => setDue((e.target as HTMLInputElement).value)">
       </label>
       <button type="button" class="line-menu-item remove-line" role="menuitem" @click="removeLine">
-        <span class="line-menu-glyph" aria-hidden="true">×</span>Remove from page
+        <span class="line-menu-glyph" aria-hidden="true"><BarIcon name="x" :size="15" /></span>Remove from page
       </button>
       <p class="line-menu-note">
         The to-do stays in Folio Tasks.
