@@ -15,7 +15,9 @@ describe('the legal documents of Folio and Chronicle', () => {
       expect(document.html).not.toMatch(/<script| style="/)
       // Plain words: no dash used as punctuation, and no mark left over from an export.
       expect(document.html).not.toMatch(/—|\\\[|&amp;#/)
-      expect(document.status).toBe('draft')
+      expect(document.status).toBe('published')
+      // A published text has every open value settled: no [square bracket] is left (legal/README.md).
+      expect(document.html, document.slug).not.toContain('[')
     }
   })
 
@@ -55,7 +57,7 @@ describe('the legal page', () => {
     expect(page.find('.legal-body h1').text()).toBe('Folio and Chronicle: Privacy Notice')
     expect(page.find('.legal-nav a[aria-current="page"]').text()).toBe('Privacy Notice')
     expect(page.find('.legal-back').text()).toBe('Back to Folio Docs')
-    expect(page.find('.legal-note').text()).toContain('Draft.')
+    expect(page.find('.legal-note').exists()).toBe(false)
     expect(page.find('.legal-foot a').attributes('href')).toBe('https://hypersona.example/legal/summary')
     expect(document.title).toBe('Privacy Notice · Folio')
   })
