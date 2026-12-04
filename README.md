@@ -30,7 +30,7 @@ npm run dev         # http://localhost:5180, against a local Hypersona (public/c
 - **GitHub Pages.** `npm run build` runs `vite build`, then [`scripts/site.mjs`](scripts/site.mjs), which writes `/config.json` and `/client.json` from `HYPERSONA_BASE_URL`, `PUBLIC_URL` and `CHRONICLE_URL`, puts the content security policy in the page as a meta tag (Pages sends no headers), and copies the page to every address the app answers, so `/tasks`, `/docs`, `/slides` and `/legal/*` answer 200 and any other address gets the page from `/404.html`. [`.github/workflows/pages.yml`](.github/workflows/pages.yml) tests, builds and deploys `main`.
 - **Offline.** The app installs as a PWA (`public/manifest.webmanifest`). [vite-plugin-pwa](https://vite-pwa-org.netlify.app) keeps the shell on the device; the data offline is the SDK sync's device copy and outbox, never the service worker's cache.
 - **Shapes.** Folio uses the kinds Hypersona ships (`todo`, `docs`, `people`, `files`), so this repository publishes no shape package. The typed bindings in `src/generated/` come from the documents in `shape/` (`npm run generate`).
-- **Legal.** The short Folio and Chronicle terms, privacy notice and list of providers are in [`legal/`](legal/README.md) and shown at `/legal/{name}`. All drafts for legal review.
+- **Legal.** The short Folio and Chronicle terms, privacy notice and list of providers are in [`legal/`](legal/README.md) and shown at `/legal/{name}`. Published, version 1.0 of 4 December 2026.
 
 ## License
 

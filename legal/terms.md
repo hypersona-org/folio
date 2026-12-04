@@ -2,9 +2,9 @@
 title: "Folio and Chronicle: Terms of Use"
 nav: "Terms of Use"
 order: 1
-version: "0.1"
-date: 2026-11-22
-status: draft
+version: "1.0"
+date: 2026-12-04
+status: published
 ---
 
 # Folio and Chronicle: Terms of Use
@@ -67,4 +67,4 @@ We make the apps with care, and they are free. We answer for our own fraud, inte
 
 - Belgian law applies. As a consumer you keep the protection of the law of the country where you live, and you can go to court there.
 - If we change these terms in a way that matters, we tell you at least 30 days before.
-- Complaints go to support@hypersona.org. We answer within [14] days.
+- Complaints go to support@hypersona.org. We answer within 14 days.

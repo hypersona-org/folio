@@ -2,9 +2,9 @@
 title: "Folio and Chronicle: Privacy Notice"
 nav: "Privacy Notice"
 order: 2
-version: "0.1"
-date: 2026-11-22
-status: draft
+version: "1.0"
+date: 2026-12-04
+status: published
 ---
 
 # Folio and Chronicle: Privacy Notice
@@ -50,7 +50,7 @@ The sunrise time on an entry is worked out on your own device. No service is ask
 
 Folio asks no outside service for any feature.
 
-Both apps reach your browser through GitHub Pages, run by GitHub, Inc., which delivers folio.hypersona.org and chronicle.hypersona.org for us as our processor. It sees your network address, the address asked for (including the one-time sign-in code an app receives when you connect it, which is useless without a secret that stays on your device) and browser details, and handles them in the United States. [Proposed: under the EU-US Data Privacy Framework, under which GitHub's parent Microsoft is certified, and the Standard Contractual Clauses. Confirm.] Your content does not pass through GitHub: the apps talk to your Hypersona store directly. The Providers page lists it.
+Both apps reach your browser through GitHub Pages, run by GitHub, Inc., which delivers folio.hypersona.org and chronicle.hypersona.org for us as our processor. It sees your network address, the address asked for (including the one-time sign-in code an app receives when you connect it, which is useless without a secret that stays on your device) and browser details, and handles them in the United States, under the EU-US Data Privacy Framework, under which GitHub's parent Microsoft is certified, and the Standard Contractual Clauses. Your content does not pass through GitHub: the apps talk to your Hypersona store directly. The Providers page lists it.
 
 ## 4. Sensitive things in your journal
 

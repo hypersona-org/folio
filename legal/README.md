@@ -2,7 +2,7 @@
 
 The short terms, privacy notice and list of providers of Folio (Tasks, Docs and Slides) and Chronicle. One set covers both. Each app shows them at `/legal/<file name without .md>` on its own address, in its own look: Folio's on the three Folio apps, Chronicle's on Chronicle.
 
-**All three are drafts for legal review. None is in force.**
+**All three are published and in force since 4 December 2026, version 1.0.**
 
 | File | Document | Page |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Edit the Markdown file and open a pull request. The diff is the review. The page
 - The block at the top of a file holds `title`, `nav` (the short name in the page's menu), `order`, `version`, `date` (`yyyy-mm-dd`) and `status` (`draft` or `published`). A draft says so at the top of its page.
 - A change that matters to users is a new version: raise `version` and set `date`.
 
-Publishing a legal text is Laurens's decision, after legal review.
+Publishing a legal text is Laurens's decision; he reviews the texts himself.
 
 ## How it is shown
 
