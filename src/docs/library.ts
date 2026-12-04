@@ -139,6 +139,14 @@ export class Library {
   private readonly stops: (() => void)[] = []
   /** The page whose suggestions show. */
   private showing?: string
+  /** The pages and folders made on this page, by the key they first had. */
+  private readonly own = new Set<string>()
+  /**
+   * A page or folder made on this device is keyed by its address once the server has stored it (SDK 0.4.0). The app
+   * keeps naming it by the key it first had, so the open page stays open and the cursor stays in it: this maps the
+   * key a row has now to that first key. The SDK takes either key.
+   */
+  private readonly firstKeys = new Map<string, string>()
 
   constructor(client: Client, options: LibraryOptions = {}) {
     this.client = client
@@ -234,8 +242,22 @@ export class Library {
     await this.suggestions.refresh()
   }
 
+  /** The page's row, which the collection keeps under the key it has now. */
+  private row(page: Page): Row<Body> | undefined {
+    return this.pages.rows.get(this.pages.currentKey(page.key)) as Row<Body> | undefined
+  }
+
+  private shown(key: string): string {
+    return this.firstKeys.get(key) ?? key
+  }
+
+  /** The key the app knows a page or folder by, for a key kept from before. */
+  keyOf(key: string): string {
+    return this.shown(this.pages.currentKey(key))
+  }
+
   read(page: Page): Opened {
-    return { page, markdown: this.pages.rows.get(page.key)?.data.body ?? '' }
+    return { page, markdown: this.row(page)?.data.body ?? '' }
   }
 
   /** Where the page stands with the server. */
@@ -268,12 +290,14 @@ export class Library {
   create(folder: string, title: string): Page {
     const name = title.trim()
     const row = this.pages.insert({ body: '', title: name }, folder === HOME_KEY ? {} : { folder })
+    this.own.add(row.key)
     this.rebuild()
     return this.pageOf(row as Row<Body>)
   }
 
   createFolder(title: string): Folder {
     const made = this.pages.addFolder(title.trim())
+    this.own.add(made.key)
     this.rebuild()
     return { container: made.key, title: made.title }
   }
@@ -294,14 +318,14 @@ export class Library {
 
   /** Records that the page mentions a person, in the page's metadata. */
   mention(page: Page, person: Person): void {
-    const mentions = this.pages.rows.get(page.key)?.data.mentions ?? []
+    const mentions = this.row(page)?.data.mentions ?? []
     if (mentions.includes(person.id)) return
     this.pages.update(page.key, { mentions: [...mentions, person.id] })
   }
 
   /** Links a to-do to the page, or unlinks it, in the page's mentions. The to-do itself is not changed. */
   linkTodo(page: Page, todo: string, on: boolean): void {
-    const mentions = this.pages.rows.get(page.key)?.data.mentions ?? []
+    const mentions = this.row(page)?.data.mentions ?? []
     const next = toggled(mentions, todo, on)
     if (next.join(' ') !== mentions.join(' ')) this.pages.update(page.key, { mentions: next })
   }
@@ -314,7 +338,7 @@ export class Library {
     const row = this.todos.insert({ name: name.trim(), actionStatus: 'PotentialActionStatus', dateCreated: new Date().toISOString() })
     this.rebuild()
     await this.todos.flush()
-    const resource = this.todos.rows.get(row.key)?.resource
+    const resource = (this.todos.rows.get(this.todos.currentKey(row.key)) as Row<StoredTodo> | undefined)?.resource
     // Refused for good, as with a grant from before Docs asked to add to-dos: the line stays as it is.
     if (resource === undefined && this.todos.failure(row.key) !== undefined) {
       this.todos.dismiss(row.key)
@@ -358,7 +382,7 @@ export class Library {
 
   /** Makes `deck` the page's one deck, or unlinks its deck when `deck` is undefined. */
   linkDeck(page: Page, deck: string | undefined): void {
-    const mentions = this.pages.rows.get(page.key)?.data.mentions ?? []
+    const mentions = this.row(page)?.data.mentions ?? []
     const next = withDeck(mentions, this.state.decks, deck)
     if (next.join(' ') !== mentions.join(' ')) this.pages.update(page.key, { mentions: next })
   }
@@ -420,9 +444,9 @@ export class Library {
       ...(row.data.image === undefined ? {} : { cover: row.data.image }),
       ...(row.data.icon === undefined ? {} : { icon: row.data.icon }),
     }
-    const folder = row.elsewhere ? undefined : row.folder ?? HOME_KEY
+    const folder = row.elsewhere ? undefined : row.folder === undefined ? HOME_KEY : this.shown(row.folder)
     return {
-      key: row.key,
+      key: this.shown(row.key),
       ...(row.resource === undefined ? {} : { resource: row.resource }),
       ...(folder === undefined ? {} : { folder }),
       title: shownTitle(details, row.data.body),
@@ -432,8 +456,12 @@ export class Library {
 
   private rebuild(): void {
     const byTitle = <T>(title: (item: T) => string) => (a: T, b: T) => title(a).localeCompare(title(b))
+    for (const key of this.own) {
+      const now = this.pages.currentKey(key)
+      if (now !== key) this.firstKeys.set(now, key)
+    }
     this.state.folders = (this.pages.folders.toArray as SyncedFolder[])
-      .map(folder => ({ container: folder.key, title: folder.title || 'Untitled folder' }))
+      .map(folder => ({ container: this.shown(folder.key), title: folder.title || 'Untitled folder' }))
       .sort(byTitle(folder => folder.title))
     this.state.pages = (this.pages.rows.toArray as Row<Body>[]).map(row => this.pageOf(row)).sort(byTitle(page => page.title))
     this.state.saves = Object.fromEntries(this.state.pages.map(page => [page.key, this.status(page)]))

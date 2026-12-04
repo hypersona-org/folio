@@ -114,13 +114,31 @@ export class Decks {
     await Promise.all([this.decks.refresh(), this.suggestions.refresh()])
   }
 
+  /**
+   * A deck made on this device is keyed by its address once the server has stored it (SDK 0.4.0). The app keeps
+   * naming it by the key it first had, so the open deck stays open: this maps the key a deck has now to that first
+   * key. The SDK takes either key.
+   */
+  private readonly own = new Set<string>()
+  private readonly firstKeys = new Map<string, string>()
+
+  private shown(key: string): string {
+    return this.firstKeys.get(key) ?? key
+  }
+
+  /** The key the app knows a deck by, for a key kept from before, such as one in the address bar. */
+  keyOf(key: string): string {
+    return this.shown(this.decks.currentKey(key))
+  }
+
   /** The deck's Markdown as this device holds it. */
   markdown(key: string): string {
-    return this.decks.rows.get(key)?.data.body ?? ''
+    return (this.decks.rows.get(this.decks.currentKey(key)) as Row<Body> | undefined)?.data.body ?? ''
   }
 
   find(key: string): DeckSummary | undefined {
-    return this.state.decks.find(deck => deck.key === key)
+    const known = this.keyOf(key)
+    return this.state.decks.find(deck => deck.key === known)
   }
 
   status(key: string): SaveState {
@@ -146,6 +164,7 @@ export class Decks {
    */
   create(title: string, markdown = starterDeck(title)): DeckSummary {
     const row = this.decks.insert({ body: markdown, title })
+    this.own.add(row.key)
     this.rebuild()
     return summaryOf(row as Row<Body>)
   }
@@ -196,8 +215,12 @@ export class Decks {
   }
 
   private rebuild(): void {
+    for (const key of this.own) {
+      const now = this.decks.currentKey(key)
+      if (now !== key) this.firstKeys.set(now, key)
+    }
     this.state.decks = (this.decks.rows.toArray as Row<Body>[])
-      .map(summaryOf)
+      .map(row => ({ ...summaryOf(row), key: this.shown(row.key) }))
       .sort((a, b) => a.title.localeCompare(b.title))
     this.state.saves = Object.fromEntries(this.state.decks.map(deck => [deck.key, this.status(deck.key)]))
     const byDeck: Record<string, Suggestion[]> = {}

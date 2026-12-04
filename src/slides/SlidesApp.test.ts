@@ -132,6 +132,8 @@ describe('Folio Slides', () => {
     expect(fake.metadataOf(deck![1].parent!)).toContain('"Slides"')
     await showView(app, 'Slides')
     expect(titles(app)[0]).toBe('Untitled deck')
+    // Stored, the deck is keyed by its address; it stays the open deck, marked in the list.
+    expect(app.findAll('.folio-nav[aria-current="page"]').map(b => b.text())).toContain('Untitled deck')
   })
 
   // THU-675: the browser went offline while the first read of the decks was still on its way, and "Folio could not

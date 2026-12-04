@@ -108,6 +108,13 @@ export class Notebook {
   private readonly client: Client
   /** Keys this app added, so a to-do it added never counts as arriving from another app. */
   private readonly own = new Set<string>()
+  private readonly ownLists = new Set<string>()
+  /**
+   * A to-do, list or status made on this device is keyed by its address once the server has stored it (SDK 0.4.0).
+   * The page keeps naming it by the key it first had, so what is open, picked or being typed in stays so: this maps
+   * the key a row has now to that first key. The SDK takes either key.
+   */
+  private readonly firstKeys = new Map<string, string>()
   private readonly freshKeys = new Set<string>()
   private baseline?: Set<string>
   private readonly stops: (() => void)[] = []
@@ -222,9 +229,36 @@ export class Notebook {
     this.synced.close()
   }
 
+  /** The key the page knows a row by: the one it first had here. */
+  private shown(key: string): string {
+    return this.firstKeys.get(key) ?? key
+  }
+
+  /**
+   * The key the page knows a to-do or a list by, for a key kept from before, such as a link in a document: the key it
+   * has now, or the one it first had on this page.
+   */
+  keyOf(key: string): string {
+    return this.shown(this.synced.currentKey(key))
+  }
+
+  private learnKeys(): void {
+    for (const key of [...this.own, ...this.ownLists]) {
+      const now = this.synced.currentKey(key)
+      if (now !== key) this.firstKeys.set(now, key)
+    }
+    const statuses = this.statusSynced
+    if (statuses === undefined) return
+    for (const key of this.ownStatuses) {
+      const now = statuses.currentKey(key)
+      if (now !== key) this.firstKeys.set(now, key)
+    }
+  }
+
   private rebuild(): void {
+    this.learnKeys()
     const rows = this.synced.rows.toArray as Row<Todo>[]
-    const keys = new Set(rows.map(row => row.key))
+    const keys = new Set(rows.map(row => this.shown(row.key)))
     if (this.synced.fresh) {
       if (this.baseline === undefined) {
         this.baseline = new Set(keys)
@@ -245,12 +279,12 @@ export class Notebook {
     }
     this.state.items = items
     this.state.lists = this.synced.folders.toArray.map(folder => ({
-      container: folder.key,
+      container: this.shown(folder.key),
       title: folder.title,
       ...(folder.container === undefined ? {} : { address: folder.container }),
     }))
     this.state.statuses = ((this.statusSynced?.rows.toArray ?? []) as Row<Status>[]).map(row => ({
-      key: row.key,
+      key: this.shown(row.key),
       resource: row.resource,
       name: row.data.name,
       group: row.data.group,
@@ -304,16 +338,19 @@ export class Notebook {
     const conflict = this.synced.conflict(row.key)
     const status = this.synced.status(row.key)
     // A refused change stays on screen as the person made it, marked, until they try again or undo it.
-    const data = failure?.wanted?.data ?? row.data
+    const held = failure?.wanted?.data ?? row.data
+    // A step names its to-do by the key the page knows it by.
+    const data = held.stepOf === undefined || this.shown(held.stepOf) === held.stepOf ? held : { ...held, stepOf: this.shown(held.stepOf) }
+    const key = this.shown(row.key)
     let mark: Mark | undefined
     if (failure !== undefined) mark = 'failed'
     else if (conflict !== undefined) mark = 'conflict'
     else if (status === 'waiting' || (status === 'saving' && this.state.offline)) mark = 'not-saved'
     return {
-      key: row.key,
+      key,
       entity: { ...(row.resource === undefined ? {} : { resource: row.resource }), data },
-      ...(row.folder === undefined ? {} : { container: row.folder }),
-      fresh: this.freshKeys.has(row.key),
+      ...(row.folder === undefined ? {} : { container: this.shown(row.folder) }),
+      fresh: this.freshKeys.has(key),
       ...(mark === undefined ? {} : { mark }),
       ...(failure === undefined ? {} : { failure }),
       ...(conflict === undefined ? {} : { conflict }),
@@ -328,6 +365,7 @@ export class Notebook {
 
   addList(title: string): List {
     const folder = this.synced.addFolder(title.trim())
+    this.ownLists.add(folder.key)
     this.rebuild()
     return { container: folder.key, title: folder.title }
   }
