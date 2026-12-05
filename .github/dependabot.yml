@@ -9,6 +9,13 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # vue-tsc and @vue/compiler-sfc do not run on TypeScript 7 yet (5 Dec 2026).
+      - dependency-name: typescript
+        versions: [">=7.0.0"]
+      # The types follow the Node version CI runs (24), not the newest Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -16,5 +23,7 @@ updates:
     commit-message:
       prefix: chore(deps)
     groups:
-      actions-minor-and-patch:
-        update-types: [minor, patch]
+      # One pull request for every Actions update, majors included: the pins
+      # move together and each merge redeploys Pages.
+      actions:
+        patterns: ["*"]
