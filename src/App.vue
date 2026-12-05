@@ -87,7 +87,7 @@ const switchedTo = ref<string>()
 /** What parts clear on this device before a disconnect. */
 const forgets: (() => unknown)[] = []
 
-const part = computed(() => PARTS[config.value?.part ?? 'tasks'])
+const partInfo = computed(() => PARTS[config.value?.part ?? 'tasks'])
 const root = computed(() => ROOTS[config.value?.part ?? 'tasks'])
 const client = computed(() => config.value && session.value && who.value
   ? clientFor(config.value, session.value, who.value, props.fetch)
@@ -221,7 +221,7 @@ function lose(onScreen: boolean) {
   // With data on screen it stays, dimmed; with nothing to show yet, the person starts again.
   phase.value = onScreen ? 'lost' : 'welcome'
   if (!onScreen) {
-    note.value = `${part.value.name} lost its connection. Connect again to carry on.`
+    note.value = `${partInfo.value.name} lost its connection. Connect again to carry on.`
   }
 }
 
@@ -281,7 +281,7 @@ function fail(error: unknown) {
   else if (unreachable(error) && session.value !== undefined && personaOf(session.value) !== undefined) {
     // A network blip or a server restart is no reason to make the person connect again.
     if (offline || mayTryAgain()) {
-      note.value = `${part.value.name} can’t reach Hypersona right now. You’re still connected; it tries again in a moment.`
+      note.value = `${partInfo.value.name} can’t reach Hypersona right now. You’re still connected; it tries again in a moment.`
       tryAgainSoon()
       return
     }
@@ -352,7 +352,7 @@ const suite = reactive({
   config: computed(() => config.value!),
   session: computed(() => session.value!),
   persona: computed(() => who.value!),
-  part,
+  part: partInfo,
   lost: computed(() => phase.value === 'lost'),
   busy,
   switchedTo,
@@ -374,7 +374,7 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
 </script>
 
 <template>
-  <div class="app" :class="[`part-${config?.part ?? 'tasks'}`, { 'folio-part': phase !== 'welcome' && (config === undefined ? connecting : part.folio) }]">
+  <div class="app" :class="[`part-${config?.part ?? 'tasks'}`, { 'folio-part': phase !== 'welcome' && (config === undefined ? connecting : partInfo.folio) }]">
     <LegalPage v-if="phase === 'legal'" :name="legal ?? ''" :part="config?.part ?? 'tasks'" :config="config" />
     <SignedOut v-else-if="phase === 'welcome'" :config="config" :part="config?.home ? 'home' : config?.part ?? 'tasks'" :note="note" :busy="busy" @connect="connect()" />
     <component
@@ -388,6 +388,6 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
       v-bind="config.part === 'tasks' ? tasksOptions : config.part === 'docs' ? { sync: props.sync } : {}"
     />
     <BoardSkeleton v-else-if="connecting && (config?.part ?? 'tasks') === 'tasks'" />
-    <p v-else class="starting" role="status" :aria-label="`Opening ${part.name}`" />
+    <p v-else class="starting" role="status" :aria-label="`Opening ${partInfo.name}`" />
   </div>
 </template>
