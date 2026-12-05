@@ -122,21 +122,21 @@ const saved = computed(() => {
 const showRaw = computed(() => props.rawData && tab.value === 'raw')
 
 /** The document as Hypersona keeps it, laid out for reading when it is JSON. Read when the tab opens. */
-const stored = ref('')
+const storedText = ref('')
 // Read again once the server has it, and after each change is stored.
 watch([showRaw, () => props.item.entity.resource, () => props.item.mark, todo], async ([open]) => {
   if (!open) return
-  stored.value = 'Reading…'
+  storedText.value = 'Reading…'
   const text = await props.stored().catch(() => undefined)
   if (text === undefined) {
-    stored.value = 'Not stored in Hypersona yet. It is saved as soon as Folio Tasks can reach it.'
+    storedText.value = 'Not stored in Hypersona yet. It is saved as soon as Folio Tasks can reach it.'
     return
   }
   try {
-    stored.value = JSON.stringify(JSON.parse(text), null, 2)
+    storedText.value = JSON.stringify(JSON.parse(text), null, 2)
   }
   catch {
-    stored.value = text
+    storedText.value = text
   }
 }, { immediate: true })
 
@@ -283,7 +283,7 @@ function moveToNewList() {
 }
 
 async function copy() {
-  await navigator.clipboard?.writeText(stored.value)
+  await navigator.clipboard?.writeText(storedText.value)
   copied.value = true
   setTimeout(() => copied.value = false, 2000)
 }
@@ -397,7 +397,7 @@ async function copy() {
           This is the whole to-do, as kept in your {{ personaName }} persona. Any app or agent you allow reads this
           same document. Folio Tasks keeps a copy on this device only, so it opens at once.
         </p>
-        <pre tabindex="0">{{ stored }}</pre>
+        <pre tabindex="0">{{ storedText }}</pre>
         <div class="raw-actions">
           <button type="button" @click="copy">
             {{ copied ? 'Copied' : 'Copy' }}
