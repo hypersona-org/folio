@@ -20,6 +20,12 @@
   box-sizing: border-box;
 }
 
+/* Taps act at once and a quick second tap never zooms the installed app. Pinch zoom stays for people who need it.
+   On every element, as one inside its own scroll area does not take it from the page; touch-action: none still wins. */
+* {
+  touch-action: manipulation;
+}
+
 html,
 body,
 #app {

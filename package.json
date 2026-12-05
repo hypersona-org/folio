@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "generate": "hypersona-typegen --schema shape/Todo.schema.json --context shape/Todo.context.jsonld --slug todo --version 1.4.0 --iri https://hypersona.org/shapehub/todo@1.4.0#Todo --concepts shape/todo-status-1.1.0.jsonld --import @hypersona-org/sdk --out src/generated/todo.ts && hypersona-typegen --schema shape/Status.schema.json --context shape/Status.context.jsonld --slug todo --version 1.4.0 --iri https://hypersona.org/shapehub/todo@1.4.0#Status --concepts shape/todo-status-1.1.0.jsonld --import @hypersona-org/sdk --out src/generated/status.ts && hypersona-typegen --schema shape/Suggestion.schema.json --context shape/Suggestion.context.jsonld --slug docs --version 1.0.0 --iri https://hypersona.org/shapehub/docs@1.0.0#Suggestion --import @hypersona-org/sdk --out src/generated/suggestion.ts && hypersona-typegen --schema shape/Person.schema.json --context shape/Person.context.jsonld --slug people --version 1.0.0 --iri https://hypersona.org/shapehub/people@1.0.0#Person --import @hypersona-org/sdk --out src/generated/person.ts && hypersona-typegen --schema shape/Event.schema.json --context shape/Event.context.jsonld --slug calendar --version 1.0.0 --iri https://hypersona.org/shapehub/calendar@1.0.0#Event --import @hypersona-org/sdk --out src/generated/event.ts",
-    "icons": "pwa-assets-generator --manifest false && cp public/icons/folio.svg public/icon.svg && cp public/icons/folio-apple-180.png public/apple-touch-icon.png && cp public/icons/folio-192.png public/logo.png"
+    "icons": "pwa-assets-generator --manifest false && cp public/icons/folio.svg public/icon.svg && cp public/icons/folio-apple-180.png public/apple-touch-icon.png && cp public/icons/folio-192.png public/logo.png",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.5.3",
@@ -47,6 +48,7 @@
     "vue": "^3.5.46"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/jsonld": "^1.5.15",
     "@types/n3": "^1.26.0",

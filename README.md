@@ -17,6 +17,7 @@ You need Node 22 or later.
 ```shell
 npm ci
 npm test            # unit tests (Vitest)
+npm run e2e         # phone checks in a browser (Playwright; npx playwright install chromium once)
 npm run dev         # http://localhost:5180, against a local Hypersona (public/config.json)
 ```
 
