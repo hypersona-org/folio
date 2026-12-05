@@ -35,6 +35,6 @@ export const suggestionShape: ShapeBinding<Suggestion> = {
     description: {"iri":"https://schema.org/description","kind":"string","required":false},
     author: {"iri":"https://hypersona.org/ns/docs#author","kind":"string","required":false},
     dateCreated: {"iri":"https://schema.org/dateCreated","kind":"dateTime","required":false},
-    reply: {"iri":"https://hypersona.org/ns/docs#reply","kind":"node","required":false,"many":true,"properties":{"text":{"iri":"https://schema.org/text","kind":"string","required":true},"author":{"iri":"https://hypersona.org/ns/docs#author","kind":"string","required":false},"dateCreated":{"iri":"https://schema.org/dateCreated","kind":"dateTime","required":false}}},
+    reply: {"iri":"https://hypersona.org/ns/docs#reply","kind":"node","required":false,"many":true,"properties":{"text":{"iri":"https://schema.org/text","kind":"string","required":true},"author":{"iri":"https://hypersona.org/ns/docs#author","kind":"string","required":false},"dateCreated":{"iri":"https://schema.org/dateCreated","kind":"dateTime","required":false}},"node":{"name":"Reply","targetClass":"https://hypersona.org/ns/docs#Reply"}},
   },
 }
