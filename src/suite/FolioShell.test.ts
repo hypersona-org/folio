@@ -41,6 +41,14 @@ afterEach(() => {
 })
 
 describe('the top bar of the Folio shell', () => {
+  async function openedDetails(): Promise<Element> {
+    return vi.waitFor(() => {
+      const card = document.body.querySelector('.folio-details')
+      if (card === null) throw new Error('the details are not open')
+      return card
+    })
+  }
+
   it('shows where the open thing is stored, and not the address of the page', () => {
     const top = shell({ trail: ['Docs', 'Garden', 'Garden plan'], details }).get('header')
     expect(top.findAll('.folio-crumb').map(crumb => crumb.text())).toEqual(['Docs', '/', 'Garden', '/', 'Garden plan'])
@@ -60,8 +68,8 @@ describe('the top bar of the Folio shell', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     const wrapper = shell({ trail: ['Docs', 'Garden plan'], details })
     await wrapper.get('button[aria-label="Garden plan, details"]').trigger('click')
-    await nextTick()
-    const card = document.body.querySelector('.folio-details')!
+    // The popover content mounts a tick or more after the click (reka-ui 2.12).
+    const card = await openedDetails()
     expect([...card.querySelectorAll('dt')].map(dt => dt.textContent)).toEqual(['Title', 'Kind', 'Folder'])
     expect([...card.querySelectorAll('dd')].map(dd => dd.textContent)).toEqual(['Garden plan', 'Document, a Markdown file', 'Personal / Docs / Garden'])
     // The address itself is not printed: it is long and means little. It is one click away.
@@ -74,8 +82,8 @@ describe('the top bar of the Folio shell', () => {
   it('offers no copy for a thing that is not stored yet', async () => {
     const wrapper = shell({ trail: ['Docs', 'Garden plan'], details: { rows: details.rows } })
     await wrapper.get('button[aria-label="Garden plan, details"]').trigger('click')
-    await nextTick()
-    expect(document.body.querySelector('.folio-details button')).toBeNull()
+    const card = await openedDetails()
+    expect(card.querySelector('button')).toBeNull()
   })
 })
 
