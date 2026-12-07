@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "dd81866d8588d2fd20c2f96575db0b199f1f95ca",
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "folio",
+      "include-component-in-tag": false,
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}

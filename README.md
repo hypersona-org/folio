@@ -30,10 +30,19 @@ npm run dev         # http://localhost:5180, against a local Hypersona (public/c
 - **One page, three parts.** [`src/App.vue`](src/App.vue) connects, handles the callback, a lost connection and a persona switch, and mounts the part the address names ([`src/suite/parts.ts`](src/suite/parts.ts)). Hypersona sends the person back to `/`; the part Connect started from opens again.
 - **One consent.** `folioAccess()` in `parts.ts` joins what every part needs into one request with one purpose: each kind once, with every action any part uses on it.
 - **Its own client ID document.** Folio's client id is `https://folio.hypersona.org/client.json`, served from this site: its name, logo, redirect address, terms and privacy notice.
-- **GitHub Pages.** `npm run build` runs `vite build`, then [`scripts/site.mjs`](scripts/site.mjs), which writes `/config.json` and `/client.json` from `HYPERSONA_BASE_URL`, `PUBLIC_URL` and `CHRONICLE_URL`, puts the content security policy in the page as a meta tag (Pages sends no headers), and copies the page to every address the app answers, so `/tasks`, `/docs`, `/slides` and `/legal/*` answer 200 and any other address gets the page from `/404.html`. [`.github/workflows/pages.yml`](.github/workflows/pages.yml) tests, builds and deploys `main`.
+- **GitHub Pages.** `npm run build` runs `vite build`, then [`scripts/site.mjs`](scripts/site.mjs), which writes `/config.json` and `/client.json` from `HYPERSONA_BASE_URL`, `PUBLIC_URL` and `CHRONICLE_URL`, puts the content security policy in the page as a meta tag (Pages sends no headers), and copies the page to every address the app answers, so `/tasks`, `/docs`, `/slides` and `/legal/*` answer 200 and any other address gets the page from `/404.html`. [`.github/workflows/pages.yml`](.github/workflows/pages.yml) tests and builds every pull request and deploys each release; see [Releases](#releases).
 - **Offline.** The app installs as a PWA (`public/manifest.webmanifest`). [vite-plugin-pwa](https://vite-pwa-org.netlify.app) keeps the shell on the device; the data offline is the SDK sync's device copy and outbox, never the service worker's cache.
 - **Shapes.** Folio uses the kinds Hypersona ships (`todo`, `docs`, `people`, `files`), so this repository publishes no shape package. The typed bindings in `src/generated/` come from the documents in `shape/` (`npm run generate`).
 - **Legal.** The short Folio and Chronicle terms, privacy notice and list of providers are in [`legal/`](legal/README.md) and shown at `/legal/{name}`. Published, version 1.0 of 4 December 2026.
+
+## Releases
+
+The app at the address above shows the latest release, not every change on `main`. [release-please](https://github.com/googleapis/release-please) keeps one release pull request open on `main`. It collects the Conventional Commits since the last release: `fix:` raises the patch version, `feat:` the minor version, and `chore:`, `ci:` and `docs:` (Dependabot's `chore(deps):` too) release nothing. The pull request updates `CHANGELOG.md` and the version in `package.json`.
+
+1. Merge your changes to `main`. Pull requests are tested and built; the live app does not change.
+2. Merge the release pull request. That tags `vX.Y.Z` and makes the GitHub release, and `.github/workflows/release.yml` then runs Pages on the tag, which tests, builds and publishes the app.
+
+If a release fails, re-run the failed jobs of its Release run. Do not push `v*` tags by hand, or release-please and the tags drift apart.
 
 ## License
 
