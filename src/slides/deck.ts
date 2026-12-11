@@ -5,6 +5,8 @@
  * person changed it.
  */
 
+import { trailing, withoutTrailing } from '../text'
+
 export interface Slide {
   /** Zero-based position in the deck. */
   index: number
@@ -157,8 +159,8 @@ export function setNotes(markdown: string, index: number, notes: string): string
     return `${match.startsWith('\n') ? '\n' : ''}<!-- ${commentBody(notes)} -->`
   })
   if (!written && notes.trim() !== '') {
-    const trailing = /\n*$/.exec(text)?.[0] ?? ''
-    text = `${text.slice(0, text.length - trailing.length)}\n\n<!-- ${commentBody(notes)} -->${trailing === '' ? '\n' : trailing}`
+    const end = trailing(text, '\n')
+    text = `${withoutTrailing(text, '\n')}\n\n<!-- ${commentBody(notes)} -->${end === '' ? '\n' : end}`
   }
   return markdown.slice(0, target.start) + text + markdown.slice(target.end)
 }
@@ -172,19 +174,19 @@ export function appendToSlide(markdown: string, index: number, line: string): st
   const target = deck.slides[index]
   if (target === undefined) return markdown
   const firstNote = [...target.text.matchAll(COMMENT)].find(match => !isDirective((match[1] ?? '').trim()))
-  const cut = firstNote?.index ?? target.text.replace(/\s*$/, '').length
-  const before = target.text.slice(0, cut).replace(/\s*$/, '')
+  const cut = firstNote?.index ?? target.text.trimEnd().length
+  const before = target.text.slice(0, cut).trimEnd()
   const after = target.text.slice(cut)
   const text = `${before}\n\n${line}\n${after === '' ? '' : `\n${after.replace(/^\s*/, '')}`}`
-  const trailing = /\n*$/.exec(target.text)?.[0] ?? ''
-  return markdown.slice(0, target.start) + text.replace(/\n*$/, trailing === '' ? '\n' : trailing) + markdown.slice(target.end)
+  const end = trailing(target.text, '\n')
+  return markdown.slice(0, target.start) + withoutTrailing(text, '\n') + (end === '' ? '\n' : end) + markdown.slice(target.end)
 }
 
 /** Adds an empty slide, headed `title`, after slide `index`; at the end when there is no such slide. */
 export function addSlideAfter(markdown: string, index: number, title = 'New slide'): string {
   const slide = parseDeck(markdown).slides[index]
   const at = slide === undefined ? markdown.length : slide.end
-  const before = markdown.slice(0, at).replace(/\s*$/, '')
+  const before = markdown.slice(0, at).trimEnd()
   return `${before}\n\n---\n\n## ${title}\n${markdown.slice(at).replace(/^[ \t]*\r?\n?/, '\n')}`
 }
 
