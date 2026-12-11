@@ -24,3 +24,11 @@ describe('the access Docs asks for', () => {
     expect(new Set((PARTS.docs.access as { purpose?: string }[]).map(item => item.purpose)).size).toBe(1)
   })
 })
+
+describe('shownTitle edge cases', () => {
+  it('reads a heading whose text starts on a later line, and skips a bare mark at the end', () => {
+    expect(shownTitle({ mentions: [] }, '#  \n  Late  ')).toBe('Late')
+    expect(shownTitle({ mentions: [] }, 'Intro\n#   ')).toBe('Untitled')
+    expect(shownTitle({ mentions: [] }, '#\tTabbed title \t')).toBe('Tabbed title')
+  })
+})

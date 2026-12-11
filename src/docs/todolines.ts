@@ -16,7 +16,7 @@ export interface TodoLine {
   iri?: string
 }
 
-const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]\s+(.*)$/
+const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]\s+(\S.*|)$/
 const LINK = /\[((?:\\.|[^\]\\])*)\]\(<?([^()\s<>]+)>?\)/g
 
 /**

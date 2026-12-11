@@ -46,3 +46,10 @@ describe('to-do lines in a page', () => {
     expect(lineChanges(before, `Intro\n\n- [ ] [Order seed potatoes](${potatoes})\n- [ ] [Plant the garlic](${garlic})\n`, isTodo)).toEqual({ changed: [], removed: [], added: [] })
   })
 })
+
+describe('task line edge cases', () => {
+  it('reads a task whose text is empty or padded', () => {
+    expect(todoLines('- [ ]   Padded  ', () => false)).toEqual([{ line: 0, checked: false, text: 'Padded' }])
+    expect(todoLines('- [x] ', () => false)).toEqual([{ line: 0, checked: true, text: '' }])
+  })
+})

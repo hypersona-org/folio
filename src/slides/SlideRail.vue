@@ -11,7 +11,7 @@ defineProps<{ slides: readonly Slide[], current: number, suggested: ReadonlySet<
 const emit = defineEmits<{ select: [index: number], add: [at: DOMRect] }>()
 
 function isCover(slide: Slide): boolean {
-  return /<!--\s*_class:\s*[^>]*\bcover\b/.test(slide.text)
+  return /<!--\s*_class:[^>]*\bcover\b/.test(slide.text)
 }
 </script>
 

@@ -66,3 +66,20 @@ Anna waters the beds.
     expect(apply('Nothing here', suggestion({ before: 'before March', after: 'x' }))).toBeUndefined()
   })
 })
+
+describe('block suggestions', () => {
+  const insert = (after: string) => suggestion({ after })
+
+  it('counts an empty line, also one with spaces, as a block', () => {
+    expect(isBlock(insert('one\n\ntwo'))).toBe(true)
+    expect(isBlock(insert('one\n \t\ntwo'))).toBe(true)
+    expect(isBlock(insert('one\ntwo'))).toBe(false)
+    expect(isBlock(insert('  ### Heading'))).toBe(true)
+    expect(isBlock(insert('words #1 here'))).toBe(false)
+  })
+
+  it('summarises by the first heading with text, else by the words', () => {
+    expect(summary(insert('Intro\n##   Spaced  heading '))).toBe('Spaced heading')
+    expect(summary(insert('Words only'))).toBe('Words only')
+  })
+})

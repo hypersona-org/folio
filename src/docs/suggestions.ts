@@ -36,7 +36,8 @@ export function kindOf(suggestion: Suggestion): SuggestionKind {
 
 /** True when the suggestion puts in a block of its own, such as a new section, and not words inside a sentence. */
 export function isBlock(suggestion: Suggestion): boolean {
-  return kindOf(suggestion) === 'insert' && /^\s*#{1,6}\s|\n\s*\n/.test(suggestion.after ?? '')
+  const after = suggestion.after ?? ''
+  return kindOf(suggestion) === 'insert' && (/^\s*#{1,6}\s/.test(after) || /\n[^\S\n]*\n/.test(after))
 }
 
 /** The label the list shows above a suggestion, as in the frame: REPLACE, ADD SECTION, ADD, REMOVE. */

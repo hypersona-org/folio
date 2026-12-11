@@ -115,3 +115,12 @@ describe('rename', () => {
     expect(renameDeck(before, '   ')).toBe(before)
   })
 })
+
+describe('layoutOf edge cases', () => {
+  it('reads the class with any spacing and ignores a comment that does not close', () => {
+    expect(layoutOf('<!--_class:quote-->')).toBe('quote')
+    expect(layoutOf('<!--  _class:   lead   number  -->')).toBe('number')
+    expect(layoutOf('<!-- _class: quote > <!-- _class: part -->')).toBe('part')
+    expect(layoutOf('<!-- _class: quote')).toBe('points')
+  })
+})
