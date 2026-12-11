@@ -33,11 +33,11 @@ jobs:
         with:
           node-version: 24.20.0
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e:browsers
       - run: npm run e2e
       - run: npm run build
         env:
