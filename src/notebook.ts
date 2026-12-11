@@ -10,6 +10,7 @@ import { todoShape } from './generated/todo'
 import { daysFromToday, dueToday } from './dates'
 import type { BoardStatus, Group } from './tasks/statuses'
 import { DEFAULTS, defaults, heirOf, hexOf, lastOfGroup, ordered, patchFor, statusOf } from './tasks/statuses'
+import { withoutTrailing } from './text'
 
 /** The container the app keeps its lists in. A to-do directly in it, or anywhere else, is in the Inbox. */
 export const HOME = 'To-dos'
@@ -658,7 +659,7 @@ export function isDone(item: Item): boolean {
 
 /** Lists name their address with or without the closing slash; a status written by another app may differ. */
 function sameAddress(left: string, right: string): boolean {
-  return left.replace(/\/+$/, '') === right.replace(/\/+$/, '')
+  return withoutTrailing(left, '/') === withoutTrailing(right, '/')
 }
 
 function isStep(item: Item): boolean {

@@ -91,7 +91,7 @@ export function apply(markdown: string, suggestion: Suggestion): string | undefi
     // A new section starts after the paragraph the anchor ends in, with an empty line around it.
     const end = markdown.indexOf('\n\n', place.to)
     const at = end < 0 ? markdown.length : end
-    return `${markdown.slice(0, at).replace(/\s*$/, '')}\n\n${after.trim()}${end < 0 ? '\n' : markdown.slice(at)}`
+    return `${markdown.slice(0, at).trimEnd()}\n\n${after.trim()}${end < 0 ? '\n' : markdown.slice(at)}`
   }
   return markdown.slice(0, place.from) + after + markdown.slice(place.to)
 }

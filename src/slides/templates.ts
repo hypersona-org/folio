@@ -157,7 +157,7 @@ export function addLayoutAfter(markdown: string, index: number, layout: LayoutKe
   const chosen = LAYOUTS.find(l => l.key === layout) ?? LAYOUTS[1]!
   const slide = parseDeck(markdown).slides[index]
   const at = slide === undefined ? markdown.length : slide.end
-  const before = markdown.slice(0, at).replace(/\s*$/, '')
+  const before = markdown.slice(0, at).trimEnd()
   return `${before}\n\n---\n\n${chosen.markdown}\n${markdown.slice(at).replace(/^[ \t]*\r?\n?/, '\n')}`
 }
 
