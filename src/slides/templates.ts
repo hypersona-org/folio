@@ -113,9 +113,19 @@ export const STARTERS: readonly Starter[] = [
   },
 ]
 
+/** The value of a slide's first `<!-- _class: ... -->` directive, read without a backtracking regular expression. */
+function classDirective(text: string): string | undefined {
+  for (const open of text.matchAll(/<!--\s*_class:/g)) {
+    const from = open.index + open[0].length
+    const close = text.indexOf('>', from)
+    if (close >= 0 && text.slice(from, close).endsWith('--')) return text.slice(from, close - 2)
+  }
+  return undefined
+}
+
 /** The layout of a slide: its Marp class when it is one of the layouts, else Title and points. */
 export function layoutOf(text: string): LayoutKey {
-  const classes = /<!--\s*_class:\s*([^>]*?)\s*-->/.exec(text)?.[1]?.split(/\s+/) ?? []
+  const classes = classDirective(text)?.split(/\s+/) ?? []
   return LAYOUTS.find(l => l.key !== 'points' && classes.includes(l.key))?.key ?? 'points'
 }
 

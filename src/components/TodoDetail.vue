@@ -202,7 +202,7 @@ function renameStep(each: Item) {
 /** A step is one line of text: a line break typed or pasted becomes a space. */
 function typeStep(each: Item, event: Event) {
   const field = event.target as HTMLTextAreaElement
-  if (field.value.includes('\n')) field.value = field.value.replace(/\s*\n\s*/g, ' ')
+  if (field.value.includes('\n')) field.value = field.value.replace(/\s+/g, run => run.includes('\n') ? ' ' : run)
   stepNames.value[each.key] = field.value
   grow(field)
 }
