@@ -57,10 +57,10 @@ onMounted(() => (input.value?.$el as HTMLInputElement | undefined)?.focus())
       <div v-if="what === 'todos'" class="link-list">
         <section v-for="group in groups" :key="group.title">
           <h3>{{ group.title }}</h3>
-          <label v-for="todo in group.todos" :key="todo.id" class="link-row">
+          <label v-for="todo in group.todos" :key="todo.id" class="link-row" :for="`link-todo-${todo.id}`">
             <span class="link-name" :class="{ done: todo.done }">{{ todo.name }}</span>
             <span v-if="todo.due && !todo.done" class="due-tag" :class="dueTag(todo.due).tone">{{ dueTag(todo.due).label }}</span>
-            <Switch :model-value="linked.has(todo.id)" :aria-label="`Link ${todo.name}`" @update:model-value="(on: boolean) => emit('todo', todo.id, on)" />
+            <Switch :id="`link-todo-${todo.id}`" :model-value="linked.has(todo.id)" :aria-label="`Link ${todo.name}`" @update:model-value="(on: boolean) => emit('todo', todo.id, on)" />
           </label>
         </section>
         <p v-if="groups.length === 0" class="picker-empty">

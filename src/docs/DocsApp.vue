@@ -386,6 +386,9 @@ watch(() => state.todos, () => editor.value?.syncTodos(), { deep: true, flush: '
 const lineMenu = shallowRef<{ todo: string, at: DOMRect }>()
 const lineMenuTodo = computed(() => lineMenu.value === undefined ? undefined : state.todos.find(t => t.id === lineMenu.value!.todo))
 const dueDraft = ref<string>()
+const dueField = ref<HTMLInputElement>()
+// The date field takes the focus as it opens from the line menu.
+watch(dueDraft, (now, before) => { if (before === undefined && now !== undefined) void nextTick(() => dueField.value?.focus()) })
 function openLineMenu(todo: string, at: DOMRect) {
   lineMenu.value = { todo, at }
   dueDraft.value = undefined
@@ -479,10 +482,13 @@ const finder: Finder = (query) => {
   return [{ label: query === '' ? 'Recent' : 'Pages', items: pages }, { label: 'Actions', items: actions }]
 }
 
+const titleField = ref<HTMLInputElement>()
 function startRename() {
   if (page.value === undefined) return
   titleDraft.value = page.value.title
   renaming.value = true
+  // The title field takes the focus as it opens, the person just asked to rename.
+  void nextTick(() => titleField.value?.focus())
 }
 
 function rename() {
@@ -863,7 +869,7 @@ watch(() => state.suggestions, (list) => {
           <h1 v-if="!renaming" class="page-title" @dblclick="startRename">
             {{ page.title }}
           </h1>
-          <input v-else v-model="titleDraft" class="page-title editing" aria-label="Page title" autofocus @keydown.enter="rename" @keydown.esc="renaming = false" @blur="rename">
+          <input v-else ref="titleField" v-model="titleDraft" class="page-title editing" aria-label="Page title" @keydown.enter="rename" @keydown.esc="renaming = false" @blur="rename">
           <dl class="properties">
             <dt><span class="prop-icon owner" aria-hidden="true" />Owner</dt>
             <dd><span class="initial small">{{ personaName.slice(0, 1).toUpperCase() }}</span> You</dd>
@@ -1045,7 +1051,7 @@ watch(() => state.suggestions, (list) => {
       </button>
       <label v-else class="line-menu-due">
         <span class="sr-only">Due date</span>
-        <input type="date" :value="dueDraft" autofocus @change="e => setDue((e.target as HTMLInputElement).value)">
+        <input ref="dueField" type="date" :value="dueDraft" @change="e => setDue((e.target as HTMLInputElement).value)">
       </label>
       <button type="button" class="line-menu-item remove-line" role="menuitem" @click="removeLine">
         <span class="line-menu-glyph" aria-hidden="true"><BarIcon name="x" :size="15" /></span>Remove from page

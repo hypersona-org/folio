@@ -397,7 +397,7 @@ async function copy() {
           This is the whole to-do, as kept in your {{ personaName }} persona. Any app or agent you allow reads this
           same document. Folio Tasks keeps a copy on this device only, so it opens at once.
         </p>
-        <pre tabindex="0">{{ storedText }}</pre>
+        <pre role="textbox" aria-readonly="true" aria-multiline="true" aria-label="The stored to-do" tabindex="0">{{ storedText }}</pre>
         <div class="raw-actions">
           <button type="button" @click="copy">
             {{ copied ? 'Copied' : 'Copy' }}

@@ -69,13 +69,12 @@ function where(attachment: Attachment): string {
       </div>
       <ul class="cards">
         <li v-for="item in placed" :key="item.suggestion.id">
-          <article class="suggestion" tabindex="0" @click="emit('focus', item.slide)" @keydown.enter="emit('focus', item.slide)">
-            <p class="kicker">
-              {{ label(item) }}
-            </p>
-            <p class="text">
-              {{ summary(item) }}
-            </p>
+          <article class="suggestion" @click="emit('focus', item.slide)">
+            <!-- The card's words are the control that goes to the slide, so it takes the focus and Enter as a button. -->
+            <button type="button" class="card-focus" @click.stop="emit('focus', item.slide)">
+              <span class="kicker">{{ label(item) }}</span>
+              <span class="text">{{ summary(item) }}</span>
+            </button>
             <div class="card-actions">
               <Button size="xs" class="accept" :disabled="busy" @click.stop="emit('accept', item.suggestion)">
                 Accept
@@ -251,9 +250,27 @@ h2 {
   cursor: pointer;
 }
 
-.suggestion:focus-visible {
+.card-focus {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-focus:focus-visible {
   outline: 2px solid #5b4fe0;
-  outline-offset: 1px;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.card-focus .kicker,
+.card-focus .text {
+  display: block;
 }
 
 .kicker {

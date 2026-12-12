@@ -298,6 +298,33 @@ describe('Folio Slides', () => {
     expect(app.findAll('.suggestion')).toHaveLength(1)
   })
 
+  it('goes to the slide a suggestion is on from its card or from the button that holds its words', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    fake.agentSuggests(iri, { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' })
+    const app = await open(fake)
+    expect(app.find('article.suggestion button.card-focus').exists()).toBe(true)
+    expect(app.findAll('.rail .thumb')[0]!.attributes('aria-current')).toBe('true')
+    await app.find('article.suggestion').trigger('click')
+    expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
+    await app.findAll('.rail .thumb')[0]!.trigger('click')
+    await app.find('article.suggestion button.card-focus').trigger('click')
+    expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
+  })
+
+  it('shows suggested speaker notes as a tracked change, and opens the notes field when they are clicked', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    fake.agentSuggests(iri, { before: 'Start with the garlic.', after: 'Start with the garlic and the onions.', author: 'Claude' })
+    const app = await open(fake)
+    await app.findAll('.rail .thumb')[1]!.trigger('click')
+    const notes = app.find('p#speaker-notes')
+    expect(notes.attributes('role')).toBe('button')
+    expect(notes.find('ins.tracked-ins').exists()).toBe(true)
+    await notes.trigger('click')
+    expect(app.find('textarea#speaker-notes').exists()).toBe(true)
+  })
+
   it('saves speaker notes into the deck\'s Markdown', async () => {
     const fake = new SlidesFake()
     const iri = fake.agentWrites(fake.root, AGENT_DECK)

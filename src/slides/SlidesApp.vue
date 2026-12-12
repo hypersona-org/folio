@@ -846,7 +846,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                   @focus="editingNotes = true"
                   @blur="editingNotes = false"
                 />
-                <p v-else id="speaker-notes" class="notes-text tracked" tabindex="0" @click="editingNotes = true" @focus="editingNotes = true">
+                <p v-else id="speaker-notes" class="notes-text tracked" role="button" tabindex="0" @click="editingNotes = true" @focus="editingNotes = true">
                   <template v-for="(part, i) in notesParts" :key="i">
                     <ins v-if="part.tracked" class="tracked-ins">{{ part.text }}</ins>
                     <template v-else>
