@@ -5,6 +5,8 @@
  * is. Every Markdown reader keeps the line readable, and an agent can follow the link.
  */
 
+import { addressLinks, replaceAddressLinks } from '../text'
+
 /** A task list item in the page's Markdown. */
 export interface TodoLine {
   /** The line's number in the Markdown, from 0. */
@@ -17,7 +19,6 @@ export interface TodoLine {
 }
 
 const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]\s+(\S.*|)$/
-const LINK = /\[((?:\\.|[^\]\\])*)\]\(<?([^()\s<>]+)>?\)/g
 
 /**
  * The task list items of a page, in order, outside code blocks. A line belongs to a to-do when it links to exactly one
@@ -38,13 +39,13 @@ export function todoLines(markdown: string, isTodo: (href: string) => boolean): 
     const task = TASK.exec(source)
     if (task === null) return
     const content = task[3]!.trim()
-    const links = [...content.matchAll(LINK)]
-    const todos = new Set(links.map(link => link[2]!).filter(isTodo))
+    const links = addressLinks(content)
+    const todos = new Set(links.map(link => link.address).filter(isTodo))
     const iri = todos.size === 1 ? [...todos][0]! : undefined
     lines.push({
       line,
       checked: task[2] !== ' ',
-      text: iri === undefined ? content : unescape(content.replace(LINK, (_, text: string) => text)),
+      text: iri === undefined ? content : unescape(replaceAddressLinks(content, link => link.text)),
       ...(iri === undefined ? {} : { iri }),
     })
   })

@@ -1,6 +1,7 @@
 import type { Node } from '@milkdown/kit/prose/model'
 import type { Suggestion } from './suggestions'
 import { isBlock, locate } from './suggestions'
+import { replaceLinks } from '../text'
 
 /** The text of a page as the person reads it, with the document position of every character. */
 export interface TextIndex {
@@ -55,11 +56,11 @@ export function indexText(doc: Node): TextIndex {
 
 /** Markdown as the person reads it: no emphasis marks, no heading marks, a link as its text. */
 export function readable(markdown: string): string {
-  return markdown
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '￼')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  const linked = replaceLinks(replaceLinks(markdown, true, () => '￼'), false, label => label)
+  return linked
     .replace(/^#{1,6}\s+/gm, '')
-    .replace(/^\s*[-*+]\s+(\[[ xX]\]\s+)?/gm, '')
+    // A list mark, and the box of a task, at the start of a line. Blank lines before it stay.
+    .replace(/^[ \t]*[-*+][ \t]+(\[[ xX]\][ \t]+)?/gm, '')
     .replace(/(\*\*|__|\*|_|`)/g, '')
 }
 
