@@ -308,6 +308,8 @@ describe('Folio Docs', () => {
   it('renames a page in its metadata and keeps the people it mentions', async () => {
     const { server, plan } = await openGarden()
     await wrapper!.find('.page-title').trigger('dblclick')
+    await settle()
+    expect(document.activeElement).toBe(wrapper!.find('input.page-title').element)
     await wrapper!.find('input.page-title').setValue('Garden plan for 2027')
     await wrapper!.find('input.page-title').trigger('keydown', { key: 'Enter' })
     await settle()
@@ -696,6 +698,20 @@ describe('Folio Docs', () => {
       }
       expect(server.body(page)).toContain(`[x] [Fix the barrel tap](${todos[3]})`)
       expect(wrapper!.find('li.todo-linked').classes()).toContain('todo-done')
+    })
+
+    it('puts the cursor in the date field when Change due date is chosen from a line\'s menu', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      await openGarden(0, [], (story) => { withLinePage(story) })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('.todo-menu-button').exists(); i++) await settle()
+      await wrapper!.find('.todo-menu-button').trigger('click')
+      const change = wrapper!.findAll('.line-menu button').find(b => b.text().includes('Change due date'))!
+      await change.trigger('click')
+      await settle()
+      const field = wrapper!.find('.line-menu-due input[type="date"]')
+      expect(field.exists()).toBe(true)
+      expect(document.activeElement).toBe(field.element)
     })
 
     it('removes a line from the page with its menu: the page no longer mentions the to-do, which stays in Folio Tasks', async () => {
