@@ -298,18 +298,17 @@ describe('Folio Slides', () => {
     expect(app.findAll('.suggestion')).toHaveLength(1)
   })
 
-  it('goes to the slide a suggestion is on when its card is clicked or chosen with Enter', async () => {
+  it('goes to the slide a suggestion is on from its card or from the button that holds its words', async () => {
     const fake = new SlidesFake()
     const iri = fake.agentWrites(fake.root, AGENT_DECK)
     fake.agentSuggests(iri, { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' })
     const app = await open(fake)
-    const card = app.find('article.suggestion')
-    expect(card.attributes('role')).toBe('button')
+    expect(app.find('article.suggestion button.card-focus').exists()).toBe(true)
     expect(app.findAll('.rail .thumb')[0]!.attributes('aria-current')).toBe('true')
-    await card.trigger('click')
+    await app.find('article.suggestion').trigger('click')
     expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
     await app.findAll('.rail .thumb')[0]!.trigger('click')
-    await app.find('article.suggestion').trigger('keydown', { key: 'Enter' })
+    await app.find('article.suggestion button.card-focus').trigger('click')
     expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
   })
 
