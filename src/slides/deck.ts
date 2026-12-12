@@ -5,7 +5,7 @@
  * person changed it.
  */
 
-import { trailing, withoutTrailing } from '../text'
+import { replaceLinks, trailing, withoutTrailing } from '../text'
 
 export interface Slide {
   /** Zero-based position in the deck. */
@@ -32,6 +32,8 @@ export interface Deck {
   title: string
   /** `footer:` from the front matter. */
   footer?: string
+  /** `author:` from the front matter. */
+  author?: string
   slides: Slide[]
 }
 
@@ -47,7 +49,6 @@ const FRONT_MATTER = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
 const SEPARATOR = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 const COMMENT = /<!--([\s\S]*?)-->/g
-const LINK = /!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g
 
 export function parseDeck(markdown: string): Deck {
   const front = FRONT_MATTER.exec(markdown)
@@ -77,7 +78,13 @@ export function parseDeck(markdown: string): Deck {
   // Marp makes no slide of an empty deck body before the first separator when the front matter is all there is.
   const kept = slides.length > 1 && slides[0]!.text.trim() === '' && frontMatter !== '' ? slides.slice(1).map((s, i) => ({ ...s, index: i })) : slides
   const title = settings.title ?? kept[0]?.title ?? ''
-  return { frontMatter, title, ...(settings.footer === undefined ? {} : { footer: settings.footer }), slides: kept }
+  return {
+    frontMatter,
+    title,
+    ...(settings.footer === undefined ? {} : { footer: settings.footer }),
+    ...(settings.author === undefined ? {} : { author: settings.author }),
+    slides: kept,
+  }
 }
 
 /** A `---` right under a line of text makes that line a heading, not a new slide. */
@@ -90,8 +97,8 @@ function isSetextUnderline(lines: string[], n: number): boolean {
 function slide(markdown: string, index: number, start: number, end: number): Slide {
   const text = markdown.slice(start, Math.max(start, end))
   const withoutComments = text.replace(COMMENT, '')
-  const kicker = /^ {0,3}######[ \t]+(.+?)[ \t#]*$/m.exec(withoutComments)?.[1]
-  const heading = /^ {0,3}#{1,5}[ \t]+(.+?)[ \t#]*$/m.exec(withoutComments)?.[1]
+  const kicker = headingText(/^ {0,3}######[ \t]+(\S.*)$/m.exec(withoutComments)?.[1])
+  const heading = headingText(/^ {0,3}#{1,5}[ \t]+(\S.*)$/m.exec(withoutComments)?.[1])
   const firstLine = withoutComments.split('\n').map(line => line.trim()).find(line => /\w/.test(line) && !line.startsWith('!['))
   return {
     index,
@@ -101,15 +108,78 @@ function slide(markdown: string, index: number, start: number, end: number): Sli
     title: plainText(heading ?? firstLine ?? ''),
     ...(kicker === undefined ? {} : { kicker: plainText(kicker) }),
     notes: notesOf(text).join('\n\n'),
-    media: [...withoutComments.matchAll(LINK)].map(match => match[1]!).filter(href => /^https?:/.test(href)),
+    media: linkAddresses(withoutComments).filter(href => /^https?:/.test(href)),
   }
+}
+
+/** A heading's text without the closing `#` run and the spaces around it; a heading of only `#` keeps its first one. */
+function headingText(line: string | undefined): string | undefined {
+  if (line === undefined) return undefined
+  let end = line.length
+  while (end > 1 && (line[end - 1] === ' ' || line[end - 1] === '\t' || line[end - 1] === '#')) end--
+  return line.slice(0, end)
+}
+
+const SPACE = /\s/
+
+/**
+ * The addresses of the links and images in `markdown`, in order: `[text](address)`, `[text](<address>)` and either
+ * with a `"title"`. One pass per `[`, where a regular expression for this backtracks on a long run of `[`.
+ */
+export function linkAddresses(markdown: string): string[] {
+  const addresses: string[] = []
+  let from = 0
+  for (let open = markdown.indexOf('[', from); open !== -1; open = markdown.indexOf('[', from)) {
+    const close = markdown.indexOf(']', open + 1)
+    if (close === -1) break
+    const link = markdown[close + 1] === '(' ? linkAt(markdown, close + 2) : undefined
+    // Every [ before this ] meets the same ], so after a miss the search goes on after it.
+    if (link === undefined) {
+      from = close + 1
+      continue
+    }
+    addresses.push(link.address)
+    from = link.end
+  }
+  return addresses
+}
+
+/** The address and end of a link whose `(` ends just before `at`, or undefined when it is not one. */
+function linkAt(markdown: string, at: number): { address: string, end: number } | undefined {
+  let i = skipSpace(markdown, at)
+  const bracketed = markdown[i] === '<' && isAddressChar(markdown[i + 1])
+  if (bracketed) i++
+  const start = i
+  while (isAddressChar(markdown[i])) i++
+  if (i === start) return undefined
+  const address = markdown.slice(start, i)
+  if (markdown[i] === '>') i++
+  i = afterTitle(markdown, i)
+  i = skipSpace(markdown, i)
+  return markdown[i] === ')' ? { address, end: i + 1 } : undefined
+}
+
+function isAddressChar(char: string | undefined): boolean {
+  return char !== undefined && char !== ')' && char !== '>' && !SPACE.test(char)
+}
+
+function skipSpace(text: string, at: number): number {
+  let i = at
+  while (i < text.length && SPACE.test(text[i]!)) i++
+  return i
+}
+
+/** After a link's ` "title"` that starts at `at`, or `at` when there is none. */
+function afterTitle(markdown: string, at: number): number {
+  const quote = skipSpace(markdown, at)
+  if (quote === at || markdown[quote] !== '"') return at
+  const end = markdown.indexOf('"', quote + 1)
+  return end === -1 ? at : end + 1
 }
 
 /** The text a reader sees for a line of Markdown: emphasis, code and link syntax taken out. */
 export function plainText(markdown: string): string {
-  return markdown
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  return replaceLinks(replaceLinks(markdown, true, () => ''), false, label => label)
     .replace(/^ {0,3}(?:#{1,6}[ \t]+|[-*+][ \t]+|\d+[.)][ \t]+|>[ \t]?)/, '')
     .replace(/(\*\*|__|\*|_|~~|`)(.+?)\1/g, '$2')
     .trim()
@@ -127,7 +197,7 @@ function isDirective(body: string): boolean {
   })
 }
 
-function frontMatterValues(yaml: string): { title?: string, footer?: string } {
+function frontMatterValues(yaml: string): { title?: string, footer?: string, author?: string } {
   const value = (key: string) => {
     const raw = new RegExp(`^${key}:[ \\t]*(.*)$`, 'm').exec(yaml)?.[1]?.trim()
     if (raw === undefined || raw === '') return undefined
@@ -135,7 +205,12 @@ function frontMatterValues(yaml: string): { title?: string, footer?: string } {
   }
   const title = value('title')
   const footer = value('footer')
-  return { ...(title === undefined ? {} : { title }), ...(footer === undefined ? {} : { footer }) }
+  const author = value('author')
+  return {
+    ...(title === undefined ? {} : { title }),
+    ...(footer === undefined ? {} : { footer }),
+    ...(author === undefined ? {} : { author }),
+  }
 }
 
 /** Makes notes safe to keep inside one HTML comment. */

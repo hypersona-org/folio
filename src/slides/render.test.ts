@@ -48,6 +48,24 @@ describe('rendering a deck', () => {
     expect(css).toContain('font-weight: 800')
   })
 
+  it('turns each url() into none up to its first ), and keeps a data: address only right after url(', () => {
+    expect(withoutFetches('a { background: url(https://x/a.png) } b { mask: URL( "https://x/b" ) }')).toBe('a { background: none } b { mask: none }')
+    expect(withoutFetches('a { background: url(data:image/png;base64,AA) }')).toBe('a { background: url(data:image/png;base64,AA) }')
+    expect(withoutFetches('a { background: url("data:image/png;base64,AA") }')).toBe('a { background: none }')
+    expect(withoutFetches('a { background: url(https://x/a.png')).toBe('a { background: url(https://x/a.png')
+  })
+
+  it('drops a declaration with an escape and keeps the braces around it', () => {
+    expect(withoutFetches('a{b:\\75 rl(x);c:d}e{f:IMAGE-SET("y" 1x)}')).toBe('a{c:d}e{}')
+  })
+
+  it('reads a long run of url( or declarations in time', () => {
+    const started = performance.now()
+    withoutFetches('url('.repeat(20_000))
+    withoutFetches('a'.repeat(50_000) + '\\')
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
   it('shows a fetched picture and a video, and a linked file without its address', () => {
     const markdown = '![Frost w:420](https://app.example/p/p1/r/photo)\n\n![video walk](https://app.example/p/p1/r/walk)\n\n[seed-order.pdf](https://app.example/p/p1/r/pdf)\n'
     const media = new Map([

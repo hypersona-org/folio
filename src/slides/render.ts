@@ -68,12 +68,48 @@ export function renderDeck(markdown: string): Rendered {
  * was opened. The page's policy would refuse the request too; this keeps it from being made at all.
  */
 export function withoutFetches(css: string): string {
-  return css
-    .replace(/@import\b[^;]*;?/gi, '')
-    .replace(/url\(\s*(['"]?)(?!data:)[^)]*\1\s*\)/gi, 'none')
-    // A CSS escape can spell `url(` the patterns above do not see (`\75 rl(`), and `image-set()` takes a bare string
-    // address. Drop any declaration that has either.
-    .replace(/[^;{}]*(?:\\|image-set\()[^;{}]*;?/gi, '')
+  // A CSS escape can spell `url(` the steps before do not see (`\75 rl(`), and `image-set()` takes a bare string
+  // address. The last step drops any declaration that has either.
+  return withoutEscapedFetches(withoutUrls(css.replace(/@import\b[^;]*;?/gi, '')))
+}
+
+const URL_OPEN = /url\(/gi
+const DATA = /^data:/i
+const IMAGE_SET = /image-set\(/i
+
+/** Each `url(…)` up to its first `)` becomes `none`, unless `data:` follows `url(` at once. */
+function withoutUrls(css: string): string {
+  let out = ''
+  let done = 0
+  URL_OPEN.lastIndex = 0
+  for (let match = URL_OPEN.exec(css); match !== null; match = URL_OPEN.exec(css)) {
+    const inside = match.index + match[0].length
+    if (DATA.test(css.slice(inside, inside + 5))) continue
+    const close = css.indexOf(')', inside)
+    // With no ) left, no later url( closes either.
+    if (close === -1) break
+    out += css.slice(done, match.index) + 'none'
+    done = close + 1
+    URL_OPEN.lastIndex = done
+  }
+  return out + css.slice(done)
+}
+
+/** Drops each part between `;`, `{` and `}` that has a `\` or `image-set(`, with the `;` after it. */
+function withoutEscapedFetches(css: string): string {
+  let out = ''
+  let start = 0
+  while (start <= css.length) {
+    let end = start
+    while (end < css.length && css[end] !== ';' && css[end] !== '{' && css[end] !== '}') end++
+    const part = css.slice(start, end)
+    const dropped = part.includes('\\') || IMAGE_SET.test(part)
+    if (!dropped) out += part
+    if (end === css.length) break
+    if (!dropped || css[end] !== ';') out += css[end]
+    start = end + 1
+  }
+  return out
 }
 
 /** Where a `style` attribute waits until it is set through the object model. */

@@ -127,7 +127,7 @@ const proposedDeck = computed(() => parseDeck(preview.value.markdown))
 const slideCount = computed(() => parsed.value.slides.length)
 const marks = computed(() => preview.value.placed.filter(p => p.slide === current.value && !p.inNotes).map(p => p.mark))
 const suggestedSlides = computed(() => new Set(preview.value.placed.map(p => p.slide)))
-const author = computed(() => /^author:[ \t]*['"]?(.+?)['"]?[ \t]*$/m.exec(parsed.value.frontMatter)?.[1])
+const author = computed(() => parsed.value.author)
 const agentName = computed(() => pending.value.find(s => s.author !== undefined)?.author ?? 'An agent')
 /**
  * On a phone the shell shows the deck list or the deck, one at a time. Slides opens on the decks, as Tasks opens on its
