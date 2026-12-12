@@ -50,7 +50,8 @@ export interface AddressLink {
  */
 export function addressLinks(markdown: string): AddressLink[] {
   const links: AddressLink[] = []
-  for (let open = markdown.indexOf('['); open !== -1; ) {
+  let open = markdown.indexOf('[')
+  while (open !== -1) {
     const link = addressLinkAt(markdown, open)
     if (link) links.push(link)
     open = markdown.indexOf('[', link ? link.end : open + 1)
