@@ -81,5 +81,8 @@ describe('block suggestions', () => {
   it('summarises by the first heading with text, else by the words', () => {
     expect(summary(insert('Intro\n##   Spaced  heading '))).toBe('Spaced heading')
     expect(summary(insert('Words only'))).toBe('Words only')
+    // A heading mark with no words after it is not a heading, and a heading does not start across a blank line.
+    expect(summary(insert('Words\n##  '))).toBe('Words')
+    expect(summary(insert('Words\n\n#\nMore'))).toBe('Words More')
   })
 })

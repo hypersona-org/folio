@@ -156,7 +156,9 @@ export class StandIn {
     const repeated = key === null ? undefined : this.keys.get(key)
     if (repeated !== undefined) return new Response(null, { status: 201, headers: { Location: repeated, ETag: `"${this.resources.get(repeated)?.version ?? 1}"` } })
     const link = headers.get('Link') ?? ''
-    const conformsTo = [...link.matchAll(/<([^>]+)>\s*;\s*rel="([^"]+)"/g)].filter(m => m[2] === CONFORMS_TO).map(m => m[1]!)
+    const conformsTo = link.split(',').map(part => part.split(';').map(piece => piece.trim()))
+      .filter(([target, rel]) => target?.startsWith('<') && target.endsWith('>') && rel === `rel="${CONFORMS_TO}"`)
+      .map(([target]) => target!.slice(1, -1))
     const isContainer = link.includes('Container>')
     const iri = this.add({ kind: isContainer ? 'container' : 'file', parent: url, body: text ?? '', mediaType: headers.get('Content-Type') ?? '', conformsTo })
     if (key !== null) this.keys.set(key, iri)

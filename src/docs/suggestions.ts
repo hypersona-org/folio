@@ -54,7 +54,8 @@ export function summary(suggestion: Suggestion): string {
   if (kind === 'replace') return `"${plain(suggestion.before!)}" with "${plain(suggestion.after!)}"`
   if (kind === 'remove') return `"${plain(suggestion.before!)}"`
   const after = plain(suggestion.after!)
-  const heading = suggestion.after!.match(/^\s*#{1,6}\s+(.+)$/m)?.[1]
+  // The first heading line, with words after its marks.
+  const heading = /^[ \t]*#{1,6}[ \t]+(\S.*)$/m.exec(suggestion.after!)?.[1]
   return heading ? plain(heading) : after
 }
 
