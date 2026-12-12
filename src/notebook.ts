@@ -100,8 +100,7 @@ export interface OpenOptions {
  */
 export class Notebook {
   readonly state: State = reactive({ lists: [], items: [], statuses: [], statusesState: 'loading', loaded: false, checking: false, offline: false })
-  /** Resolves when something can be shown, and rejects when the first open fails. */
-  readonly opened: Promise<void>
+  private loading: Promise<void> = Promise.resolve()
   private readonly synced: Synced<Todo>
   private statusSynced?: Synced<Status>
   /** The statuses this app added, to notice when Hypersona refuses them. */
@@ -144,7 +143,16 @@ export class Notebook {
       this.stops.push(() => window.removeEventListener('online', online), () => window.removeEventListener('offline', online))
       online()
     }
-    this.opened = this.synced.ready.then(() => {
+  }
+
+  /** Resolves when something can be shown, and rejects when the first open fails. */
+  get opened(): Promise<void> {
+    return this.loading
+  }
+
+  /** Waits for the device copy, then shows it and checks the server. Started by `open`, outside the constructor. */
+  private load(client: Client, remember: Remembered | undefined, options: OpenOptions): void {
+    this.loading = this.synced.ready.then(() => {
       this.state.loaded = true
       this.rebuild()
       if (!this.synced.fresh) this.check()
@@ -188,7 +196,9 @@ export class Notebook {
 
   /** Opens the person's to-dos. The notebook is there at once; `opened` says when there is something to show. */
   static open(client: Client, remember?: Remembered, options: OpenOptions = {}): Notebook {
-    return new Notebook(client, remember, options)
+    const notebook = new Notebook(client, remember, options)
+    notebook.load(client, remember, options)
+    return notebook
   }
 
   /** Shows the thin line while the server is checked after the device copy was shown. */

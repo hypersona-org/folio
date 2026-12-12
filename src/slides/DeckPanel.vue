@@ -69,7 +69,7 @@ function where(attachment: Attachment): string {
       </div>
       <ul class="cards">
         <li v-for="item in placed" :key="item.suggestion.id">
-          <article class="suggestion" tabindex="0" @click="emit('focus', item.slide)" @keydown.enter="emit('focus', item.slide)">
+          <article class="suggestion" role="button" tabindex="0" @click="emit('focus', item.slide)" @keydown.enter="emit('focus', item.slide)">
             <p class="kicker">
               {{ label(item) }}
             </p>

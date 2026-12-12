@@ -4,6 +4,8 @@ import { useVModel } from '@vueuse/core'
 import { cn } from 'cn'
 
 const props = defineProps<{
+  /** Names the field for a label's for. */
+  id?: string
   defaultValue?: string | number
   modelValue?: string | number
   class?: HTMLAttributes['class']
@@ -21,6 +23,7 @@ const modelValue = useVModel(props, 'modelValue', emits, {
 
 <template>
   <input
+    :id="props.id"
     v-model="modelValue"
     data-slot="input"
     :class="cn(
