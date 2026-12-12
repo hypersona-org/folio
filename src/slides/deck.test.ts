@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Marp } from '@marp-team/marp-core'
-import { addSlideAfter, appendToSlide, mediaMarkdown, parseDeck, setNotes, slideAt, starterDeck } from './deck'
+import { addSlideAfter, appendToSlide, linkAddresses, mediaMarkdown, parseDeck, plainText, setNotes, slideAt, starterDeck } from './deck'
 
 const DECK = `---
 marp: true
@@ -105,6 +105,37 @@ describe('a deck', () => {
     expect(slideAt(deck, DECK.indexOf('Bed 2'))).toBe(1)
     expect(slideAt(deck, DECK.length)).toBe(2)
     expect(slideAt(deck, 0)).toBe(0)
+  })
+})
+
+describe('reading a slide without backtracking patterns', () => {
+  it('finds link and picture addresses, bracketed or with a title, and skips what is no link', () => {
+    expect(linkAddresses('![a](https://x/p) and [b]( <https://x/q> "Seeds" ) or [c](https://x/r "t")')).toEqual(['https://x/p', 'https://x/q', 'https://x/r'])
+    expect(linkAddresses('[a] (https://x/p) [b](no space) [c](<>) [d](')).toEqual(['<'])
+    expect(linkAddresses('[[[[[[ [x](https://x/s)')).toEqual(['https://x/s'])
+    expect(linkAddresses('[a](https://x/p "open)')).toEqual([])
+  })
+
+  it('reads a long run of [ or ( in time', () => {
+    const started = performance.now()
+    expect(linkAddresses('['.repeat(50_000))).toEqual([])
+    expect(linkAddresses('[a](' + ' '.repeat(50_000))).toEqual([])
+    expect(plainText('[' .repeat(50_000))).toBe('['.repeat(50_000))
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
+  it('takes the closing # run off a heading, and skips a heading of only spaces', () => {
+    const [slide] = parseDeck('#  \n###### Kicker ##\n## Beds #  \n').slides
+    expect(slide!.kicker).toBe('Kicker')
+    expect(slide!.title).toBe('Beds')
+    expect(parseDeck('# #\n').slides[0]!.title).toBe('#')
+  })
+
+  it('reads the author from the front matter as it reads the title, with matching quotes taken off', () => {
+    expect(parseDeck(DECK).author).toBe('Claude')
+    expect(parseDeck('---\nauthor: "Anna Peeters"\n---\n\n# A\n').author).toBe('Anna Peeters')
+    expect(parseDeck('---\nauthor:   \n---\n\n# A\n').author).toBeUndefined()
+    expect(parseDeck('# A\n').author).toBeUndefined()
   })
 })
 
