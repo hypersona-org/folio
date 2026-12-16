@@ -1,5 +1,5 @@
 /*
- * The rules of the drag and drop library (@dnd-kit/dom 0.5.3, MIT), kept here as a file of our own.
+ * The rules of the drag and drop library (@dnd-kit/dom 0.5.4, MIT), kept here as a file of our own.
  *
  * The library adds these rules to the page in a <style> element while it runs. The suite's Content-Security-Policy
  * allows only our own style sheets (style-src 'self'), so the browser refuses that element, and without the rules a
@@ -18,6 +18,8 @@
   left: var(--dnd-left, 0px) !important;
   right: unset !important;
   bottom: unset !important;
+  /* top and left already place the element's border box, a margin would offset it a second time */
+  margin: 0 !important;
   width: var(--dnd-width, auto);
   max-width: var(--dnd-width, auto);
   height: var(--dnd-height, auto);
@@ -52,7 +54,6 @@
     overflow: visible;
     background: unset;
     border: unset;
-    margin: unset;
     padding: unset;
     color: inherit;
 
