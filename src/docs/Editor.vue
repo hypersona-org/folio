@@ -26,6 +26,7 @@ import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { DOMSerializer } from '@milkdown/kit/prose/model'
 import type { Node } from '@milkdown/kit/prose/model'
+import { selectionHas, selectionLink } from './caret'
 import type { Person } from './library'
 import type { LinkedTodo } from './links'
 import { dueTag, listTitle } from './links'
@@ -543,7 +544,7 @@ function formattingOf(v: EditorView): Formatting {
   const has = (name: string) => {
     const type = state.schema.marks[name]
     if (type === undefined) return false
-    return empty ? type.isInSet(state.storedMarks ?? $from.marks()) !== undefined : state.doc.rangeHasMark(from, to, type)
+    return selectionHas(state, type)
   }
   for (const name of Object.keys(names)) if (has(name)) marks.add(names[name]!)
   let block: BlockKind = 'text'
@@ -561,9 +562,7 @@ function formattingOf(v: EditorView): Formatting {
   const end = v.coordsAtPos(to)
   const rect = new DOMRect(Math.min(start.left, end.left), start.top, Math.abs(end.right - start.left), end.bottom - start.top)
   // The link the selection starts in, so the link field shows its address.
-  const linkType = state.schema.marks.link
-  const at = empty ? $from : state.doc.resolve(Math.min(from + 1, to))
-  const link = linkType === undefined ? undefined : at.marks().find(mark => mark.type === linkType)
+  const link = selectionLink(state)
   const href = link === undefined || !marks.has('link') ? undefined : String(link.attrs.href)
   return { empty, marks: [...marks], block, rect, ...(href === undefined ? {} : { href }) }
 }
@@ -772,7 +771,7 @@ function linkAround(state: EditorState): { from: number, to: number } | undefine
   if (type === undefined) return undefined
   const { from, to, empty } = state.selection
   const $at = state.doc.resolve(empty ? from : Math.min(from + 1, to))
-  const href = $at.marks().find(mark => mark.type === type)?.attrs.href as string | undefined
+  const href = selectionLink(state)?.attrs.href as string | undefined
   if (href === undefined) return undefined
   const parent = $at.parent
   const same = (index: number) => parent.child(index).marks.some(mark => mark.type === type && mark.attrs.href === href)
