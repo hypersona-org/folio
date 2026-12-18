@@ -22,10 +22,12 @@ export default defineConfig({
       // A new version takes over once every window of the app is closed, so a page is never reloaded under someone typing.
       registerType: 'prompt',
       workbox: {
-        // One page serves every part, so only what each part needs to start is kept ahead: the page, the main
-        // script and style, and the Latin fonts. A part's own chunk (Docs, Slides) is kept the first time
-        // it loads, by the /assets/ rule below.
-        globPatterns: ['index.html', 'assets/index-*.{js,css}', 'assets/*-latin-*.woff2'],
+        // Every script and style of this build is kept ahead, with the page and the Latin fonts. A page that an
+        // older service worker still serves asks for the chunks of its own build (Docs, Slides, the
+        // service worker's own helpers), and a release removes those from the server: kept on the device, they
+        // still load until the newer build takes over. Fetched from the server instead, they answer 404 with an
+        // HTML page, which the browser refuses as a module.
+        globPatterns: ['index.html', 'assets/*.{js,css}', 'assets/*-latin-*.woff2'],
         globIgnores: ['**/*cyrillic*', '**/*greek*', '**/*vietnamese*'],
         navigateFallback: '/index.html',
         // Documents the build writes (scripts/site.mjs) are never answered by the page.
