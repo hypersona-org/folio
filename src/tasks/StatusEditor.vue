@@ -81,8 +81,8 @@ function plural(count: number): string {
         <span class="narrow">Statuses</span>
       </DialogTitle>
       <DialogDescription class="status-intro">
-        <span class="wide">Each status sits in one of four groups. Columns follow the order here. Agents and other apps read the group, so they still know a to-do in {{ doneName }} is done.</span>
-        <span class="narrow">Each status sits in one of four groups. Agents and other apps read the group.</span>
+        <span class="wide">Each status belongs to one of four groups. Columns follow the order here. Other apps and your assistants read the group, so they know a to-do in {{ doneName }} is done.</span>
+        <span class="narrow">Each status belongs to one of four groups. Other apps and your assistants read the group.</span>
       </DialogDescription>
 
       <p v-if="state === 'unavailable'" class="status-unavailable" role="status">

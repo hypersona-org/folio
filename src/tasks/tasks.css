@@ -145,7 +145,8 @@
 
 .folio .offline-line {
   margin-top: 12px;
-  color: var(--f2-orange);
+  background: var(--f2-orange-bg);
+  color: var(--f2-text);
 }
 
 .folio .todo-row {
@@ -177,7 +178,7 @@
   flex: 1 1 0;
   flex-direction: column;
   gap: 18px;
-  min-width: 0;
+  min-width: min-content;
 }
 
 .band-name {
@@ -791,7 +792,7 @@
 }
 
 /* The view button of a phone: hidden where the tabs fit. */
-.view-pick {
+.views .view-pick {
   display: none;
 }
 
@@ -1036,6 +1037,7 @@
   /* A stacked group or column takes its content's height: flex: 1 1 0 would shrink it to nothing and its cards would run over the next heading. */
   .band {
     flex: none !important;
+    min-width: 0;
     gap: 12px;
   }
 
@@ -1089,11 +1091,6 @@
 
   .folio .todos h1 {
     display: block;
-  }
-
-  /* Under the name a phone keeps the count alone (496:9228). */
-  .folio .summary-more {
-    display: none;
   }
 
   /* One status at a time, picked from a row of chips that scrolls sideways; the group names and the column heads,
