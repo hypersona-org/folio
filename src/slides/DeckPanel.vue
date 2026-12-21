@@ -102,8 +102,8 @@ function where(attachment: Attachment): string {
         </li>
       </ul>
       <p v-if="count === 0 && stale.length === 0" class="panel-note">
-        No suggestions yet. Changes your assistant suggests show here and on the slide. The deck changes only when you
-        accept one.
+        No suggestions yet. Changes your assistant suggests show here and on the slide, and are made only when you
+        accept them.
       </p>
     </section>
 

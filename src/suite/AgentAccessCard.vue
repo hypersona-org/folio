@@ -3,8 +3,8 @@ import { computed } from 'vue'
 import HypersonaGlyph from '@/components/HypersonaGlyph.vue'
 
 /**
- * What an agent may do here, as Hypersona sets it. The card is read-only: the app cannot change an agent's access,
- * and says so. `rows` are shown only when the app knows them; it never guesses another client's grant.
+ * What an agent may do here, as Hypersona sets it. The card is read-only: the app cannot change an agent's access.
+ * `rows` are shown only when the app knows them; it never guesses another client's grant.
  */
 const props = defineProps<{
   agent: string
@@ -37,7 +37,7 @@ const named = computed(() => possessive.value.replace(/^Your /, 'your '))
       </li>
     </ul>
     <p v-else class="access-text">
-      {{ app }} shows {{ named }} changes as suggestions, and changes the page only when you accept one.
+      {{ app }} shows {{ named }} suggestions, and makes a suggested change only when you accept it.
     </p>
     <a class="access-manage" :href="manage" target="_blank" rel="noopener">Manage in Hypersona <span aria-hidden="true">↗</span></a>
   </section>
