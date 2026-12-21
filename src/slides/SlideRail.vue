@@ -80,7 +80,7 @@ li {
 .number {
   width: 8px;
   font: 500 11px/13px var(--folio-sans);
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .number.on {
@@ -110,7 +110,7 @@ li {
 }
 
 .thumb:focus-visible {
-  outline: 2px solid #2e6fd8;
+  outline: 2px solid #5b4fe0;
   outline-offset: 2px;
 }
 
@@ -177,7 +177,7 @@ li {
   margin-top: 14px;
   width: 150px;
   font: 400 11px/15px var(--folio-sans);
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .add {
@@ -186,7 +186,7 @@ li {
   border: 1px dashed #d9d8d4;
   border-radius: 6px;
   background: none;
-  color: #a5a29c;
+  color: #6f6d68;
   font: 400 18px/1 var(--folio-sans);
 }
 
@@ -210,7 +210,7 @@ li {
 }
 
 .add:focus-visible {
-  outline: 2px solid #2e6fd8;
+  outline: 2px solid #5b4fe0;
   outline-offset: 2px;
 }
 
@@ -256,10 +256,10 @@ li {
 }
 
 .strip .sun {
-  left: 60px;
-  top: 7px;
-  width: 16px;
-  height: 16px;
+  left: 65px;
+  top: 5px;
+  width: 12px;
+  height: 12px;
 }
 
 .strip .rail-dot {

@@ -1129,7 +1129,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   margin-left: auto;
   padding-left: 16px;
   font: 12px var(--folio-sans, system-ui);
-  color: #9b9a97;
+  color: #6f6d68;
 }
 
 .menu-danger,
@@ -1160,7 +1160,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .theme-note {
   font-size: 11.5px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .theme-foot {
@@ -1169,7 +1169,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   border-top: 1px solid #efeeec;
   font-size: 11.5px;
   line-height: 1.35;
-  color: #9b9a97;
+  color: #6f6d68;
 }
 
 /* A small cover in the theme's colours: the slide colour, a bar of text, and the sun. */
@@ -1208,7 +1208,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .slides-theme-chip.studio {
-  background: #2e6fd8;
+  background: #0b6e99;
 }
 
 .slides-theme-chip.studio > span {
@@ -1253,11 +1253,11 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .suggested {
   font-size: 13px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .share {
-  color: #787774;
+  color: #5f5e5a;
 }
 
 
@@ -1289,7 +1289,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .rename-field {
   height: 30px;
   padding: 0 8px;
-  border: 1.5px solid #2e6fd8;
+  border: 1.5px solid #5b4fe0;
   border-radius: 6px;
   font: 14px var(--folio-sans);
   color: #37352f;
@@ -1307,7 +1307,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .rename-hint {
   margin: 0;
   font-size: 12px;
-  color: #9b9a97;
+  color: #6f6d68;
 }
 
 .rename-error {
@@ -1343,10 +1343,10 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .more span {
-  width: 3.5px;
-  height: 3.5px;
+  width: 3px;
+  height: 3px;
   border-radius: 50%;
-  background: #787774;
+  background: #5f5e5a;
 }
 
 .menu {
@@ -1391,7 +1391,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   text-align: center;
   align-items: center;
   font-size: 14px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .state h2 {
@@ -1441,10 +1441,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 
-/* The frame's Present and primary buttons are the deck's ink, darker than Folio's primary. */
 .present,
 .primary {
-  background: #1f1b2e;
   font-weight: 600;
 }
 
@@ -1501,6 +1499,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .notes {
+  width: 100%;
+  max-width: 660px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1514,7 +1514,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   font: 600 10px/12px var(--folio-sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .notes-text {
@@ -1577,7 +1577,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .pager-sub {
   font: 400 11px/14px var(--folio-sans);
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .suggest-chip {
@@ -1693,12 +1693,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .sheet-hint {
   margin: 0;
   font-size: 13px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .sheet-hint {
   font-size: 12px;
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .insert-rows {
@@ -1750,12 +1750,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .insert-note {
   font: 400 12px/16px var(--folio-sans);
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .insert-go {
   font-size: 18px;
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .photo-input {
@@ -1797,7 +1797,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .viewer p {
   margin: 0;
   font-size: 13px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 @media (max-width: 899px) {
@@ -1820,7 +1820,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     height: 44px;
     padding: 6px 8px;
     border-radius: 7px;
-    color: #787774;
+    color: #5f5e5a;
     font: 500 14px/20px var(--folio-sans);
   }
 
@@ -1847,7 +1847,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
   .slides-phone-sub {
     font: 400 11px/14px var(--folio-sans);
-    color: #a5a29c;
+    color: #6f6d68;
   }
 
   .slides-phone-more {

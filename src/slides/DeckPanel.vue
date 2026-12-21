@@ -202,7 +202,7 @@ h2 {
   padding: 1px 7px;
   border-radius: 8px;
   background: #f1f1ef;
-  color: #787774;
+  color: #5f5e5a;
   font: 600 12px/15px var(--folio-sans);
 }
 
@@ -317,7 +317,7 @@ h2 {
 }
 
 .stale .kicker {
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 hr {
@@ -381,7 +381,7 @@ hr {
 
 .file-where {
   font: 400 11px/13px var(--folio-sans);
-  color: #787774;
+  color: #5f5e5a;
   white-space: nowrap;
 }
 
@@ -389,7 +389,7 @@ hr {
 .panel-note {
   margin: 0;
   font: 400 11px/15px var(--folio-sans);
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .about {
@@ -415,7 +415,7 @@ hr {
 
 .fact-sub {
   font: 400 12px/15px var(--folio-sans);
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .m-tile {

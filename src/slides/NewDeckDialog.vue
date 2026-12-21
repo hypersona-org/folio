@@ -193,7 +193,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   padding: 2px 8px;
   border: 1px solid #e3e2df;
   border-radius: 4px;
-  color: #9b9a97;
+  color: #6f6d68;
   font: 11px var(--folio-sans);
 }
 
@@ -227,7 +227,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .new-hint {
   font-size: 12px;
-  color: #9b9a97;
+  color: #6f6d68;
 }
 
 .new-field {
@@ -241,8 +241,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 
 .new-field:focus {
-  border-color: #2e6fd8;
-  box-shadow: 0 0 0 3px rgba(46, 111, 216, 0.15);
+  border-color: #5b4fe0;
+  box-shadow: 0 0 0 3px rgba(91, 79, 224, 0.15);
 }
 
 .theme-row {
@@ -348,7 +348,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .starter-shots {
   display: grid;
   grid-template-columns: 2fr 1fr;
-  grid-auto-rows: min-content;
+  align-items: start;
   gap: 4px;
 }
 
@@ -377,7 +377,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .starter-note {
   font-size: 12px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .starter-check {
@@ -412,7 +412,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .theme-card:focus-visible,
 .starter:focus-visible {
-  outline: 2px solid #2e6fd8;
+  outline: 2px solid #5b4fe0;
   outline-offset: 2px;
 }
 </style>

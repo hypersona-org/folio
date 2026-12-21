@@ -81,7 +81,7 @@ watchEffect(() => {
   --l-bg: #ffffff;
   --l-ink: #37352f;
   --l-text: #37352f;
-  --l-muted: #787774;
+  --l-muted: #5f5e5a;
   --l-line: #e9e9e7;
   --l-soft: #f7f7f5;
   --l-accent: #5b4fe0;
