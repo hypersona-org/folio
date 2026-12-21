@@ -16,7 +16,8 @@ const props = defineProps<{
 
 defineEmits<{ open: [item: Item], done: [item: Item, value: boolean], star: [item: Item, value: boolean], retry: [item: Item], undo: [item: Item] }>()
 
-const groups = computed(() => thisWeek(props.items, props.now))
+/** The days stay when they are empty; "No date" shows only with a to-do in it. */
+const groups = computed(() => thisWeek(props.items, props.now).filter(group => group.key !== 'none' || group.items.length > 0))
 </script>
 
 <template>

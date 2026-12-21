@@ -51,7 +51,7 @@ onBeforeUnmount(() => {
       {{ title }}
     </h2>
     <p class="pick-note">
-      Pick a layout. You fill in the words on the slide or in the Markdown.
+      Pick a layout, then write its words in Markdown.
     </p>
     <ul class="layouts phone-grid">
       <li v-for="l in LAYOUTS" :key="l.key">
@@ -74,7 +74,7 @@ onBeforeUnmount(() => {
       {{ title }}
     </h2>
     <p class="pick-note">
-      Pick a layout. You fill in the words on the slide or in the Markdown.
+      Pick a layout, then write its words in Markdown.
     </p>
     <ul class="layouts">
       <li v-for="l in LAYOUTS" :key="l.key">

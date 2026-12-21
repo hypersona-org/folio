@@ -21,7 +21,7 @@ const keyOf = (s: Suggestion) => s.id
       </Button>
     </header>
     <p v-if="suggestions.length === 0" class="panel-empty">
-      No suggestions on this page. When an agent you allowed suggests a change, it shows here and in the page.
+      No suggestions yet. Changes your assistant suggests show here and on the page.
     </p>
     <ul v-else>
       <li v-for="s in suggestions" :key="keyOf(s)">

@@ -40,7 +40,7 @@ function send() {
   <div class="suggestion-popover" role="dialog" aria-label="Suggested change" :style="style" @keydown.esc="emit('close')">
     <p class="popover-who">
       <AgentMark />
-      <strong>{{ suggestion.author ?? 'An agent' }}</strong>
+      <strong>{{ suggestion.author ?? 'Your assistant' }}</strong>
       <span>suggested<template v-if="when"> · {{ when }}</template></span>
     </p>
     <p v-if="suggestion.reason" class="popover-why">

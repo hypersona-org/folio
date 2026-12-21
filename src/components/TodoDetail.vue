@@ -394,8 +394,8 @@ async function copy() {
 
       <div v-if="showRaw" class="raw">
         <p>
-          This is the whole to-do, as kept in your {{ personaName }} persona. Any app or agent you allow reads this
-          same document. Folio Tasks keeps a copy on this device only, so it opens at once.
+          This is the whole to-do, as kept in your {{ personaName }} persona. Any app or assistant you allow reads the
+          same one. Folio Tasks keeps a copy on this device, so it opens at once.
         </p>
         <pre role="textbox" aria-readonly="true" aria-multiline="true" aria-label="The stored to-do" tabindex="0">{{ storedText }}</pre>
         <div class="raw-actions">

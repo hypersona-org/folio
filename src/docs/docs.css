@@ -42,7 +42,7 @@
 .save-state { color: var(--f-faint); font: 400 12px/17px var(--f2-ui, 'Inter Variable', sans-serif); margin: 0; min-width: 52px; text-align: right; }
 .more { position: relative; }
 .more-menu { position: absolute; right: 0; top: 30px; background: #fff; border: 1px solid var(--f-line); border-radius: 8px; box-shadow: 0 8px 24px rgb(15 15 15 / 0.1); padding: 4px; min-width: 160px; display: flex; flex-direction: column; }
-.note { margin: 12px 24px 0; padding: 10px 14px; background: var(--f-yellow-bg); border-radius: 8px; }
+.docs > .note { display: block; flex: none; min-height: 0; margin: 12px 24px 0; padding: 10px 14px; background: var(--f-yellow-bg); border-radius: 8px; }
 /* Loading and empty, as Slides shows them: centred, the display face for the heading, the ink button. */
 .docs .state { margin: 80px auto; max-width: 420px; padding: 0 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; font-size: 14px; color: var(--f-muted); }
 .docs .state h2 { margin: 0; font: 800 28px/32px 'Bricolage Grotesque Variable', 'Bricolage Grotesque', sans-serif; color: var(--f-text); }
@@ -190,7 +190,6 @@ input.page-title { border: 0; outline: 0; padding: 0; width: calc(100% - 192px);
 .access-answer.no { background: #f1f1ef; color: var(--f-muted); }
 .access-text { margin: 0; font-size: 13px; line-height: 1.5; color: var(--f-text); }
 .access-manage { display: block; text-align: center; background: var(--f-ink); color: #fff; text-decoration: none; border-radius: 8px; padding: 10px; font-weight: 600; font-size: 13px; }
-.access-foot { margin: 0; color: var(--f-muted); font: 400 12px/17px var(--f2-ui, 'Inter Variable', sans-serif); }
 
 /* Popovers */
 .popover-away { position: fixed; inset: 0; background: transparent; border: 0; z-index: 20; cursor: default; }
@@ -308,6 +307,7 @@ a.format-key { text-decoration: none; font-size: 13px; }
   .docs-phone-end { justify-self: end; display: flex; align-items: center; }
   .docs-phone-end .more .icon-button { width: 44px; height: 44px; }
   .docs-phone-end .more-menu { top: 44px; min-width: 190px; }
+  .docs-phone-end .more-menu > button { min-height: 44px; }
   .docs-phone-done { height: 44px; padding: 6px 10px; color: var(--f-agent); font: 600 15px/20px var(--f2-ui, 'Inter Variable', sans-serif); }
 }
 

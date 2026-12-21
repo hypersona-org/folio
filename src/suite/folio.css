@@ -350,6 +350,10 @@ button.folio-nav:hover,
   .folio-top {
     display: none;
   }
+
+  .folio-nav {
+    min-height: 44px;
+  }
 }
 
 /* The pages a part lists in the sidebar take the nav rows of the frame. */

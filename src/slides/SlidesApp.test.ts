@@ -110,7 +110,7 @@ describe('Folio Slides', () => {
     const app = await open(fake)
     expect(titles(app)).toEqual(['Allotment season 2027', 'Three beds this season'])
     expect(app.text()).toContain('Made by Claude')
-    expect(app.text()).toContain('kind: Deck · 2 slides')
+    expect(app.text()).toContain('Marp format · 2 slides')
 
     fake.update(iri, `${AGENT_DECK}\n---\n\n## What it costs\n`, 'text/markdown')
     await vm(app).refresh()

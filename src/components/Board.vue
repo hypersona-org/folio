@@ -144,6 +144,24 @@ async function startNewIn(status: BoardStatus) {
   newField.value?.[0]?.focus()
 }
 
+let pressing = false
+useEventListener(window, 'pointerdown', () => { pressing = true }, { capture: true })
+useEventListener(window, ['pointerup', 'pointercancel'], () => { pressing = false }, { capture: true })
+
+/**
+ * Closes the empty name field once the person is somewhere else. Enter keeps it open for the next to-do. A press that
+ * took the focus ends first: closing moves the cards up, and the click would land on another one.
+ */
+function leaveNew(event: FocusEvent) {
+  const field = event.target
+  const key = adding.value
+  const close = () => setTimeout(() => {
+    if (adding.value === key && draft.value.trim() === '' && document.activeElement !== field) adding.value = undefined
+  })
+  if (pressing) window.addEventListener('pointerup', close, { once: true })
+  else close()
+}
+
 /** A card dropped on a column takes that column's status. */
 /** A phone shows one status at a time, so there is no other column to drop a card on. */
 const oneColumn = useMediaQuery('(max-width: 899px)')
@@ -247,6 +265,16 @@ const summary = computed(() => {
   const left = listed.value.filter(item => !isDone(item)).length
   const finished = listed.value.length - left
   return `${left === 0 ? 'Nothing' : left} to do${finished === 0 ? '' : `, ${finished} done`}`
+})
+/** What an empty board or list says: why nothing shows here, and what to do about it. */
+const nothing = computed<{ title: string, text?: string }>(() => {
+  if (listed.value.length > 0 && items.value.length === 0) return { title: 'Nothing matches this filter', text: 'Choose All to-dos under Filter to see the rest.' }
+  if (done.value.length > 0) return { title: 'Nothing left to do' }
+  const smart = 'smart' in selection.value ? selection.value.smart : 'inbox'
+  if (smart === 'starred') return { title: 'No starred to-dos', text: 'Star a to-do to find it here.' }
+  if (smart === 'today') return { title: 'Nothing due today', text: 'A to-do you add here is due today.' }
+  if (smart === 'week') return { title: 'Nothing due this week', text: 'To-dos with a due date in the next seven days show here.' }
+  return { title: 'No to-dos yet', text: 'Add one here, or ask your assistant to.' }
 })
 const openItem = computed(() => props.notebook.state.items.find(item => item.key === opened.value))
 const loaded = computed(() => props.notebook.state.loaded)
@@ -517,7 +545,7 @@ function steps(item: Item): string | undefined {
     @raw-data="rawData = $event"
   >
     <template #top>
-      <Button variant="outline" size="sm" class="share-button" disabled title="Sharing comes after MVP">
+      <Button variant="outline" size="sm" class="share-button" disabled title="You can’t share lists yet">
         Share
       </Button>
       <DropdownMenu>
@@ -612,7 +640,7 @@ function steps(item: Item): string | undefined {
         <span class="page-icon" aria-hidden="true"><img :src="sproutLarge" alt="" width="34" height="34"></span>
         <h1>{{ heading }}</h1>
         <p class="page-summary">
-          {{ summary }}<span v-if="summary" class="summary-more">. Your agents see the same to-dos, live.</span>
+          {{ summary }}
         </p>
         <Tabs :model-value="view" class="views" @update:model-value="setView($event as View)">
           <!-- On a phone the four tabs do not fit beside the tools: one button names the view and opens the others
@@ -809,8 +837,8 @@ function steps(item: Item): string | undefined {
                   <img :src="columnPlus" alt="" width="14" height="14">
                 </Button>
               </header>
-              <form v-if="adding === column.status.key" class="card-new" @submit.prevent="add(column.status); adding = undefined">
-                <input ref="newField" v-model="draft" aria-label="Name of the new to-do" placeholder="Name of the to-do" maxlength="500" @keydown.esc="adding = undefined; draft = ''" @blur="draft.trim() === '' && (adding = undefined)">
+              <form v-if="adding === column.status.key" class="card-new" @submit.prevent="add(column.status)">
+                <input ref="newField" v-model="draft" aria-label="Name of the new to-do" placeholder="Name of the to-do" maxlength="500" @keydown.esc="adding = undefined; draft = ''" @blur="leaveNew">
               </form>
               <template v-if="!loaded">
                 <div v-for="[title] in PLACEHOLDER_ROWS.slice(0, column.status.group === 'PotentialActionStatus' ? 3 : 1)" :key="title" class="todo-card placeholder" aria-hidden="true">
@@ -832,8 +860,8 @@ function steps(item: Item): string | undefined {
                   @done="run(() => notebook.setDone(item, $event))"
                 />
               </template>
-              <p v-if="loaded && column.status.key === statuses[0]?.key && column.items.length === 0 && adding === undefined" class="column-empty">
-                No to-dos yet. Add one, or ask your agent to add one for you.
+              <p v-if="loaded && column.status.key === statuses[0]?.key && items.length === 0 && adding === undefined" class="column-empty">
+                {{ nothing.title }}. {{ nothing.text }}
               </p>
             </DropColumn>
           </div>
@@ -872,8 +900,10 @@ function steps(item: Item): string | undefined {
         </li>
       </ul>
       <div v-else-if="done.length === 0 || !showCompleted" class="empty">
-        <h2>No to-dos yet</h2>
-        <p>Add one above, or ask your agent to add one for you.</p>
+        <h2>{{ nothing.title }}</h2>
+        <p v-if="nothing.text">
+          {{ nothing.text }}
+        </p>
       </div>
 
       <template v-if="loaded && done.length > 0">

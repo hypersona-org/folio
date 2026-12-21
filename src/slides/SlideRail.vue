@@ -45,7 +45,7 @@ function isCover(slide: Slide): boolean {
         </button>
       </li>
     </ol>
-    <p class="hint">
+    <p v-if="suggested.size > 0" class="hint">
       Dots show slides with suggestions.
     </p>
   </nav>

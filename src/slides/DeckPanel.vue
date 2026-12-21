@@ -102,8 +102,8 @@ function where(attachment: Attachment): string {
         </li>
       </ul>
       <p v-if="count === 0 && stale.length === 0" class="panel-note">
-        No suggestions. When an agent you allowed suggests a change, it shows here and on the slide, and the deck changes
-        only when you accept it.
+        No suggestions yet. Changes your assistant suggests show here and on the slide, and are made only when you
+        accept them.
       </p>
     </section>
 
@@ -134,9 +134,8 @@ function where(attachment: Attachment): string {
           </Button>
         </li>
       </ul>
-      <p class="panel-note">
-        Each file is stored on its own next to the deck in your Hypersona. The Markdown only links to it, so other apps
-        can open the same photo.
+      <p v-if="attachments.length === 0" class="panel-note">
+        No pictures, videos or files yet.
       </p>
     </section>
 
@@ -157,15 +156,12 @@ function where(attachment: Attachment): string {
         <span class="m-tile">M</span>
         <span>
           <span class="fact-main">Stored as one Markdown file</span>
-          <span class="fact-sub">Marp format, kind: Deck · {{ slideCount }} {{ slideCount === 1 ? 'slide' : 'slides' }}</span>
+          <span class="fact-sub">Marp format · {{ slideCount }} {{ slideCount === 1 ? 'slide' : 'slides' }}</span>
         </span>
       </div>
     </section>
 
     <span v-if="only === undefined" class="grow-v" />
-    <p v-if="shows('about')" class="panel-note footer-note">
-      Present, or save as PDF from the browser. Every app you allow to read decks sees this same file.
-    </p>
   </aside>
 </template>
 
@@ -437,11 +433,6 @@ hr {
 
 .grow-v {
   flex: 1;
-}
-
-.footer-note {
-  font-size: 12px;
-  line-height: 17px;
 }
 
 /* In the phone sheet the panel is the sheet's body: no border, no own scroll, no padding of its own. */
