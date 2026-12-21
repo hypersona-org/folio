@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useEventListener } from '@vueuse/core'
 import PersonaMenu from '@/components/PersonaMenu.vue'
 import chev from './icons/chev.svg'
 
@@ -21,6 +22,14 @@ const open = ref(false)
 const initial = computed(() => props.personaName.trim().charAt(0).toUpperCase() || 'P')
 const state = computed(() => props.lost ? 'Not connected' : props.offline ? 'Offline' : 'Persona')
 
+// Esc closes the menu wherever the focus is: opening it leaves the focus on the button.
+const button = ref<HTMLButtonElement>()
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if (event.key !== 'Escape' || !open.value) return
+  open.value = false
+  button.value?.focus()
+})
+
 function then(event: 'another' | 'manage' | 'disconnect') {
   open.value = false
   if (event === 'another') emit('another')
@@ -32,6 +41,7 @@ function then(event: 'another' | 'manage' | 'disconnect') {
 <template>
   <div class="persona-switch-wrap" :class="{ compact }">
     <button
+      ref="button"
       type="button"
       class="persona-switch"
       :aria-expanded="open"

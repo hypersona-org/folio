@@ -43,7 +43,7 @@ const props = withDefaults(defineProps<{
   start: undefined,
   startTab: 'hypersona',
   uploadTo: undefined,
-  note: 'Folio sees your images, videos and PDFs because you allowed it in Hypersona. The deck links to the file; nothing is copied.',
+  note: 'The deck links to the file in your Hypersona.',
   readOnly: false,
 })
 
@@ -215,7 +215,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             Reading your files…
           </p>
           <p v-else-if="shown.length === 0" class="media-empty">
-            {{ files.length === 0 ? 'No files of these kinds yet. Upload one, and it stays in your Hypersona for other apps too.' : 'Nothing matches.' }}
+            {{ files.length === 0 ? uploadTo === undefined ? 'No files in your Hypersona yet.' : 'No files yet. Upload one to use it here.' : 'Nothing matches.' }}
           </p>
           <ul v-else class="grid">
             <li v-for="file in shown" :key="file.iri">
@@ -250,7 +250,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <label class="drop" :class="{ busy: uploading }">
           <input type="file" :accept="accept" class="file-input" :disabled="uploading" @change="upload(($event.target as HTMLInputElement).files)">
           <span class="drop-main">{{ uploading ? 'Saving…' : 'Choose a file to add' }}</span>
-          <span class="drop-sub">It is stored in your Hypersona as its own file, next to this deck.</span>
+          <span class="drop-sub">It’s kept in your Hypersona, next to this deck.</span>
         </label>
       </div>
 

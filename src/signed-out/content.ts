@@ -36,42 +36,42 @@ const CHOOSE: [string, string] = ['Choose what it sees', 'Hypersona shows what F
 
 export const SIGNED_OUT: Record<FolioPartId, SignedOutCopy> = {
   tasks: {
-    kicker: 'Claude can work on your board, with your yes',
+    kicker: 'Claude can work on your board too',
     lead: 'Your to-dos, on a board',
-    body: 'Folio Tasks keeps your lists and boards in your own Hypersona persona, not in this app. Claude can plan and tick things off on the same board, and you decide what it may touch.',
+    body: 'Folio Tasks keeps your lists and boards in your own Hypersona persona. If you allow it, Claude can plan and tick to-dos off on the same board.',
     shot: tasksShot,
     rows: ROWS,
     note: 'Claude added "Order seed potatoes" to Garden tasks',
     steps: [
       connect('Folio'),
       CHOOSE,
-      ['Work with your agent', 'You and Claude share the same board. Every change shows in your Hypersona activity.'],
+      ['Work with your assistant', 'You and Claude share the same board. Every change shows in your Hypersona activity.'],
     ],
   },
   docs: {
     kicker: 'Claude suggests, you accept',
     lead: 'Your writing, in a place',
-    body: 'Folio Docs keeps your pages in your own Hypersona persona, not in this app. Claude suggests edits as tracked changes, and nothing changes until you accept it.',
+    body: 'Folio Docs keeps your pages in your own Hypersona persona. Claude suggests edits as tracked changes, and nothing changes until you accept it.',
     shot: docsShot,
     rows: ROWS,
     note: 'Claude suggested 2 changes in "Garden plan for spring"',
     steps: [
       connect('Folio'),
       CHOOSE,
-      ['Work with your agent', 'Claude suggests, you accept or reject. Every change shows in your Hypersona activity.'],
+      ['Work with your assistant', 'Claude suggests, you accept or reject. Every change shows in your Hypersona activity.'],
     ],
   },
   slides: {
     kicker: 'Claude drafts the next slide, you decide',
     lead: 'Your decks, in a place',
-    body: 'Folio Slides keeps your decks in your own Hypersona persona, not in this app. Write in Markdown, add photos from your persona, and let Claude draft the next slide.',
+    body: 'Folio Slides keeps your decks in your own Hypersona persona. Write in Markdown, add photos from your persona, and let Claude draft the next slide.',
     shot: slidesShot,
     rows: ROWS,
     note: 'Claude suggested 2 changes in "Allotment season 2027"',
     steps: [
       connect('Folio'),
       CHOOSE,
-      ['Work with your agent', 'You and Claude share the same deck. Every change shows in your Hypersona activity.'],
+      ['Work with your assistant', 'You and Claude share the same deck. Every change shows in your Hypersona activity.'],
     ],
   },
 }
@@ -80,13 +80,13 @@ export const SIGNED_OUT: Record<FolioPartId, SignedOutCopy> = {
 export const HOME: SignedOutCopy = {
   kicker: 'Tasks, docs and slides, with Claude beside you',
   lead: 'Your work, in a place',
-  body: 'Folio keeps your to-dos, docs and slide decks in your own Hypersona persona, not in this app. Claude can plan on your board, suggest edits to your pages and draft your next slide, and you decide what it may touch.',
+  body: 'Folio keeps your to-dos, docs and slide decks in your own Hypersona persona. If you allow it, Claude can plan on your board, suggest edits to your pages and draft your next slide.',
   shot: tasksShot,
   rows: ROWS,
   note: 'Claude added "Order seed potatoes" to Garden tasks',
   steps: [
     connect('Folio'),
     CHOOSE,
-    ['Work with your agent', 'You and Claude share the same board, pages and decks. Every change shows in your Hypersona activity.'],
+    ['Work with your assistant', 'You and Claude share the same board, pages and decks. Every change shows in your Hypersona activity.'],
   ],
 }
