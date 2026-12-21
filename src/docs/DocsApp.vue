@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareButton from '@/sharing/ShareButton.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { createReusableTemplate, useEventListener, useMediaQuery } from '@vueuse/core'
 import type { Client, OAuthSession } from '@hypersona-org/sdk'
@@ -855,6 +856,7 @@ watch(() => state.suggestions, (list) => {
       <p v-if="!narrowShell" class="save-state" role="status">
         {{ saveText }}
       </p>
+      <ShareButton v-if="!narrowShell" :title="page?.title ?? 'this page'" what="the page" :thing="page?.resource === undefined ? undefined : { item: page.resource }" />
       <UseMore v-if="!narrowShell" />
     </template>
 

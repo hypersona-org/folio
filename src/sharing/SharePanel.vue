@@ -1,0 +1,95 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import type { FoundHandle, ShareThing } from '@hypersona-org/sdk'
+import { clientFor } from '@/session'
+import { useSuite } from '@/suite/suite'
+import type { Lookup } from './share'
+import { lookup, refusal, startShare } from './share'
+
+// What Share opens in Folio (round v235, desktop 1253:306 to 310, phone 1253:324): the person types a handle, picks look
+// or change, and goes to Hypersona to check and confirm. Folio never shares on its own.
+const props = defineProps<{ title: string, what: string, thing: ShareThing, phone?: boolean }>()
+
+const suite = useSuite()
+const typed = ref('')
+const rights = ref<'look' | 'change'>('look')
+const found = ref<Lookup>({ kind: 'empty' })
+const sending = ref(false)
+const problem = ref<string>()
+
+const handle = computed(() => typed.value.trim().replace(/^@/, ''))
+const person = computed<FoundHandle | undefined>(() => found.value.kind === 'found' ? found.value.found : undefined)
+
+let asked = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+watch(handle, (value) => {
+  clearTimeout(timer)
+  problem.value = undefined
+  const mine = ++asked
+  if (value === '') {
+    found.value = { kind: 'empty' }
+    return
+  }
+  // Ask once the person stops typing; only the answer to the newest name counts.
+  timer = setTimeout(() => {
+    lookup(suite.config.issuer, value)
+      .then((answer) => {
+        if (mine === asked) found.value = answer
+      })
+      .catch(() => {
+        if (mine === asked) problem.value = 'Folio could not look the handle up. Try again in a moment.'
+      })
+  }, 300)
+})
+
+async function share() {
+  if (person.value === undefined || sending.value) return
+  sending.value = true
+  problem.value = undefined
+  try {
+    const client = clientFor(suite.config, suite.session, suite.persona)
+    window.location.assign(await startShare(client, props.thing, person.value, rights.value === 'change', window.location.origin))
+  }
+  catch (error) {
+    problem.value = refusal(error)
+    sending.value = false
+  }
+}
+</script>
+
+<template>
+  <form class="share-panel" :class="{ phone }" @submit.prevent="share">
+    <header class="share-head">
+      <h2>Share {{ title }}</h2>
+    </header>
+    <div class="share-ask">
+      <label class="share-field" :class="{ filled: handle !== '' }">
+        <span class="share-at">@</span>
+        <input v-model="typed" placeholder="Their handle" aria-label="Their handle" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <select v-model="rights" class="share-rights" aria-label="They can">
+          <option value="look">Can look</option>
+          <option value="change">Can change</option>
+        </select>
+      </label>
+      <button type="submit" class="share-go" :disabled="person === undefined || sending || suite.lost">
+        Share
+      </button>
+    </div>
+    <p v-if="person" class="share-found">
+      <span class="share-face">{{ person.handle.charAt(1).toUpperCase() }}</span>
+      <span><strong>{{ person.handle }}</strong> is on Hypersona</span>
+    </p>
+    <p v-else-if="found.kind === 'missing'" class="share-missing">
+      No one uses @{{ found.typed }}. Check the spelling with them.
+    </p>
+    <p v-if="problem" class="share-missing" role="alert">
+      {{ problem }}
+    </p>
+    <p class="share-note">
+      Hypersona asks you to confirm. {{ person ? `${person.handle} accepts` : 'They accept' }} before seeing {{ what }}.
+    </p>
+    <footer class="share-foot">
+      <a :href="`${suite.config.issuer}/admin/shared`" target="_blank" rel="noopener">Manage sharing in Hypersona</a>
+    </footer>
+  </form>
+</template>

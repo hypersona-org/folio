@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareButton from '@/sharing/ShareButton.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { useSuite } from '@/suite/suite'
@@ -761,9 +762,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     </template>
 
     <template #actions>
-      <Button variant="outline" size="sm" class="share" disabled title="You can’t share decks yet">
-        Share
-      </Button>
+      <ShareButton :title="deckName" what="the deck" :thing="deck?.resource === undefined ? undefined : { item: deck.resource }" />
       <DropdownMenu v-model:open="menuOpen">
         <DropdownMenuTrigger as-child>
           <Button variant="ghost" size="icon-sm" class="more" aria-label="More">
