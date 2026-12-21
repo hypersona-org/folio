@@ -288,6 +288,12 @@ section.quote blockquote {
   max-width: 1000px;
 }
 
+/* A picture takes the right side of the slide: the words keep to the left of it. */
+section.quote:has(> p > img:only-child, > p > video:only-child) blockquote {
+  max-width: 640px;
+  font-size: 52px;
+}
+
 section.quote blockquote::before {
   content: '\\201C';
   display: block;

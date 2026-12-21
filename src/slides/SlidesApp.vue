@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
+import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { useSuite } from '@/suite/suite'
 import type { Client, OAuthSession } from '@hypersona-org/sdk'
 import { bearerFetch } from '@hypersona-org/sdk'
@@ -128,7 +128,7 @@ const slideCount = computed(() => parsed.value.slides.length)
 const marks = computed(() => preview.value.placed.filter(p => p.slide === current.value && !p.inNotes).map(p => p.mark))
 const suggestedSlides = computed(() => new Set(preview.value.placed.map(p => p.slide)))
 const author = computed(() => parsed.value.author)
-const agentName = computed(() => pending.value.find(s => s.author !== undefined)?.author ?? 'An agent')
+const agentName = computed(() => pending.value.find(s => s.author !== undefined)?.author ?? 'Your assistant')
 /**
  * On a phone the shell shows the deck list or the deck, one at a time. Slides opens on the decks, as Tasks opens on its
  * lists (round v59, 496:9228): the first deck opens behind them, and shows once it is tapped or a link names it.
@@ -142,6 +142,12 @@ if (!phone.value) mode.value = 'markdown'
 const sheet = ref<'insert' | 'deck'>()
 const deckTab = ref<'suggestions' | 'attachments' | 'about'>('suggestions')
 const phoneMenu = ref(false)
+useEventListener(window, 'pointerdown', (event: PointerEvent) => {
+  if ((event.target as Element | null)?.closest?.('.more-wrap') == null) phoneMenu.value = false
+})
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if (event.key === 'Escape') phoneMenu.value = false
+})
 const addingTab = ref<'hypersona' | 'link'>('hypersona')
 /** In the Markdown view on a phone, the small slide above the editor can be hidden while typing. */
 const previewHidden = ref(false)
@@ -692,7 +698,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     <template #actions>
       <img v-if="pending.length > 0" class="agent-avatar" src="./icons/agent.svg" alt="" width="24" height="24">
       <span v-if="pending.length > 0" class="suggested">{{ agentName }} suggested {{ pending.length }} {{ pending.length === 1 ? 'change' : 'changes' }}</span>
-      <Button variant="outline" size="sm" class="share disabled:opacity-100" disabled title="Sharing a deck with people comes after the first release">
+      <Button variant="outline" size="sm" class="share" disabled title="You can’t share decks yet">
         Share
       </Button>
       <DropdownMenu v-model:open="menuOpen">
@@ -773,7 +779,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
         </div>
         <div v-else-if="status === 'empty'" class="state">
           <h2>No decks yet</h2>
-          <p>A deck is one Markdown file in your Hypersona. Any app or agent you allow to read decks sees the same file.</p>
+          <p>Start from a ready-made deck, or write your own in Markdown.</p>
           <Button class="primary" @click="newDeck()">
             Make a deck
           </Button>
