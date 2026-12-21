@@ -644,7 +644,7 @@ button.menu-item:hover {
 }
 
 .star.on {
-  color: var(--red);
+  color: var(--f2-yellow, #b58a00);
 }
 
 .star.on path {

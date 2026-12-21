@@ -68,17 +68,18 @@
   border-bottom: 1px solid var(--f2-line);
 }
 
-.view {
+.views .view {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 6px 8px 8px;
   border-bottom: 2px solid transparent;
+  border-radius: 0;
   color: var(--f2-muted);
   font: 400 14px/20px var(--f2-ui);
 }
 
-.view[aria-selected='true'] {
+.views .view[aria-selected='true'] {
   border-bottom-color: var(--f2-text);
   color: var(--f2-text);
   font-weight: 500;
@@ -140,7 +141,7 @@
 .folio .problem {
   margin-top: 12px;
   background: var(--f2-red-bg);
-  color: var(--f2-red);
+  color: var(--f2-red-text);
 }
 
 .folio .offline-line {
@@ -253,11 +254,11 @@
   white-space: nowrap;
 }
 
-.tag.red { background: var(--f2-red-bg); color: var(--f2-red); }
-.tag.green { background: var(--f2-green-bg); color: var(--f2-green); }
-.tag.orange { background: var(--f2-orange-bg); color: var(--f2-orange); }
+.tag.red { background: var(--f2-red-bg); color: var(--f2-red-text); }
+.tag.green { background: var(--f2-green-bg); color: var(--f2-green-text); }
+.tag.orange { background: var(--f2-orange-bg); color: var(--f2-orange-text); }
 .tag.blue { background: var(--f2-blue-bg); color: var(--f2-blue); }
-.tag.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow); }
+.tag.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow-text); }
 .tag.grey { background: var(--f2-hover); color: var(--f2-muted); }
 .tag.purple { background: #eae4f2; color: var(--f2-purple); }
 .tag.pink { background: #f4dfeb; color: var(--f2-pink); }
@@ -540,15 +541,16 @@
 }
 
 .card-mark {
-  color: var(--f2-orange);
+  color: var(--f2-orange-text);
   font: 500 12px/17px var(--f2-ui);
 }
 
 .card-mark.mark-failed {
-  color: var(--f2-red);
+  color: var(--f2-red-text);
 }
 
 .card-avatar {
+  margin-left: auto;
   display: grid;
   place-items: center;
   width: 24px;
@@ -677,7 +679,7 @@
   }
 
   .folio .detail-title .star.on {
-    color: var(--f2-yellow);
+    color: var(--f2-yellow-text);
   }
 
   .folio .detail-title .star .icon {
@@ -979,7 +981,7 @@
 }
 
 .week-day.late .week-name {
-  color: var(--f2-red);
+  color: var(--f2-red-text);
 }
 
 .folio .week .rows {
@@ -1125,11 +1127,11 @@
     font-weight: 500;
   }
 
-  .folio .status-chip.chosen.red { background: var(--f2-red-bg); color: var(--f2-red); }
-  .folio .status-chip.chosen.green { background: var(--f2-green-bg); color: var(--f2-green); }
-  .folio .status-chip.chosen.orange { background: var(--f2-orange-bg); color: var(--f2-orange); }
+  .folio .status-chip.chosen.red { background: var(--f2-red-bg); color: var(--f2-red-text); }
+  .folio .status-chip.chosen.green { background: var(--f2-green-bg); color: var(--f2-green-text); }
+  .folio .status-chip.chosen.orange { background: var(--f2-orange-bg); color: var(--f2-orange-text); }
   .folio .status-chip.chosen.blue { background: var(--f2-blue-bg); color: var(--f2-blue); }
-  .folio .status-chip.chosen.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow); }
+  .folio .status-chip.chosen.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow-text); }
   .folio .status-chip.chosen.grey { background: var(--f2-hover); color: var(--f2-text); }
   .folio .status-chip.chosen.purple { background: #eae4f2; color: var(--f2-purple); }
   .folio .status-chip.chosen.pink { background: #f4dfeb; color: var(--f2-pink); }

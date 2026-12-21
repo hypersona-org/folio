@@ -17,8 +17,6 @@ import { addressOf, excerpt, found, recents } from '@/suite/switcher'
 import boardIcon from '@/suite/icons/board.svg'
 import columnPlus from '@/suite/icons/column-plus.svg'
 import sproutLarge from '@/suite/icons/sprout-large.svg'
-import viewBoard from '@/suite/icons/view-board.svg'
-import viewList from '@/suite/icons/view-list.svg'
 import PageCover from '@/tasks/PageCover.vue'
 import StatusEditor from '@/tasks/StatusEditor.vue'
 import StatusMenu from '@/tasks/StatusMenu.vue'
@@ -648,7 +646,7 @@ function steps(item: Item): string | undefined {
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
               <Button variant="ghost" size="sm" class="view-pick" :aria-label="`View: ${VIEW_NAMES[view]}`">
-                <img :src="view === 'list' ? viewList : viewBoard" alt="" width="16" height="16"> {{ VIEW_NAMES[view] }}
+                <Icon :name="view === 'list' ? 'list' : 'board'" :size="18" /> {{ VIEW_NAMES[view] }}
                 <Icon name="chevron-down" :size="14" />
               </Button>
             </DropdownMenuTrigger>
@@ -669,10 +667,10 @@ function steps(item: Item): string | undefined {
           </DropdownMenu>
           <TabsList variant="line" aria-label="View" class="h-auto gap-1 p-0">
             <TabsTrigger value="board" class="view">
-              <img :src="viewBoard" alt="" width="15" height="15"> <span class="view-label">Board</span>
+              <Icon name="board" :size="15" /> <span class="view-label">Board</span>
             </TabsTrigger>
             <TabsTrigger value="list" class="view">
-              <img :src="viewList" alt="" width="15" height="15"> <span class="view-label">List</span>
+              <Icon name="list" :size="15" /> <span class="view-label">List</span>
             </TabsTrigger>
             <TabsTrigger value="calendar" class="view">
               <Icon name="calendar" :size="15" /> <span class="view-label">Calendar</span>
@@ -691,7 +689,7 @@ function steps(item: Item): string | undefined {
             :title="statusesNote"
             @click="editing = true"
           >
-            <img :src="viewBoard" alt="" width="15" height="15"> <span class="view-label">Statuses</span>
+            <Icon name="board" :size="15" /> <span class="view-label">Statuses</span>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
