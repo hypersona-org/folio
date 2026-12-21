@@ -41,6 +41,8 @@ watch(() => props.pressed, (pressed) => {
  */
 const menu = ref<HTMLElement>()
 const height = ref(0)
+/** The side of the line the menu opened on. Typing makes it shorter, and it stays there instead of jumping over the line. */
+const side = ref<'over' | 'under'>()
 const viewport = ref({ top: 0, bottom: typeof window === 'undefined' ? 960 : window.innerHeight, width: typeof window === 'undefined' ? 1440 : window.innerWidth })
 function measure() {
   const vv = typeof window === 'undefined' ? undefined : window.visualViewport
@@ -48,14 +50,20 @@ function measure() {
   else if (typeof window !== 'undefined') viewport.value = { top: 0, bottom: window.innerHeight, width: window.innerWidth }
   // The style sheet caps the menu at 480 px.
   if (menu.value !== undefined) height.value = Math.min(menu.value.scrollHeight, 480)
+  if (height.value > 0) side.value ??= height.value <= props.at.top - 8 - (viewport.value.top + 56) ? 'over' : 'under'
+}
+/** The keyboard came or went: the room is another one. */
+function resized() {
+  side.value = undefined
+  measure()
 }
 onMounted(() => {
   measure()
-  window.visualViewport?.addEventListener('resize', measure)
+  window.visualViewport?.addEventListener('resize', resized)
   window.visualViewport?.addEventListener('scroll', measure)
 })
 onBeforeUnmount(() => {
-  window.visualViewport?.removeEventListener('resize', measure)
+  window.visualViewport?.removeEventListener('resize', resized)
   window.visualViewport?.removeEventListener('scroll', measure)
 })
 watch(() => [props.query, props.at], () => void nextTick(measure))
@@ -68,7 +76,7 @@ const place = computed(() => {
   const over = props.at.top - 8 - first
   const under = last - (props.at.bottom + 8)
   const left = `${Math.max(8, Math.min(props.at.left - 2, width - 320 - 8))}px`
-  if (wanted <= over) return { left, top: `${props.at.top - 8 - wanted}px` }
+  if (wanted <= over && side.value !== 'under') return { left, top: `${props.at.top - 8 - wanted}px` }
   if (wanted <= under || under >= over) return { left, top: `${props.at.bottom + 8}px`, maxHeight: `${Math.max(120, under)}px` }
   return { left, top: `${first}px`, maxHeight: `${over}px` }
 })

@@ -37,8 +37,5 @@ const emit = defineEmits<{ pick: [iri: string], pictures: [], remove: [], close:
     <Button type="button" variant="outline" class="your-pictures w-full justify-start" @click="emit('pictures')">
       <BarIcon name="image" :size="16" />Choose one of your pictures…
     </Button>
-    <p class="picker-note">
-      The page keeps a link to the picture; nothing is copied.
-    </p>
   </div>
 </template>

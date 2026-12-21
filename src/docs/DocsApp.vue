@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
-import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
+import { createReusableTemplate, useEventListener, useMediaQuery } from '@vueuse/core'
 import type { Client, OAuthSession } from '@hypersona-org/sdk'
 import { bearerFetch } from '@hypersona-org/sdk'
 import { Button } from '@/components/ui/button'
@@ -85,7 +85,9 @@ const page = computed(() => opened.value?.page)
 const folderOf = (p: Page) => state.folders.find(f => f.container === p.folder)
 const elsewhere = computed(() => state.pages.filter(p => p.folder === undefined))
 const loose = computed(() => state.pages.filter(p => p.folder === state.home))
-const agents = computed(() => [...new Set(state.suggestions.map(s => s.author ?? 'An agent'))])
+/** The pages as the sidebar lists them: folder by folder, then the ones in no folder. */
+const inOrder = computed(() => [...state.folders.flatMap(folder => state.pages.filter(p => p.folder === folder.container)), ...loose.value, ...elsewhere.value])
+const agents = computed(() => [...new Set(state.suggestions.map(s => s.author ?? 'Your assistant'))])
 /** The page's mentions, split into people, to-dos and its deck. Each is read live from where it is kept. */
 const sorted = computed(() => sortMentions(page.value?.details.mentions ?? [], { people: new Set(state.people.map(p => p.id)), todos: state.todos, decks: state.decks }))
 const mentioned = computed(() => [
@@ -246,10 +248,16 @@ function open(p: Page) {
   saveNow()
   phonePane.value = 'main'
   popover.value = undefined
+  menuOpen.value = false
+  confirming.value = false
+  choosing.value = undefined
   stale.clear()
   wrote.value = false
   show(p)
-  void library.refreshSuggestions(p.resource).catch(error => failed(error, 'read the suggestions'))
+  // Offline the suggestions kept on this device show, and there is nothing to try again.
+  void library.refreshSuggestions(p.resource).catch((error) => {
+    if (error instanceof LostAccess || !state.offline) failed(error, 'read the suggestions')
+  })
   if (typeof window !== 'undefined') window.history.replaceState(null, '', `#${encodeURIComponent(p.resource ?? p.key)}`)
 }
 
@@ -510,10 +518,16 @@ function remove() {
   menuOpen.value = false
   confirming.value = false
   if (p === undefined) return
+  const pages = inOrder.value
+  const at = pages.findIndex(each => each.key === p.key)
+  const next = pages[at + 1] ?? pages[at - 1]
   try {
     pending = undefined
     library.remove(p)
     opened.value = undefined
+    // The page after it opens, as it moves up in the sidebar. A phone shows the pages.
+    if (next !== undefined) open(next)
+    if (narrowShell.value) phonePane.value = 'side'
   }
   catch (error) {
     failed(error, 'delete the page')
@@ -639,6 +653,19 @@ function setIcon(icon: string | undefined) {
   library.setIcon(page.value, icon)
 }
 
+function closeMenus() {
+  menuOpen.value = false
+  confirming.value = false
+  choosing.value = undefined
+}
+// The page menu and the cover and icon pickers close with Esc and with a press outside them.
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if (event.key === 'Escape') closeMenus()
+})
+useEventListener(window, 'pointerdown', (event: PointerEvent) => {
+  if ((event.target as Element | null)?.closest?.('.more, .cover-picker, .icon-picker') == null) closeMenus()
+})
+
 let narrow: MediaQueryList | undefined
 const follow = () => (phone.value = narrow?.matches ?? false)
 
@@ -719,7 +746,7 @@ watch(() => state.suggestions, (list) => {
     </div>
   </DefineMore>
 
-  <FolioShell :trail="trail" :details="stored" :finder="finder" :phone-pane="phonePane">
+  <FolioShell :trail="trail" :details="stored" :finder="finder" :phone-pane="phonePane" :offline="state.offline">
     <template #pages>
       <ul class="folio-pages docs-pages">
         <template v-for="folder in state.folders" :key="folder.container">
@@ -821,7 +848,7 @@ watch(() => state.suggestions, (list) => {
       </div>
       <div v-else-if="!page" class="state" data-state="empty">
         <h2>No pages yet</h2>
-        <p>A page is one Markdown file in your Hypersona. Any app or agent you allow to read docs sees the same file.</p>
+        <p>Write notes and plans here. A to-do you type on a page shows up in Folio Tasks too.</p>
         <Button type="button" class="primary" @click="startAdding({ kind: 'page', folder: state.home! })">
           New page
         </Button>
@@ -950,11 +977,11 @@ watch(() => state.suggestions, (list) => {
             </p>
             <p v-for="agent in agents" :key="agent" class="presence">
               <AgentMark />
-              <span><strong>{{ agent }}</strong><span class="agent-text">Suggested {{ state.suggestions.filter(s => (s.author ?? 'An agent') === agent).length }} changes, waiting for you</span></span>
+              <span><strong>{{ agent }}</strong><span class="agent-text">Suggested {{ state.suggestions.filter(s => (s.author ?? 'Your assistant') === agent).length }} changes, waiting for you</span></span>
             </p>
           </section>
           <AgentAccessCard
-            v-for="agent in agents.length > 0 ? agents : ['Your agents']"
+            v-for="agent in agents.length > 0 ? agents : ['Your assistants']"
             :key="agent"
             :agent="agent"
             :persona="personaName"
@@ -984,7 +1011,7 @@ watch(() => state.suggestions, (list) => {
       :kinds="['image']"
       start="image"
       read-only
-      note="Folio sees your pictures because you allowed it in Hypersona. The page links to the file; nothing is copied."
+      note="The page links to the picture in your Hypersona."
       @choose="insertPicture"
       @close="addingPicture = false"
     />
@@ -996,7 +1023,7 @@ watch(() => state.suggestions, (list) => {
       :kinds="['image']"
       start="image"
       read-only
-      note="The page links to the picture as its cover; nothing is copied."
+      note="The page links to the picture in your Hypersona."
       @choose="chosen => { choosingCoverPicture = false; if (chosen.kind !== 'link') setCover(chosen.iri) }"
       @close="choosingCoverPicture = false"
     />

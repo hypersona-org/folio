@@ -78,7 +78,7 @@ onMounted(() => (input.value?.$el as HTMLInputElement | undefined)?.focus())
         </p>
       </div>
       <p class="picker-foot">
-        {{ what === 'todos' ? 'From Folio Tasks. The page links to them; Docs never changes a to-do.' : 'From Folio Slides. A page links to one deck; pick it again to unlink.' }}
+        {{ what === 'todos' ? 'From Folio Tasks. The to-dos you link show at the end of the page.' : 'From Folio Slides. A page links to one deck; pick it again to unlink.' }}
       </p>
     </div>
   </div>
