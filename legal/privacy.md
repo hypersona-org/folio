@@ -2,14 +2,14 @@
 title: "Folio and Chronicle: Privacy Notice"
 nav: "Privacy Notice"
 order: 2
-version: "1.0"
-date: 2026-12-04
+version: "1.1"
+date: 2026-12-22
 status: published
 ---
 
 # Folio and Chronicle: Privacy Notice
 
-This notice covers our apps: Folio (Tasks, Docs and Slides) and Chronicle. It is short because the apps do very little with your data besides showing it to you.
+This notice covers our apps: Folio (Tasks, Docs, Slides and Memories) and Chronicle. It is short because the apps do very little with your data besides showing it to you.
 
 ## In four lines
 
@@ -27,10 +27,13 @@ Thundr CommV, Sint-Lievenslaan 254/103, 9000 Gent, Belgium, company number 0778.
 | What | Where it is kept | Why |
 | --- | --- | --- |
 | What you make: to-dos, documents, slides, journal entries, photos, people and places you add | In your Hypersona store, and a working copy on your device | To give you the app you asked for (contract, Article 6(1)(b) GDPR) |
+| What your assistants remember about you, if you let Folio show it | In your Hypersona store, and a working copy on your device | To show it to you and let you correct it (contract, Article 6(1)(b) GDPR). Memories can say something about your health, beliefs or private life, so Folio uses them only after you allow it on a separate approval page (your explicit consent, Article 9(2)(a) GDPR). This is optional. |
 | The app's sign-in | On your device | So you do not sign in on every visit |
 | Your choices, such as the persona you last used and what you opened recently | On your device | To remember your settings |
 
 That is all. The apps collect no usage statistics and build no profile of you.
+
+You can take back Folio's access to your memories at any time in your Hypersona account, under Apps & assistants. That withdraws your consent for the future. Folio then works without them, and removes its working copy the next time you open Memories on that device.
 
 Your account, the storage itself, the access log, how long things are kept and who hosts them are covered by the Hypersona Privacy Policy, because that is where your data lives.
 

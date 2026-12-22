@@ -36,7 +36,7 @@ npm run dev         # http://localhost:5180, against a local Hypersona (public/c
 - **SonarQube Cloud.** `.github/workflows/sonar.yml` runs SonarQube Cloud on every pull request and every push to `main` (project `hypersona-org_folio`, settings in `sonar-project.properties`), with the coverage of `npm run coverage`. It needs no token in the repository: it signs in with the workflow's own GitHub identity (secretless analysis).
 - **Offline.** The app installs as a PWA (`public/manifest.webmanifest`). [vite-plugin-pwa](https://vite-pwa-org.netlify.app) keeps the shell on the device, every script and style of the build, so a page an older build still serves loads its own chunks after a release; the data offline is the SDK sync's device copy and outbox, never the service worker's cache.
 - **Shapes.** Folio uses the kinds Hypersona ships (`todo`, `docs`, `people`, `files`, `notes`), so this repository publishes no shape package. The typed bindings in `src/generated/` come from the documents in `shape/` (`npm run generate`).
-- **Legal.** The short Folio and Chronicle terms, privacy notice and list of providers are in [`legal/`](legal/README.md) and shown at `/legal/{name}`. Published, version 1.0 of 4 December 2026.
+- **Legal.** The short Folio and Chronicle terms, privacy notice and list of providers are in [`legal/`](legal/README.md) and shown at `/legal/{name}`. Published: the terms and providers at version 1.0 of 4 December 2026, the privacy notice at version 1.1 of 22 December 2026.
 
 ## Releases
 
