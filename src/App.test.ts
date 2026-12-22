@@ -237,7 +237,7 @@ describe('To-dos', () => {
     expect(names(board)).toEqual([])
     await add(board, 'Fresh basil for Sunday')
     const lists = board.findAll('.lists')[1]!.findAll('.list-item')
-    expect(lists.map(list => list.text())).toEqual(['Groceries1'])
+    expect(lists.map(list => list.text())).toEqual(['🛒Groceries1'])
     await board.findAll('.list-item')[0]!.trigger('click')
     expect(names(board)).toEqual(['In the inbox'])
 
@@ -610,7 +610,7 @@ describe('One to-do', () => {
     server.refuseWrites = undefined
     const again = open()
     await until(() => again.findAll('.lists')[1]?.findAll('.list-item').length === 2)
-    await again.findAll('.lists')[1]!.findAll('.list-item').find(item => item.text().startsWith('Groceries'))!.trigger('click')
+    await again.findAll('.lists')[1]!.findAll('.list-item').find(item => item.get('.list-name').text().startsWith('Groceries'))!.trigger('click')
     await until(() => names(again).includes('Fresh basil for Sunday'), 'still there after a reload')
     expect(placed('Fresh basil for Sunday')).toEqual([before])
   })
@@ -645,7 +645,7 @@ describe('One to-do', () => {
     await board.get('.list-picker form').trigger('submit')
     await until(() => board.get('.list-value').text() === 'Garden')
     expect(names(board)).toEqual([])
-    expect(board.findAll('.lists')[1]!.findAll('.list-item').map(item => item.text())).toEqual(['Garden1'])
+    expect(board.findAll('.lists')[1]!.findAll('.list-item').map(item => item.text())).toEqual(['🌱Garden1'])
 
     await board.get('.list-value').trigger('click')
     await board.get('.list-picker').trigger('keydown', { key: 'Escape' })
@@ -1106,10 +1106,10 @@ describe('The board', () => {
     await until(() => cards(board, 'Not started').includes(name), `the card ${name}`)
   }
 
-  it('opens on the board, with one column per default status under its group', async () => {
+  it('opens on the board, with one column per default status, each named once', async () => {
     const board = await connected()
     expect(board.get('.view[aria-selected="true"]').text()).toBe('Board')
-    expect(board.findAll('.band-name').map(band => band.text())).toEqual(['Not started', 'In progress', 'Waiting', 'Done'])
+    expect(board.findAll('.band-name')).toEqual([])
     expect(board.findAll('.column-head .tag').map(tag => tag.text())).toEqual(['Not started', 'In progress', 'Waiting', 'Done'])
     await addCard(board, 'Order seed potatoes')
     await addCard(board, 'Plant the garlic')
@@ -1194,6 +1194,35 @@ describe('The board', () => {
     await until(() => JSON.parse(stored() ?? '{}').actionStatus === 'CompletedActionStatus', 'the stored status')
     await column(board, 'Done').get('.card-check').trigger('click')
     await until(() => cards(board, 'Not started').includes('Dig over bed 2'), 'the card back')
+  })
+
+  it('ticks a card off where it stands, and shows its details on one line without the persona', async () => {
+    const board = await connected()
+    await addCard(board, 'Dig over bed 2')
+    const card = () => board.findAllComponents(TodoCard).find(each => each.get('.card-title').text() === 'Dig over bed 2')!
+    expect(card().find('.card-details').exists()).toBe(false)
+    expect(card().get('[role="checkbox"]').attributes()).toMatchObject({ 'aria-checked': 'false', 'aria-label': 'Done: Dig over bed 2' })
+    await card().get('.card-title').trigger('click')
+    await board.get('.star').trigger('click')
+    await until(() => card().find('.card-star').exists(), 'the star')
+    expect(card().get('.card-star').attributes('aria-label')).toBe('Starred')
+    await card().get('[role="checkbox"]').trigger('click')
+    await until(() => cards(board, 'Done').includes('Dig over bed 2'), 'the card in Done')
+    expect(card().get('[role="checkbox"]').attributes('aria-checked')).toBe('true')
+  })
+
+  it('gives a list its own cover and icon, and the Inbox its small icon only', async () => {
+    const board = await connected()
+    expect(board.find('.page-cover').exists()).toBe(false)
+    expect(board.find('h1 .page-smart').exists()).toBe(true)
+    await board.get('.new-list').trigger('click')
+    await board.get('.new-list-form input').setValue('Garden tasks')
+    await board.get('.new-list-form').trigger('submit')
+    expect(board.get('h1').text()).toBe('Garden tasks')
+    expect(board.find('h1 .page-smart').exists()).toBe(false)
+    expect(board.get('.page-cover img').attributes()).toMatchObject({ src: '/covers/garden.svg', alt: '' })
+    expect(board.get('.page-icon').text()).toBe('🌱')
+    expect(board.get('.list-item.current .list-nav-icon').text()).toBe('🌱')
   })
 
   it('opens a card in the same detail pane as a row', async () => {
@@ -1355,6 +1384,8 @@ describe('Statuses (v55)', () => {
     await dialog().get('.status-add-form input').setValue('Planted')
     await dialog().get('.status-add-form').trigger('submit')
     await until(() => board.findAll('.column-head .tag').map(tag => tag.text()).join() === 'Not started,In progress,Planted,Waiting,Done', 'the new column')
+    // In progress now holds two columns, so the groups are named above them.
+    expect(board.findAll('.band-name').map(band => band.text())).toEqual(['Not started', 'In progress', 'Waiting', 'Done'])
     await until(() => statusBodies().length === 5, 'five stored statuses')
     const planted = statusBodies().find(each => each.name === 'Planted')!
     expect(planted.group).toBe('ActiveActionStatus')

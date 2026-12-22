@@ -6,8 +6,8 @@
   --f2-line: #e9e9e7;
   --f2-hover: #efefec;
   --f2-text: #37352f;
-  --f2-muted: #787774;
-  --f2-faint: #a5a29c;
+  --f2-muted: #5f5e5a;
+  --f2-faint: #6f6d68;
   --f2-agent: #5b4fe0;
   --f2-agent-bg: #eceafd;
   --f2-purple: #6940a5;
@@ -22,6 +22,11 @@
   --f2-blue-bg: #ddebf1;
   --f2-yellow: #b58a00;
   --f2-yellow-bg: #fbf3db;
+  /* The same hues, dark enough to read as small text on white and on their own tint (4.5:1). */
+  --f2-red-text: #bd3631;
+  --f2-orange-text: #a35206;
+  --f2-yellow-text: #805f00;
+  --f2-green-text: #0d6f61;
   --f2-ui: 'Inter Variable', 'Inter', system-ui, sans-serif;
   --f2-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', var(--f2-ui);
   background: var(--f2-bg);
@@ -110,11 +115,11 @@
 }
 
 .persona-switch-state.off {
-  color: var(--f2-red);
+  color: var(--f2-red-text);
 }
 
 .persona-switch-state.away {
-  color: var(--f2-orange);
+  color: var(--f2-orange-text);
 }
 
 .folio-label {
@@ -228,7 +233,7 @@ button.folio-nav:hover,
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--f2-yellow-bg);
-  color: var(--f2-yellow);
+  color: var(--f2-yellow-text);
   font: 500 10px/14px var(--f2-ui);
 }
 
@@ -247,6 +252,12 @@ button.folio-nav:hover,
   padding: 0 16px;
   color: var(--f2-faint);
   font: 400 13px/20px var(--f2-ui);
+}
+
+/* The page you are on is the last step, in the text colour whether or not it has details to open. */
+.folio-top .folio-crumb.is-here {
+  color: var(--f2-text);
+  font-weight: 500;
 }
 
 /* Two classes, so a part's own rule for its plain buttons does not dim the name. */
@@ -553,11 +564,11 @@ button.folio-nav:hover,
 
 .folio .row-mark.mark-failed,
 .folio .menu-danger {
-  color: var(--f2-red);
+  color: var(--f2-red-text);
 }
 
 .folio .row-mark.mark-conflict {
-  color: var(--f2-orange);
+  color: var(--f2-orange-text);
 }
 
 .folio .empty h2,
@@ -631,7 +642,7 @@ button.folio-nav:hover,
 }
 
 .switcher-field input::placeholder {
-  color: #a5a29c;
+  color: #6f6d68;
   text-decoration: none;
 }
 
@@ -654,7 +665,7 @@ button.folio-nav:hover,
 
 .switcher-label {
   padding: 12px 10px 4px;
-  color: #a5a29c;
+  color: #6f6d68;
   font: 600 11px/17px var(--f2-ui-font);
   letter-spacing: 0.88px;
   text-transform: uppercase;

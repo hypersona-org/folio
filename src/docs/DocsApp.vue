@@ -8,14 +8,12 @@ import { Input } from '@/components/ui/input'
 import AddMediaDialog from '@/suite/AddMediaDialog.vue'
 import type { Chosen } from '@/suite/AddMediaDialog.vue'
 import { KIND_OF, MediaStore } from '@/suite/media'
-import AgentAccessCard from '@/suite/AgentAccessCard.vue'
-import AgentMark from '@/suite/AgentMark.vue'
-import SuggestionList from '@/suite/SuggestionList.vue'
 import SuggestionPopover from '@/suite/SuggestionPopover.vue'
 import type { Config, Persona } from '@/session'
 import Editor from './Editor.vue'
 import PeoplePicker from './PeoplePicker.vue'
 import LinkDialog from './LinkDialog.vue'
+import ReviewBar from './ReviewBar.vue'
 import FormatBar from './FormatBar.vue'
 import SlashMenu from './SlashMenu.vue'
 import BarIcon from './BarIcon.vue'
@@ -104,6 +102,8 @@ const lineIds = ref<string[]>([])
 /** The page's to-dos that have no line in it: linked from the page menu, they show after the text (THU-527). */
 const linkedTodos = computed(() => sorted.value.todos.filter(todo => !lineIds.value.includes(todo.id)))
 const taskLists = computed(() => linkedLists(sorted.value.todos, state.lists))
+/** A page that names no one and links to nothing has no rows between its title and its text. */
+const hasProperties = computed(() => mentioned.value.length > 0 || (taskLists.value.length > 0 && state.listsRead) || sorted.value.deck !== undefined)
 const listTitles = computed(() => new Map(state.lists.map(list => [list.container, list.title])))
 const linkedIds = computed(() => new Set(page.value?.details.mentions ?? []))
 const linking = ref<'todos' | 'deck'>()
@@ -534,6 +534,42 @@ function remove() {
   }
 }
 
+/** The box around the change on the page, over every line it takes; undefined when its text is no longer there. */
+function boxOf(s: Suggestion): DOMRect | undefined {
+  const boxes = marksOf(s).map(mark => mark.getBoundingClientRect())
+  if (boxes.length === 0) return undefined
+  const left = Math.min(...boxes.map(box => box.left))
+  const top = Math.min(...boxes.map(box => box.top))
+  return new DOMRect(left, top, Math.max(...boxes.map(box => box.right)) - left, Math.max(...boxes.map(box => box.bottom)) - top)
+}
+const marksOf = (s: Suggestion) => [...document.querySelectorAll<HTMLElement>('.page-editor [data-suggestion]')].filter(mark => mark.dataset.suggestion === keyOf(s))
+
+/** Opens a suggestion at its change on the page, or in the middle of the window when the page no longer has the text. */
+function review(s: Suggestion) {
+  popover.value = { suggestion: s, at: boxOf(s) ?? new DOMRect(window.innerWidth / 2 - 150, window.innerHeight / 3, 0, 0) }
+}
+
+/** The place of the open suggestion among the page's suggestions, from 1. */
+const reviewing = computed(() => {
+  const open = popover.value?.suggestion
+  const index = open === undefined ? -1 : state.suggestions.findIndex(s => keyOf(s) === keyOf(open))
+  return index === -1 ? undefined : index + 1
+})
+
+/** Goes to the next or the previous suggestion, and from the last to the first. */
+function step(by: 1 | -1) {
+  const count = state.suggestions.length
+  const from = reviewing.value ?? (by === 1 ? 0 : 1)
+  const next = state.suggestions[(from - 1 + by + count) % count]
+  if (next === undefined) return
+  marksOf(next)[0]?.scrollIntoView({ block: 'center' })
+  review(next)
+}
+
+/** The review bar shows while the page has suggestions. On a phone the formatting row takes its place while typing. */
+const showReview = computed(() => page.value !== undefined && state.suggestions.length > 0 && !(phone.value && formatting.value !== undefined))
+const nothingFits = computed(() => state.suggestions.every(s => stale.has(keyOf(s))))
+
 function accept(s: Suggestion) {
   if (editor.value?.accept(s) !== true) {
     stale.add(keyOf(s))
@@ -660,7 +696,9 @@ function closeMenus() {
 }
 // The page menu and the cover and icon pickers close with Esc and with a press outside them.
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  if (event.key === 'Escape') closeMenus()
+  if (event.key !== 'Escape') return
+  closeMenus()
+  popover.value = undefined
 })
 useEventListener(window, 'pointerdown', (event: PointerEvent) => {
   if ((event.target as Element | null)?.closest?.('.more, .cover-picker, .icon-picker') == null) closeMenus()
@@ -726,6 +764,9 @@ watch(() => state.suggestions, (list) => {
         <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-deck justify-start font-normal text-foreground" @click="menuOpen = false; linking = 'deck'">
           Link a deck
         </Button>
+        <a role="menuitem" class="menu-access" :href="manage" target="_blank" rel="noopener" @click="menuOpen = false">
+          Who can read and suggest <span aria-hidden="true">↗</span>
+        </a>
         <template v-if="!confirming">
           <Button type="button" role="menuitem" variant="ghost" size="sm" class="danger justify-start font-normal text-destructive hover:text-destructive" @click="confirming = true">
             Delete page
@@ -811,11 +852,6 @@ watch(() => state.suggestions, (list) => {
     </template>
 
     <template #top>
-        <p v-if="state.suggestions.length > 0" class="who-here">
-        <span class="initial small">{{ personaName.slice(0, 1).toUpperCase() }}</span>
-        <AgentMark />
-        {{ agents.join(', ') }} suggested {{ state.suggestions.length }} {{ state.suggestions.length === 1 ? 'change' : 'changes' }}
-      </p>
       <p v-if="!narrowShell" class="save-state" role="status">
         {{ saveText }}
       </p>
@@ -853,7 +889,7 @@ watch(() => state.suggestions, (list) => {
           New page
         </Button>
       </div>
-      <div v-else class="body">
+      <template v-else>
         <article class="sheet">
           <div v-if="coverSrc" class="cover has-picture">
             <img :src="coverSrc" alt="">
@@ -897,9 +933,7 @@ watch(() => state.suggestions, (list) => {
             {{ page.title }}
           </h1>
           <input v-else ref="titleField" v-model="titleDraft" class="page-title editing" aria-label="Page title" @keydown.enter="rename" @keydown.esc="renaming = false" @blur="rename">
-          <dl class="properties">
-            <dt><span class="prop-icon owner" aria-hidden="true" />Owner</dt>
-            <dd><span class="initial small">{{ personaName.slice(0, 1).toUpperCase() }}</span> You</dd>
+          <dl v-if="hasProperties" class="properties">
             <template v-if="mentioned.length > 0">
               <dt><span class="prop-icon people" aria-hidden="true" />People</dt>
               <dd class="chips">
@@ -943,7 +977,7 @@ watch(() => state.suggestions, (list) => {
             @formatting="f => (formatting = f)"
             @slash="onSlash"
             @slash-key="onSlashKey"
-            @select="(s, at) => (popover = { suggestion: s, at })"
+            @select="review"
             @stale="list => { stale.clear(); list.forEach(s => stale.add(keyOf(s))) }"
             @mention="at => (picker = at)"
           />
@@ -958,38 +992,16 @@ watch(() => state.suggestions, (list) => {
             </li>
           </ul>
         </article>
-
-        <aside class="panel" aria-label="About this page">
-          <SuggestionList
-            :suggestions="state.suggestions"
-            :active="popover ? keyOf(popover.suggestion) : undefined"
-            :stale="stale"
-            @open="(s, at) => (popover = { suggestion: s, at })"
-            @accept-all="acceptAll"
-          />
-          <section class="on-page" aria-labelledby="on-page-heading">
-            <h2 id="on-page-heading">
-              On this page
-            </h2>
-            <p class="presence">
-              <span class="initial">{{ personaName.slice(0, 1).toUpperCase() }}</span>
-              <span><strong>You</strong><span>{{ typing ? 'Editing' : 'Reading' }}</span></span>
-            </p>
-            <p v-for="agent in agents" :key="agent" class="presence">
-              <AgentMark />
-              <span><strong>{{ agent }}</strong><span class="agent-text">Suggested {{ state.suggestions.filter(s => (s.author ?? 'Your assistant') === agent).length }} changes, waiting for you</span></span>
-            </p>
-          </section>
-          <AgentAccessCard
-            v-for="agent in agents.length > 0 ? agents : ['Your assistants']"
-            :key="agent"
-            :agent="agent"
-            :persona="personaName"
-            :manage="manage"
-            app="Folio"
-          />
-        </aside>
-      </div>
+        <ReviewBar
+          v-if="showReview"
+          :agents="agents"
+          :count="state.suggestions.length"
+          :at="reviewing"
+          :blocked="nothingFits"
+          @step="step"
+          @accept-all="acceptAll"
+        />
+      </template>
     </div>
 
     <SuggestionPopover
@@ -1087,7 +1099,7 @@ watch(() => state.suggestions, (list) => {
         The to-do stays in Folio Tasks.
       </p>
     </div>
-    <p v-if="toast" class="switch-note move-note docs-toast" role="status">
+    <p v-if="toast" class="switch-note move-note docs-toast" :class="{ raised: showReview }" role="status">
       <span>{{ toast.text }}</span>
       <a v-if="toast.href" :href="toast.href" target="_blank" rel="noopener" class="toast-action" @click="toast = undefined">{{ toast.action }}</a>
       <button v-else type="button" class="toast-action" @click="toast.run?.(); toast = undefined">

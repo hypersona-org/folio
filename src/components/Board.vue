@@ -16,10 +16,7 @@ import type { Finder } from '@/suite/switcher'
 import { addressOf, excerpt, found, recents } from '@/suite/switcher'
 import boardIcon from '@/suite/icons/board.svg'
 import columnPlus from '@/suite/icons/column-plus.svg'
-import sproutLarge from '@/suite/icons/sprout-large.svg'
-import viewBoard from '@/suite/icons/view-board.svg'
-import viewList from '@/suite/icons/view-list.svg'
-import PageCover from '@/tasks/PageCover.vue'
+import { lookOf } from '@/tasks/look'
 import StatusEditor from '@/tasks/StatusEditor.vue'
 import StatusMenu from '@/tasks/StatusMenu.vue'
 import type { BoardStatus, Group } from '@/tasks/statuses'
@@ -187,6 +184,12 @@ const sortName = computed(() => SORTS.find(each => each.id === sort.value)!.name
 const open = computed(() => items.value.filter(item => !isDone(item)))
 const done = computed(() => items.value.filter(isDone))
 const heading = computed(() => title(props.notebook, selection.value))
+/** A list has a cover and an icon of its own. The Inbox and the smart lists have neither: their icon stands before the name. */
+const look = computed(() => 'list' in selection.value ? lookOf(heading.value) : undefined)
+const smartIcon = computed(() => {
+  const now = selection.value
+  return 'smart' in now ? SMART.find(each => each.id === now.smart)?.icon : undefined
+})
 /**
  * Where the open list is in the persona's storage, for the top bar (round v59, 497:9228): a list is a folder in the
  * To-dos folder, and the Inbox is the to-dos in that folder itself. Starred, Today and This week are no place in
@@ -233,6 +236,8 @@ const picked = ref<string>()
 const chosen = computed(() => statuses.value.find(status => status.key === picked.value)?.key ?? statuses.value[0]?.key)
 /** The band above the columns: each group spans its statuses. */
 const bands = computed(() => GROUPS.map(group => ({ ...group, columns: columns.value.filter(column => column.status.group === group.id) })))
+/** A group is named only where it says more than its columns do: once a group has more than one status. */
+const bandsNamed = computed(() => bands.value.some(band => band.columns.length > 1))
 
 /** The column a card shows in. In a smart list a to-do's own list decides its status, and the column is its group. */
 function shownIn(item: Item): BoardStatus | undefined {
@@ -365,7 +370,6 @@ onMounted(() => {
   if (note.value !== undefined) noteTimer = setTimeout(() => { note.value = undefined }, 4000)
 })
 onBeforeUnmount(() => clearTimeout(noteTimer))
-const initial = computed(() => props.personaName.trim().charAt(0).toUpperCase() || 'P')
 
 function same(left: Selection, right: Selection): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
@@ -587,7 +591,7 @@ function steps(item: Item): string | undefined {
       <ul v-else class="lists folio-pages">
         <li v-for="list in notebook.state.lists" :key="list.container">
           <button type="button" class="list-item folio-nav" :class="{ current: same(selection, { list: list.container }) }" @click="choose({ list: list.container })">
-            <Icon name="board" :size="16" />
+            <span class="list-nav-icon" aria-hidden="true">{{ lookOf(list.title).icon }}</span>
             <span class="list-name folio-nav-name">{{ list.title }}</span>
             <span class="list-count folio-nav-count">{{ openCount(notebook, { list: list.container }) || '' }}</span>
           </button>
@@ -635,10 +639,12 @@ function steps(item: Item): string | undefined {
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
-      <PageCover />
-      <div class="page">
-        <span class="page-icon" aria-hidden="true"><img :src="sproutLarge" alt="" width="34" height="34"></span>
-        <h1>{{ heading }}</h1>
+      <div v-if="look" class="page-cover">
+        <img :src="look.cover" alt="">
+      </div>
+      <div class="page" :class="{ plain: !look }">
+        <span v-if="look" class="page-icon" aria-hidden="true">{{ look.icon }}</span>
+        <h1><Icon v-if="smartIcon" :key="smartIcon" :name="smartIcon" :size="30" class="page-smart" />{{ heading }}</h1>
         <p class="page-summary">
           {{ summary }}
         </p>
@@ -648,7 +654,7 @@ function steps(item: Item): string | undefined {
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
               <Button variant="ghost" size="sm" class="view-pick" :aria-label="`View: ${VIEW_NAMES[view]}`">
-                <img :src="view === 'list' ? viewList : viewBoard" alt="" width="16" height="16"> {{ VIEW_NAMES[view] }}
+                <Icon :name="view === 'list' ? 'list' : 'board'" :size="18" /> {{ VIEW_NAMES[view] }}
                 <Icon name="chevron-down" :size="14" />
               </Button>
             </DropdownMenuTrigger>
@@ -669,10 +675,10 @@ function steps(item: Item): string | undefined {
           </DropdownMenu>
           <TabsList variant="line" aria-label="View" class="h-auto gap-1 p-0">
             <TabsTrigger value="board" class="view">
-              <img :src="viewBoard" alt="" width="15" height="15"> <span class="view-label">Board</span>
+              <Icon name="board" :size="15" /> <span class="view-label">Board</span>
             </TabsTrigger>
             <TabsTrigger value="list" class="view">
-              <img :src="viewList" alt="" width="15" height="15"> <span class="view-label">List</span>
+              <Icon name="list" :size="15" /> <span class="view-label">List</span>
             </TabsTrigger>
             <TabsTrigger value="calendar" class="view">
               <Icon name="calendar" :size="15" /> <span class="view-label">Calendar</span>
@@ -691,7 +697,7 @@ function steps(item: Item): string | undefined {
             :title="statusesNote"
             @click="editing = true"
           >
-            <img :src="viewBoard" alt="" width="15" height="15"> <span class="view-label">Statuses</span>
+            <Icon name="board" :size="15" /> <span class="view-label">Statuses</span>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
@@ -794,7 +800,7 @@ function steps(item: Item): string | undefined {
           </button>
         </div>
         <div v-for="band in bands" :key="band.id" class="band" :style="{ flexGrow: band.columns.length }">
-          <h2 class="band-name">
+          <h2 v-if="bandsNamed" class="band-name">
             {{ band.name }}
           </h2>
           <div class="band-columns">
@@ -855,7 +861,6 @@ function steps(item: Item): string | undefined {
                   :current="item.key === opened"
                   :disabled="lost"
                   :movable="!lost && !oneColumn"
-                  :initial="initial"
                   @open="show(item)"
                   @done="run(() => notebook.setDone(item, $event))"
                 />

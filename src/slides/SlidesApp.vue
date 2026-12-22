@@ -23,11 +23,12 @@ import type { Finder } from '@/suite/switcher'
 import { addressOf, excerpt, found, recents } from '@/suite/switcher'
 import type { ShownMedia } from './render'
 import { renderDeck } from './render'
-import type { Suggestion } from './tracked'
+import type { PlacedSuggestion, Suggestion } from './tracked'
 import { apply, proposed } from './tracked'
 import { printDeck } from './print'
 import SlideRail from './SlideRail.vue'
 import SlideFrame from './SlideFrame.vue'
+import SuggestionBar from './SuggestionBar.vue'
 import DeckPanel from './DeckPanel.vue'
 import type { Attachment } from './DeckPanel.vue'
 import MarkdownEditor from './MarkdownEditor.vue'
@@ -127,6 +128,45 @@ const proposedDeck = computed(() => parseDeck(preview.value.markdown))
 const slideCount = computed(() => parsed.value.slides.length)
 const marks = computed(() => preview.value.placed.filter(p => p.slide === current.value && !p.inNotes).map(p => p.mark))
 const suggestedSlides = computed(() => new Set(preview.value.placed.map(p => p.slide)))
+/** The suggestions in the order of the slides they are on, the notes last, as the bar under the slide steps through them. */
+const inOrder = computed<PlacedSuggestion[]>(() => [...preview.value.placed].sort((a, b) => a.slide - b.slide || Number(a.inNotes) - Number(b.inNotes)))
+/** The suggestion the person stepped to. It is the open one only while its slide shows. */
+const stepped = ref<string>()
+const reviewing = computed(() => {
+  const here = inOrder.value.filter(p => p.slide === current.value)
+  return here.find(p => p.suggestion.id === stepped.value) ?? here[0]
+})
+const reviewingAt = computed(() => (reviewing.value === undefined ? undefined : inOrder.value.indexOf(reviewing.value) + 1))
+
+/** Goes to the next or the previous suggestion and shows its slide, and from the last goes on to the first. */
+function step(by: 1 | -1) {
+  const all = inOrder.value
+  if (all.length === 0) return
+  // From a slide without a suggestion, next is the first one after it and previous the last one before it.
+  const earlier = all.filter(p => p.slide < current.value).length
+  const from = reviewingAt.value === undefined ? earlier - (by === 1 ? 1 : 0) : reviewingAt.value - 1
+  const next = all[(from + by + all.length) % all.length]!
+  stepped.value = next.suggestion.id
+  current.value = next.slide
+}
+
+/** The panel with the deck's files and every suggestion. It is closed until the person opens it from the deck's menu. */
+const panelOpen = ref(false)
+const panelShown = computed(() => !phone.value && !split.value && panelOpen.value)
+
+function togglePanel() {
+  panelOpen.value = !panelShown.value
+  if (panelOpen.value) mode.value = 'slides'
+}
+
+/** From the Markdown view: the first suggestion on its slide, or the panel when none fits the deck any more. */
+function reviewSuggestions() {
+  mode.value = 'slides'
+  const first = inOrder.value[0]
+  if (first === undefined) panelOpen.value = true
+  else current.value = first.slide
+}
+
 const author = computed(() => parsed.value.author)
 const agentName = computed(() => pending.value.find(s => s.author !== undefined)?.author ?? 'Your assistant')
 /**
@@ -696,8 +736,6 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     </template>
 
     <template #actions>
-      <img v-if="pending.length > 0" class="agent-avatar" src="./icons/agent.svg" alt="" width="24" height="24">
-      <span v-if="pending.length > 0" class="suggested">{{ agentName }} suggested {{ pending.length }} {{ pending.length === 1 ? 'change' : 'changes' }}</span>
       <Button variant="outline" size="sm" class="share" disabled title="You can’t share decks yet">
         Share
       </Button>
@@ -708,6 +746,9 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="deck-menu">
+          <DropdownMenuItem :disabled="deck === undefined" @select="togglePanel">
+            {{ panelShown ? 'Hide files and suggestions' : 'Files and suggestions' }}
+          </DropdownMenuItem>
           <DropdownMenuItem :disabled="deck === undefined" @select="startRename">
             Rename<kbd class="menu-key">F2</kbd>
           </DropdownMenuItem>
@@ -786,9 +827,9 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
         </div>
 
         <div v-else class="body">
-          <SlideRail v-if="!phone && !split" :slides="parsed.slides" :current="current" :suggested="suggestedSlides" @select="current = $event" @add="openPicker(undefined, $event)" />
+          <SlideRail v-if="!phone && !split" :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(undefined, $event)" />
 
-          <section class="stage" aria-label="Slide">
+          <section class="stage" :aria-label="phone && mode === 'slides' ? undefined : 'Slide'">
             <div v-if="!phone" class="toolbar">
               <Tabs v-model="mode" class="segmented">
                 <TabsList aria-label="View" class="bg-[#e9e8e4]">
@@ -821,11 +862,26 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
             </div>
 
             <template v-if="mode === 'slides'">
-              <div class="slide-card" @touchstart.passive="onSlideTouchStart" @touchend.passive="onSlideTouchEnd">
-                <SlideFrame :css="shown.css" :slide="shown.slides[current]" :media="media" :marks="marks" :label="`Slide ${current + 1}`" />
-              </div>
-              <template v-if="phone">
-                <div class="pager">
+              <!-- On a phone the strip stands under the slide with small slides of its own, so the region "Slide" ends before it. -->
+              <div class="shown-slide" :role="phone ? 'region' : undefined" :aria-label="phone ? 'Slide' : undefined">
+                <div class="slide-room">
+                  <div class="slide-card" @touchstart.passive="onSlideTouchStart" @touchend.passive="onSlideTouchEnd">
+                    <SlideFrame :css="shown.css" :slide="shown.slides[current]" :media="media" :marks="marks" :label="`Slide ${current + 1}`" />
+                  </div>
+                </div>
+                <SuggestionBar
+                  v-if="!phone && pending.length > 0"
+                  :item="reviewing"
+                  :at="reviewingAt"
+                  :count="inOrder.length"
+                  :stale="preview.stale.length"
+                  :agent="agentName"
+                  @accept="reviewing && accept(reviewing.suggestion)"
+                  @reject="reviewing && reject(reviewing.suggestion)"
+                  @step="step"
+                  @open="panelOpen = true"
+                />
+                <div v-if="phone" class="pager">
                   <Button variant="outline" size="icon-lg" class="pager-step" aria-label="Previous slide" :disabled="current === 0" @click="go(-1)">
                     ‹
                   </Button>
@@ -837,8 +893,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                     ›
                   </Button>
                 </div>
-                <SlideRail strip :slides="parsed.slides" :current="current" :suggested="suggestedSlides" @select="current = $event" @add="openPicker(current)" />
-              </template>
+              </div>
+              <SlideRail v-if="phone" strip :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(current)" />
               <div class="notes">
                 <label class="notes-label" for="speaker-notes">Speaker notes</label>
                 <textarea
@@ -890,7 +946,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                       ›
                     </Button>
                   </div>
-                  <button v-if="pending.length > 0" type="button" class="split-suggest" @click="mode = 'slides'">
+                  <button v-if="pending.length > 0" type="button" class="split-suggest" @click="reviewSuggestions">
                     <img src="./icons/agent.svg" alt="" width="20" height="20">
                     <span>{{ agentName }} suggested {{ pending.length }} {{ pending.length === 1 ? 'change' : 'changes' }}</span>
                     <span class="split-suggest-go">Review in Slides ›</span>
@@ -906,7 +962,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
           </section>
 
           <DeckPanel
-            v-if="!phone && !split"
+            v-if="panelShown"
             :placed="preview.placed"
             :stale="preview.stale"
             :attachments="attachments"
@@ -1129,7 +1185,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   margin-left: auto;
   padding-left: 16px;
   font: 12px var(--folio-sans, system-ui);
-  color: #9b9a97;
+  color: #6f6d68;
 }
 
 .menu-danger,
@@ -1160,7 +1216,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .theme-note {
   font-size: 11.5px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .theme-foot {
@@ -1169,7 +1225,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   border-top: 1px solid #efeeec;
   font-size: 11.5px;
   line-height: 1.35;
-  color: #9b9a97;
+  color: #6f6d68;
 }
 
 /* A small cover in the theme's colours: the slide colour, a bar of text, and the sun. */
@@ -1208,7 +1264,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .slides-theme-chip.studio {
-  background: #2e6fd8;
+  background: #0b6e99;
 }
 
 .slides-theme-chip.studio > span {
@@ -1247,17 +1303,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   flex: 1;
 }
 
-.agent-avatar {
-  border-radius: 7px;
-}
-
-.suggested {
-  font-size: 13px;
-  color: #787774;
-}
-
 .share {
-  color: #787774;
+  color: #5f5e5a;
 }
 
 
@@ -1289,7 +1336,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .rename-field {
   height: 30px;
   padding: 0 8px;
-  border: 1.5px solid #2e6fd8;
+  border: 1.5px solid #5b4fe0;
   border-radius: 6px;
   font: 14px var(--folio-sans);
   color: #37352f;
@@ -1307,7 +1354,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .rename-hint {
   margin: 0;
   font-size: 12px;
-  color: #9b9a97;
+  color: #6f6d68;
 }
 
 .rename-error {
@@ -1343,10 +1390,10 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .more span {
-  width: 3.5px;
-  height: 3.5px;
+  width: 3px;
+  height: 3px;
   border-radius: 50%;
-  background: #787774;
+  background: #5f5e5a;
 }
 
 .menu {
@@ -1391,7 +1438,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   text-align: center;
   align-items: center;
   font-size: 14px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .state h2 {
@@ -1441,10 +1488,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 
-/* The frame's Present and primary buttons are the deck's ink, darker than Folio's primary. */
 .present,
 .primary {
-  background: #1f1b2e;
   font-weight: 600;
 }
 
@@ -1501,6 +1546,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .notes {
+  width: 100%;
+  max-width: 660px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1514,7 +1561,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   font: 600 10px/12px var(--folio-sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .notes-text {
@@ -1577,7 +1624,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .pager-sub {
   font: 400 11px/14px var(--folio-sans);
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .suggest-chip {
@@ -1693,12 +1740,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .sheet-hint {
   margin: 0;
   font-size: 13px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .sheet-hint {
   font-size: 12px;
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .insert-rows {
@@ -1750,12 +1797,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .insert-note {
   font: 400 12px/16px var(--folio-sans);
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .insert-go {
   font-size: 18px;
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .photo-input {
@@ -1797,7 +1844,46 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .viewer p {
   margin: 0;
   font-size: 13px;
-  color: #787774;
+  color: #5f5e5a;
+}
+
+/* On a desktop the slide takes the room there is, and the notes are docked under it. */
+@media (min-width: 900px) {
+  .stage {
+    gap: 14px;
+    padding: 16px 28px 0;
+  }
+
+  .slide-room {
+    flex: 1;
+    min-height: 240px;
+    display: grid;
+    place-items: center;
+    container-type: size;
+  }
+
+  .slide-room .slide-card {
+    width: min(100cqw, 100cqh * 16 / 9);
+    max-width: none;
+  }
+
+  .shown-slide {
+    display: contents;
+  }
+
+  .stage > .notes {
+    flex: none;
+    width: auto;
+    max-width: none;
+    margin: 4px -28px 0;
+    padding: 14px 28px 18px;
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+
+  .split {
+    margin-bottom: 20px;
+  }
 }
 
 @media (max-width: 899px) {
@@ -1820,7 +1906,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     height: 44px;
     padding: 6px 8px;
     border-radius: 7px;
-    color: #787774;
+    color: #5f5e5a;
     font: 500 14px/20px var(--folio-sans);
   }
 
@@ -1847,7 +1933,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
   .slides-phone-sub {
     font: 400 11px/14px var(--folio-sans);
-    color: #a5a29c;
+    color: #6f6d68;
   }
 
   .slides-phone-more {
@@ -1879,6 +1965,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     overflow: visible;
     gap: 14px;
     padding: 16px;
+  }
+
+  .shown-slide {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
 
   /* In the Markdown view the slide being edited shows above the editor, not a long scroll below it. */

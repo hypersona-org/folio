@@ -47,11 +47,7 @@ const host = computed(() => {
   <main class="welcome so is-folio" :class="`part-${part}`">
     <header class="so-top">
       <span class="so-word so-word-folio">
-        <svg class="so-stack" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-          <rect x="-9.3" y="-11.7" width="18.6" height="23.4" rx="4.2" fill="#b23a68" transform="translate(8.29 18.7) rotate(14)" />
-          <rect x="-9.3" y="-11.7" width="18.6" height="23.4" rx="4.2" fill="#1e7666" transform="translate(13.56 15.62) rotate(4)" />
-          <rect x="-9.3" y="-11.7" width="18.6" height="23.4" rx="4.2" fill="#6b4bc2" transform="translate(20.14 12.39) rotate(-8)" />
-        </svg>
+        <FolioMark :size="30" />
         <span>folio</span>
       </span>
 
@@ -171,11 +167,7 @@ const host = computed(() => {
     <footer class="so-foot">
       <div class="so-suite">
         <span class="so-word so-word-folio is-footer">
-          <svg class="so-stack" width="21" height="21" viewBox="0 0 30 30" aria-hidden="true">
-            <rect x="-9.3" y="-11.7" width="18.6" height="23.4" rx="4.2" fill="#b23a68" transform="translate(8.29 18.7) rotate(14)" />
-            <rect x="-9.3" y="-11.7" width="18.6" height="23.4" rx="4.2" fill="#1e7666" transform="translate(13.56 15.62) rotate(4)" />
-            <rect x="-9.3" y="-11.7" width="18.6" height="23.4" rx="4.2" fill="#6b4bc2" transform="translate(20.14 12.39) rotate(-8)" />
-          </svg>
+          <FolioMark :size="21" />
           <span>folio</span>
         </span>
         <nav class="so-foot-links" aria-label="All apps">
@@ -205,8 +197,8 @@ const host = computed(() => {
 .so {
   --so-bg: #fff;
   --so-ink: #37352f;
-  --so-muted: #787774;
-  --so-faint: #9b9a97;
+  --so-muted: #5f5e5a;
+  --so-faint: #6f6d68;
   --so-line: #e9e9e7;
   --so-soft: #f7f7f5;
   --so-kicker-bg: #efeafe;
@@ -285,10 +277,6 @@ const host = computed(() => {
   gap: 10px;
 }
 
-.so-stack {
-  overflow: visible;
-}
-
 .so-word-folio > span {
   color: #37352f;
   font: 800 32px/38px 'Bricolage Grotesque Variable', 'Bricolage Grotesque', sans-serif;
@@ -350,7 +338,7 @@ const host = computed(() => {
   gap: 8px;
   padding: 7px 14px 7px 12px;
   border-radius: 7px;
-  color: #787774;
+  color: #5f5e5a;
   font: 500 14px/20px var(--so-ui);
 }
 
@@ -751,6 +739,7 @@ a.so-part:hover {
   overflow: hidden;
   border-radius: 14px;
   background: linear-gradient(90deg, var(--so-stage-from), var(--so-stage-to));
+  box-shadow: 0 0 0 1px #e9e9e7;
 }
 
 .so-app-shot img {

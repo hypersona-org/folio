@@ -26,8 +26,9 @@ export default defineConfig({
         // older service worker still serves asks for the chunks of its own build (Docs, Slides, the
         // service worker's own helpers), and a release removes those from the server: kept on the device, they
         // still load until the newer build takes over. Fetched from the server instead, they answer 404 with an
-        // HTML page, which the browser refuses as a module.
-        globPatterns: ['index.html', 'assets/*.{js,css}', 'assets/*-latin-*.woff2'],
+        // HTML page, which the browser refuses as a module. Folio's covers are small drawings, so a list or a page
+        // shows its own without a network too.
+        globPatterns: ['index.html', 'assets/*.{js,css}', 'assets/*-latin-*.woff2', 'covers/*.svg'],
         globIgnores: ['**/*cyrillic*', '**/*greek*', '**/*vietnamese*'],
         navigateFallback: '/index.html',
         // Documents the build writes (scripts/site.mjs) are never answered by the page.

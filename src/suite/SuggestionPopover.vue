@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import type { Suggestion } from '@/docs/suggestions'
+import { label, summary } from '@/docs/suggestions'
 import { Button } from '@/components/ui/button'
 import AgentMark from './AgentMark.vue'
 import { ago } from './time'
@@ -13,11 +14,17 @@ const replying = ref(false)
 const text = ref('')
 const box = ref<HTMLTextAreaElement>()
 const when = computed(() => ago(props.suggestion.created))
+/** Under the change, so it stays readable; above it when there is no room, clear of the bar at the foot of the page. */
 const style = computed(() => {
   const width = 300
-  const left = Math.max(16, Math.min(props.at.right + 12, window.innerWidth - width - 16))
-  const top = Math.max(16, Math.min(props.at.top - 24, window.innerHeight - 260))
-  return { left: `${left}px`, top: `${top}px`, width: `${width}px` }
+  const room = 260
+  const foot = 84
+  const left = Math.max(12, Math.min(props.at.left - 12, window.innerWidth - width - 12))
+  const placed = { left: `${left}px`, width: `${width}px` }
+  const under = props.at.bottom + 10
+  if (under + room <= window.innerHeight - foot) return { ...placed, top: `${under}px` }
+  if (props.at.top - room > 0) return { ...placed, bottom: `${window.innerHeight - props.at.top + 10}px` }
+  return { ...placed, top: `${Math.max(12, window.innerHeight - foot - room)}px` }
 })
 
 async function startReply() {
@@ -37,7 +44,7 @@ function send() {
 
 <template>
   <button type="button" class="popover-away" aria-label="Close" tabindex="-1" @click="emit('close')" />
-  <div class="suggestion-popover" role="dialog" aria-label="Suggested change" :style="style" @keydown.esc="emit('close')">
+  <div class="suggestion-popover" role="dialog" :aria-label="`Suggested change: ${label(suggestion)}`" :style="style" @keydown.esc="emit('close')">
     <p class="popover-who">
       <AgentMark />
       <strong>{{ suggestion.author ?? 'Your assistant' }}</strong>
@@ -48,6 +55,10 @@ function send() {
     </p>
     <p v-if="stale" class="popover-why stale">
       The text this change was for is no longer in the page.
+    </p>
+    <!-- The page cannot show this change, so its words show here. -->
+    <p v-if="stale" class="popover-why">
+      {{ label(suggestion) }}: {{ summary(suggestion) }}
     </p>
     <ul v-if="suggestion.replies.length > 0" class="popover-replies">
       <li v-for="(r, i) in suggestion.replies" :key="i">
