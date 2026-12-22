@@ -63,7 +63,7 @@ const emit = defineEmits<{
   /** The person changed the page. Never sent for opening a page. */
   change: [markdown: string]
   /** The person clicked a tracked change. */
-  select: [suggestion: Suggestion, at: DOMRect]
+  select: [suggestion: Suggestion]
   /** The person typed @: the caret's place, for the people picker. */
   mention: [at: DOMRect]
   /** Every suggestion whose text is no longer in the page, each time the page or the suggestions change. */
@@ -428,7 +428,7 @@ const tracking = $prose(() => new Plugin<Tracked[]>({
         if (target) {
           const id = target.getAttribute('data-suggestion')
           const found = props.suggestions.find(s => s.id === id)
-          if (found) emit('select', found, target.getBoundingClientRect())
+          if (found) emit('select', found)
           return false
         }
         const menu = (event.target as HTMLElement | null)?.closest('[data-todo-menu]')
