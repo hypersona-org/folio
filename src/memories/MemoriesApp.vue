@@ -206,7 +206,7 @@ const finder: Finder = (query) => {
         <span class="mem-pic"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></span>
         <h2>Folio can’t see your memories yet</h2>
         <p>They are sensitive, so Hypersona asks you first.</p>
-        <button class="mem-go" type="button" :disabled="suite.busy" @click="suite.connect()">
+        <button class="mem-go" type="button" :disabled="suite.busy" @click="suite.allowMemories()">
           Let Folio show them
         </button>
       </section>

@@ -9,7 +9,7 @@ import { HOME } from './notebook'
 import DropColumn from './tasks/DropColumn.vue'
 import TodoCard from './tasks/TodoCard.vue'
 import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
-import { FOLIO_PURPOSE, folioAccess } from './suite/parts'
+import { FOLIO_PURPOSE, folioAccess, memoriesAccess } from './suite/parts'
 
 let server: Server
 let app: VueWrapper | undefined
@@ -136,8 +136,9 @@ describe('Connect', () => {
       'https://hypersona.org/shapehub/todo@1.4.0#Status',
       'https://hypersona.org/shapehub/docs@1.0.0#Document',
       'https://hypersona.org/shapehub/docs@1.0.0#Deck',
-      'https://hypersona.org/shapehub/notes@1.1.0#Memory',
     ]))
+    // Memories are sensitive, and an approval page takes all or nothing: only the Memories page asks for them.
+    expect(kinds.filter(kind => kind.includes('/notes@'))).toEqual([])
     const todo = details.find(detail => detail.datatypes.includes('https://hypersona.org/shapehub/todo@1.4.0#Todo'))!
     expect(todo.actions).toEqual(['read', 'create', 'modify', 'delete'])
   })
@@ -183,6 +184,47 @@ describe('Connect', () => {
     const back = open()
     await until(() => back.find('.so-note').exists())
     expect(back.get('.so-note').text()).toBe('Access wasn’t granted. Connect again when you’re ready.')
+  })
+
+  it('asks for memories alone from the Memories page, and stays connected after a no', async () => {
+    const board = await connected()
+    board.unmount()
+    let allowed = false
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const search = String(input instanceof Request ? input.url : input).endsWith('/types/search')
+      return search && !allowed && String(init?.body).includes('#Memory') ? new Response(null, { status: 404 }) : server.fetch(input, init)
+    }
+    const memories = (go: (href: string) => void = () => {}) => {
+      app?.unmount()
+      app = mount(App, { props: { fetch, store: server.store, remember: server.remember, go, refreshMs: 0, sync: server.sync }, attachTo: document.body })
+      return app
+    }
+    const ask = async () => {
+      let sent = ''
+      address(`${ORIGIN}/memories`)
+      const page = memories(href => sent = href)
+      await until(() => page.find('.mem-go').exists(), 'the ask card')
+      await page.get('.mem-go').trigger('click')
+      await until(() => sent !== '', 'the trip to Hypersona')
+      return sent
+    }
+
+    const first = await ask()
+    const pushed = server.op.pushed.get(new URL(first).searchParams.get('request_uri')!)!
+    expect(JSON.parse(pushed.get('authorization_details')!)).toEqual(memoriesAccess().map(each => ({ type: 'https://hypersona.app/ns/rar#persona-data', ...each })))
+    expect(pushed.get('login_hint')).toBe(`${BASE}/cid/${PERSONA}`)
+
+    address(`${ORIGIN}/?error=access_denied&state=${pushed.get('state')}`)
+    const no = memories()
+    await until(() => no.find('.mem-go').exists(), 'the ask card after a no')
+    expect(window.location.pathname).toBe('/memories')
+
+    const second = await ask()
+    allowed = true
+    address(server.op.authorize(second))
+    const yes = memories()
+    await until(() => yes.find('.mem').exists() && !yes.find('.mem-note').exists() && yes.text().includes('Nothing remembered yet'), 'the memories')
+    expect(window.location.pathname).toBe('/memories')
   })
 
   it('says what went wrong when it cannot start', async () => {

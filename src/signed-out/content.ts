@@ -33,10 +33,9 @@ const ROWS: SignedOutCopy['rows'] = [
   { kind: 'Slides and their media', actions: 'See, add, change and delete', on: true },
   { kind: 'Suggestions', actions: 'See, change and delete', on: true },
   { kind: 'People', actions: 'See only', on: true },
-  { kind: 'Memories', actions: 'See, add, change and delete', on: true },
 ]
 
-const CHOOSE: [string, string] = ['Choose what it sees', 'Hypersona shows what Folio asks for: your to-dos, docs and slides with their media, the suggestions on them, your memories, and to see your people. One yes covers all of Folio.']
+const CHOOSE: [string, string] = ['Choose what it sees', 'Hypersona shows what Folio asks for: your to-dos, docs and slides with their media, the suggestions on them, and to see your people. One yes covers Tasks, Docs and Slides.']
 
 export const SIGNED_OUT: Record<IntroducedPart, SignedOutCopy> = {
   tasks: {

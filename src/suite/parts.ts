@@ -19,7 +19,7 @@ export interface Part {
   name: string
   /** Folio parts share the Folio sidebar and switcher. Chronicle has its own look. */
   folio: boolean
-  /** What the part needs from Hypersona. Folio asks for all its parts at once (FOLIO_ACCESS). Each part edits only its own entry. */
+  /** What the part needs from Hypersona. Folio asks for all its parts at once, except Memories (folioAccess, memoriesAccess). Each part edits only its own entry. */
   access: AccessRequest[]
   /**
    * The part's page colour. It is the browser's theme colour and the manifest's, and it matches the page background,
@@ -54,7 +54,8 @@ export const PARTS: Record<PartId, Part> = {
     name: 'Folio Memories',
     folio: true,
     background: '#ffffff',
-    // Memories are sensitive: Hypersona marks them on the approval page, and the other parts work without them.
+    // Memories are sensitive, and an approval page takes all it asks for or nothing: so Connect leaves them out, and the
+    // Memories page asks for them alone (memoriesAccess). Nobody has to give them to use the rest of Folio.
     access: [{ datatypes: [MEMORY], actions: ['read', 'create', 'modify', 'delete'] }],
   },
   chronicle: {
@@ -124,18 +125,21 @@ export function isFolioPart(value: unknown): value is FolioPartId {
 }
 
 /** Why Folio asks, on the consent screen. Hypersona refuses a request whose authorization details name more than one purpose. */
-export const FOLIO_PURPOSE = 'Keep your to-dos, docs and slide decks, with their pictures and files, in your persona, mention the people you keep, and show the changes your agents suggest and what your assistants remember about you'
+export const FOLIO_PURPOSE = 'Keep your to-dos, docs and slide decks, with their pictures and files, in your persona, mention the people you keep, and show the changes your agents suggest'
+
+/** Why Folio asks to see memories, on the approval page that asks for them alone. */
+export const MEMORIES_PURPOSE = 'Show what your assistants remember about you, and let you correct it'
 
 type Action = AccessRequest['actions'][number]
 const ORDER: readonly Action[] = ['read', 'create', 'modify', 'delete', 'discover']
 
 /**
- * What Folio asks for: every kind any of its parts uses, once, with every action any part needs on it. One consent
- * covers all of Folio. Kinds that need the same actions share one entry.
+ * What Folio asks for on Connect: every kind its parts use, once, with every action any part needs on it. One consent
+ * covers all of Folio but Memories. Kinds that need the same actions share one entry.
  */
 export function folioAccess(): AccessRequest[] {
   const actions = new Map<string, Set<Action>>()
-  for (const id of FOLIO_PARTS) {
+  for (const id of FOLIO_PARTS.filter(part => part !== 'memories')) {
     for (const ask of PARTS[id].access) {
       for (const kind of ask.datatypes) {
         const kept = actions.get(kind) ?? new Set<Action>()
@@ -150,4 +154,9 @@ export function folioAccess(): AccessRequest[] {
     grouped.set(key, [...(grouped.get(key) ?? []), kind])
   }
   return [...grouped].map(([key, datatypes]) => ({ datatypes, actions: key.split(' ') as Action[], purpose: FOLIO_PURPOSE }))
+}
+
+/** What the Memories page asks for, when the person lets Folio show them. Hypersona adds it to what Folio may do already. */
+export function memoriesAccess(): AccessRequest[] {
+  return PARTS.memories.access.map(ask => ({ ...ask, purpose: MEMORIES_PURPOSE }))
 }

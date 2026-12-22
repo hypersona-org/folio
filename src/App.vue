@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import { computed, defineAsyncComponent, provide, reactive, ref, shallowRef, onBeforeUnmount, onMounted } from 'vue'
-import type { OAuthSession, PersonaChangedDetail, Remembered, SessionStore } from '@hypersona-org/sdk'
+import type { OAuthSession, PersonaChangedDetail, Remembered, SessionStore, StartOptions } from '@hypersona-org/sdk'
 import { PERSONA_CHANGED_EVENT } from '@hypersona-org/sdk'
 import BoardSkeleton from '@/components/BoardSkeleton.vue'
 import type { OpenOptions } from '@/notebook'
@@ -9,7 +9,7 @@ import { LostAccess } from '@/notebook'
 import type { Config, Persona } from '@/session'
 import { clientFor, finish, isCallback, loadConfig, makeSession, persona as personaOf } from '@/session'
 import type { FolioPartId } from '@/suite/parts'
-import { PARTS, PATHS, isFolioPart, keepLastPart } from '@/suite/parts'
+import { PARTS, PATHS, isFolioPart, keepLastPart, memoriesAccess } from '@/suite/parts'
 import type { Suite } from '@/suite/suite'
 import { SUITE } from '@/suite/suite'
 import { moveToNewVersion } from '@/suite/version'
@@ -320,13 +320,28 @@ function cameFrom(): FolioPartId | undefined {
 }
 
 /** `ask` is Switch persona: Hypersona asks which persona, with the current one marked. */
-async function connect(persona?: 'ask', loginHint?: string) {
-  if (!session.value || busy.value) return
+const connect = (persona?: 'ask', loginHint?: string) =>
+  leave(session.value, persona === 'ask' ? { persona } : loginHint === undefined ? {} : { loginHint })
+
+/**
+ * Asks for memories alone, in the persona in use. The connection stays as it is until Hypersona answers, and after a no.
+ */
+async function allowMemories() {
+  if (config.value === undefined) return
+  // Both sessions keep one record: a refresh of the tokens that ends after the ask could drop the ask from it.
+  await session.value?.fresh().catch(() => undefined)
+  const asking = makeSession(config.value, window.location.origin, storage(), props.fetch, memoriesAccess())
+  await leave(asking, {})
+}
+
+/** Sends the browser to Hypersona, which sends the person back to this part. */
+async function leave(from: OAuthSession | undefined, how: StartOptions) {
+  if (!from || busy.value) return
   busy.value = true
   note.value = undefined
   try {
     rememberPart()
-    const request = await session.value.start(persona === 'ask' ? { persona } : loginHint === undefined ? {} : { loginHint })
+    const request = await from.start(how)
     leaving = true
     props.go(request.href)
   }
@@ -366,6 +381,7 @@ const suite = reactive({
     if (!pastConnection()) fail(error)
   },
   connect: () => void connect(),
+  allowMemories: () => void allowMemories(),
   another: () => void connect('ask'),
   manage,
   disconnect,

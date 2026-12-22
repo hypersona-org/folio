@@ -5,9 +5,9 @@ Tasks, docs, slides and what your assistants remember, with no backend of their 
 - **Tasks** (`/tasks`): lists and boards with your own statuses, a calendar and this week, steps, tags and notes.
 - **Docs** (`/docs`): pages in Markdown, edited as rich text. Claude suggests edits as tracked changes; nothing changes until you accept.
 - **Slides** (`/slides`): decks in Markdown (Marp), with pictures, videos and files from your persona. Claude drafts the next slide.
-- **Memories** (`/memories`): what your assistants remember about you, each with who wrote it. Correct one, and the assistant reads your version; delete one, or add your own. Memories are sensitive, so a connection made before Folio asked for them shows a card that opens the approval page.
+- **Memories** (`/memories`): what your assistants remember about you, each with who wrote it. Correct one, and the assistant reads your version; delete one, or add your own. Memories are sensitive, so Connect leaves them out: this page asks for them on Hypersona's approval page, and the rest of Folio works without them.
 
-Folio is one app with one consent: connect once and Tasks, Docs, Slides and Memories all open. `/` shows the landing page before you connect, and the app you used last after.
+Folio is one app with one consent: connect once and Tasks, Docs and Slides all open. Memories asks once more, for memories alone. `/` shows the landing page before you connect, and the app you used last after.
 
 It runs at https://folio.hypersona.org against the production Hypersona. Chronicle, its journal sibling, is [hypersona-org/chronicle](https://github.com/hypersona-org/chronicle).
 
@@ -30,7 +30,7 @@ npm run dev         # http://localhost:5180, against a local Hypersona (public/c
 ## How it is built and hosted
 
 - **One page, four parts.** [`src/App.vue`](src/App.vue) connects, handles the callback, a lost connection and a persona switch, and mounts the part the address names ([`src/suite/parts.ts`](src/suite/parts.ts)). Hypersona sends the person back to `/`; the part Connect started from opens again.
-- **One consent.** `folioAccess()` in `parts.ts` joins what every part needs into one request with one purpose: each kind once, with every action any part uses on it.
+- **One consent.** `folioAccess()` in `parts.ts` joins what Tasks, Docs and Slides need into one request with one purpose: each kind once, with every action any part uses on it. An approval page takes all an app asks for or nothing, so nobody has to give Folio their memories to connect it: `memoriesAccess()` asks for those from the Memories page, and Hypersona adds them to what Folio may do already.
 - **Its own client ID document.** Folio's client id is `https://folio.hypersona.org/client.json`, served from this site: its name, logo, redirect address, terms and privacy notice.
 - **GitHub Pages.** `npm run build` runs `vite build`, then [`scripts/site.mjs`](scripts/site.mjs), which writes `/config.json` and `/client.json` from `HYPERSONA_BASE_URL`, `PUBLIC_URL` and `CHRONICLE_URL`, puts the content security policy in the page as a meta tag (Pages sends no headers), and copies the page to every address the app answers, so `/tasks`, `/docs`, `/slides`, `/memories` and `/legal/*` answer 200 and any other address gets the page from `/404.html`. [`.github/workflows/pages.yml`](.github/workflows/pages.yml) tests and builds every pull request and deploys each release; see [Releases](#releases).
 - **SonarQube Cloud.** `.github/workflows/sonar.yml` runs SonarQube Cloud on every pull request and every push to `main` (project `hypersona-org_folio`, settings in `sonar-project.properties`), with the coverage of `npm run coverage`. It needs no token in the repository: it signs in with the workflow's own GitHub identity (secretless analysis).

@@ -17,7 +17,7 @@ let hub: StandIn
 let app: VueWrapper | undefined
 let forgets: (() => unknown)[]
 let refuseWrites: boolean
-const suite = { lose: vi.fn(), fail: vi.fn(), connect: vi.fn() }
+const suite = { lose: vi.fn(), fail: vi.fn(), allowMemories: vi.fn() }
 const leaderElection = { requestLeadership: async () => true, releaseLeadership: () => undefined, isLeader: () => true, onLeadershipChange: () => () => undefined }
 /** What this device keeps, for one test. */
 const device = () => ({ store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 })
@@ -43,7 +43,7 @@ async function open(phase = '.mem-tabs, .mem-empty'): Promise<VueWrapper> {
   const config: Config = { issuer: BASE, part: 'memories', parts: { docs: 'http://docs.test/docs' } }
   const persona: Persona = { id: PERSONA, name: 'Personal', storage: `${BASE}/p/${PERSONA}/storage` }
   const session = { token: () => 'synthetic' } as unknown as OAuthSession
-  const shared = reactive({ config, session, persona, part: PARTS.memories, lost: false, busy: false, another: vi.fn(), manage: vi.fn(), disconnect: vi.fn(), ...suite, onDisconnect: (forget: () => unknown) => forgets.push(forget) })
+  const shared = reactive({ config, session, persona, part: PARTS.memories, lost: false, busy: false, connect: vi.fn(), another: vi.fn(), manage: vi.fn(), disconnect: vi.fn(), ...suite, onDisconnect: (forget: () => unknown) => forgets.push(forget) })
   app = mount(MemoriesApp, { props: { config, session, client: client(), persona, sync }, global: { provide: { [SUITE as symbol]: shared } }, attachTo: document.body })
   await until(() => app!.find(phase).exists(), phase)
   return app
@@ -213,7 +213,7 @@ describe('access to memories', () => {
     expect(page.text()).toContain('Folio can’t see your memories yet')
     expect(page.find('.mem-text').exists()).toBe(false)
     await button(page, 'Let Folio show them').trigger('click')
-    expect(suite.connect).toHaveBeenCalledOnce()
+    expect(suite.allowMemories).toHaveBeenCalledOnce()
     expect(suite.lose).not.toHaveBeenCalled()
     await until(() => !onDevice(), 'no copy on this device')
     expect(hub.log.filter(line => line === `POST ${hub.root}`)).toHaveLength(created)
