@@ -142,11 +142,10 @@ const reviewingAt = computed(() => (reviewing.value === undefined ? undefined : 
 function step(by: 1 | -1) {
   const all = inOrder.value
   if (all.length === 0) return
-  let to: number
-  if (reviewingAt.value !== undefined) to = reviewingAt.value - 1 + by
-  else if (by === 1) to = all.findIndex(p => p.slide > current.value)
-  else to = all.findLastIndex(p => p.slide < current.value)
-  const next = all[(to + all.length) % all.length]!
+  // From a slide without a suggestion, next is the first one after it and previous the last one before it.
+  const earlier = all.filter(p => p.slide < current.value).length
+  const from = reviewingAt.value === undefined ? earlier - (by === 1 ? 1 : 0) : reviewingAt.value - 1
+  const next = all[(from + by + all.length) % all.length]!
   stepped.value = next.suggestion.id
   current.value = next.slide
 }
