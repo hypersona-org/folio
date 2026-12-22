@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useDraggable } from '@dnd-kit/vue'
-import { Badge } from '@/components/ui/badge'
+import Icon from '@/components/Icon.vue'
 import checkWhite from '@/suite/icons/check-white.svg'
 import { daysFromToday, dueLabel } from '@/dates'
 import type { Item } from '@/notebook'
 import { isDone } from '@/notebook'
 import { sortedTags } from './tags'
 
-// One card of the Tasks board (v43 372:305 and 372:394): the name, its tags and who it belongs to.
+// One card of the Tasks board (v43 372:305 and 372:394): a tick, the name, and one quiet line of details.
 const props = defineProps<{
   item: Item
   /** Such as "1 of 2 steps", when the to-do has steps. */
@@ -17,8 +17,6 @@ const props = defineProps<{
   disabled: boolean
   /** The card can be picked up and dropped on another column. */
   movable?: boolean
-  /** The persona's initial, for the avatar. */
-  initial: string
 }>()
 
 defineEmits<{ open: [], done: [value: boolean] }>()
@@ -32,7 +30,7 @@ const card = ref<HTMLElement>()
 const held = computed(() => props.movable === true ? card.value : undefined)
 const { isDragging } = useDraggable({ id: () => props.item.key, disabled: () => props.movable !== true, element: held })
 const done = computed(() => isDone(props.item))
-/** Due within two days, or late: orange. Later: blue (the two date tags of the frame). */
+/** Due within two days, or late: orange. Later: quiet. */
 const soon = computed(() => todo.value.due !== undefined && daysFromToday(todo.value.due) <= 2)
 const mark = computed(() => {
   switch (props.item.mark) {
@@ -42,44 +40,35 @@ const mark = computed(() => {
     default: return undefined
   }
 })
+const detailed = computed(() => todo.value.due !== undefined || props.steps !== undefined || (todo.value.tags?.length ?? 0) > 0
+  || props.item.fresh || mark.value !== undefined)
 </script>
 
 <template>
   <article ref="card" role="article" class="todo-card" :class="{ current, done, fresh: item.fresh, dragging: isDragging, movable }" :aria-label="todo.name">
     <div class="card-head">
       <button
-        v-if="done"
         type="button"
         class="card-check"
         role="checkbox"
-        aria-checked="true"
+        :aria-checked="done"
         :aria-label="`Done: ${todo.name}`"
         :disabled="disabled"
-        @click="$emit('done', false)"
+        @click="$emit('done', !done)"
       >
-        <img :src="checkWhite" alt="" width="11" height="11">
+        <span class="card-tick"><img v-if="done" :src="checkWhite" alt="" width="11" height="11"></span>
       </button>
       <button type="button" class="card-title" @click="$emit('open')">
         {{ todo.name }}
       </button>
+      <span v-if="todo.starred" class="card-star" role="img" aria-label="Starred"><Icon name="star" :size="15" /></span>
     </div>
-    <div class="card-tags">
-      <Badge v-if="todo.due !== undefined" variant="secondary" class="tag h-auto rounded-sm px-1.5 py-px text-xs/4 font-normal" :class="soon && !done ? 'orange' : 'blue'">
-        {{ dueLabel(todo.due) }}
-      </Badge>
-      <Badge v-for="each in sortedTags(todo.tags)" :key="each" variant="secondary" class="tag green h-auto rounded-sm px-1.5 py-px text-xs/4 font-normal">
-        {{ each }}
-      </Badge>
-      <Badge v-if="steps" variant="secondary" class="tag grey h-auto rounded-sm px-1.5 py-px text-xs/4 font-normal">
-        {{ steps }}
-      </Badge>
-      <Badge v-if="todo.starred" variant="secondary" class="tag yellow h-auto rounded-sm px-1.5 py-px text-xs/4 font-normal">
-        Starred
-      </Badge>
+    <div v-if="detailed" class="card-details">
+      <span v-if="todo.due !== undefined" class="card-due" :class="{ soon: soon && !done }"><Icon name="calendar" :size="13" />{{ dueLabel(todo.due) }}</span>
+      <span v-if="steps">{{ steps }}</span>
+      <span v-for="each in sortedTags(todo.tags)" :key="each" class="card-tag">#{{ each }}</span>
       <span v-if="item.fresh" class="card-by">Added by another app</span>
-      <span v-if="mark" class="card-mark" :class="`mark-${item.mark}`" role="status">{{ mark }}</span>
-      <span class="card-space" />
-      <span class="card-avatar" aria-hidden="true">{{ initial }}</span>
+      <output v-if="mark" class="card-mark" :class="`mark-${item.mark}`">{{ mark }}</output>
     </div>
   </article>
 </template>
