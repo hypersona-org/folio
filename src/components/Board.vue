@@ -59,8 +59,8 @@ const naming = ref(false)
 const listName = ref('')
 const listField = ref<HTMLInputElement>()
 const problem = ref<string>()
-/** On a phone one pane shows at a time. */
-const pane = ref<'lists' | 'list' | 'todo'>('lists')
+/** On a phone one pane shows at a time. Tasks opens on the to-dos, with the lists behind the menu (round v263). */
+const pane = ref<'lists' | 'list' | 'todo'>('list')
 
 /** Board (the frame's default), List, Calendar or This week. Kept on this device, like a tab. */
 type View = 'board' | 'list' | 'calendar' | 'week'
@@ -490,9 +490,22 @@ function withoutEmpty(patch: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined))
 }
 
-async function startList() {
+function showListName() {
+  // The field for the name is among the lists, which a phone hides behind the to-dos.
+  pane.value = 'lists'
   naming.value = true
+}
+
+async function startList() {
+  showListName()
   await nextTick()
+  listField.value?.focus()
+}
+
+/** An open menu keeps the focus, and gives it back to its button when it closes. After New list it goes to the name then, which also scrolls there. */
+function toListName(event: Event) {
+  if (!naming.value) return
+  event.preventDefault()
   listField.value?.focus()
 }
 
@@ -558,8 +571,8 @@ function steps(item: Item): string | undefined {
             <Icon name="more" :size="18" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <DropdownMenuItem :disabled="lost" @select="startList">
+        <DropdownMenuContent @close-auto-focus="toListName">
+          <DropdownMenuItem :disabled="lost" @select="showListName">
             New list
           </DropdownMenuItem>
           <DropdownMenuItem @select="setArrange({ filter: 'all', sort: 'newest' })">
@@ -625,8 +638,8 @@ function steps(item: Item): string | undefined {
               <Icon name="more" :size="22" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem :disabled="lost" @select="startList">
+          <DropdownMenuContent align="end" @close-auto-focus="toListName">
+            <DropdownMenuItem :disabled="lost" @select="showListName">
               New list
             </DropdownMenuItem>
             <DropdownMenuItem @select="setArrange({ filter: 'all', sort: 'newest' })">
@@ -739,11 +752,11 @@ function steps(item: Item): string | undefined {
                   <Icon name="chevron-down" :size="14" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent>
+              <DropdownMenuContent @close-auto-focus="toListName">
                 <DropdownMenuItem @select="startNew">
                   <Icon name="plus" :size="15" /> New to-do
                 </DropdownMenuItem>
-                <DropdownMenuItem @select="startList">
+                <DropdownMenuItem @select="showListName">
                   <img :src="boardIcon" alt="" width="13" height="13"> New list
                 </DropdownMenuItem>
               </DropdownMenuContent>

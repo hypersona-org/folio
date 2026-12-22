@@ -170,8 +170,8 @@ function reviewSuggestions() {
 const author = computed(() => parsed.value.author)
 const agentName = computed(() => pending.value.find(s => s.author !== undefined)?.author ?? 'Your assistant')
 /**
- * On a phone the shell shows the deck list or the deck, one at a time. Slides opens on the decks, as Tasks opens on its
- * lists (round v59, 496:9228): the first deck opens behind them, and shows once it is tapped or a link names it.
+ * On a phone the shell shows the deck list or the deck, one at a time. Slides opens on the decks
+ * (round v59, 496:9228): the first deck opens behind them, and shows once it is tapped or a link names it.
  */
 const pane = ref<'side' | 'main'>('side')
 
