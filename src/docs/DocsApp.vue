@@ -184,8 +184,8 @@ const stored = computed<StoredDetails | undefined>(() => page.value === undefine
       ...(page.value.resource === undefined ? {} : { address: page.value.resource }),
     })
 /**
- * On a phone the shell shows the pages or the open page, one at a time. Docs opens on the pages, as Tasks opens on its
- * lists (round v59, 496:9228): a page opens behind them, and shows once it is tapped or a link names it.
+ * On a phone the shell shows the pages or the open page, one at a time. Docs opens on the pages
+ * (round v59, 496:9228): a page opens behind them, and shows once it is tapped or a link names it.
  */
 const phonePane = ref<'side' | 'main'>('side')
 /**

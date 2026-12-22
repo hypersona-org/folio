@@ -1153,6 +1153,26 @@ describe('The board', () => {
     window.localStorage.removeItem('folio.tasks.arrange')
   })
 
+  it('opens on the to-dos on a phone, with the lists one tap away and back again', async () => {
+    const board = await connected()
+    // `phone-main` shows the to-dos and `phone-side` the menu with the lists, on a phone only (round v263).
+    expect(board.get('.folio').classes()).toContain('phone-main')
+    await board.get('.phone-bar .back').trigger('click')
+    expect(board.get('.folio').classes()).toContain('phone-side')
+    await board.findAll('.folio-side .list-item').find(each => each.text().startsWith('Inbox'))!.trigger('click')
+    expect(board.get('.folio').classes()).toContain('phone-main')
+  })
+
+  it('goes to the lists on a phone to name a new one, and to the new list after that', async () => {
+    const board = await connected()
+    await board.get('.folio-side .new-list').trigger('click')
+    expect(board.get('.folio').classes()).toContain('phone-side')
+    await board.get('.new-list-form input').setValue('Allotment')
+    await board.get('.new-list-form').trigger('submit')
+    await until(() => board.get('.todos h1').text() === 'Allotment')
+    expect(board.get('.folio').classes()).toContain('phone-main')
+  })
+
   it('has a chip per status for a phone, which shows one status at a time, and New adds to the one that shows', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 899px)', addEventListener: () => undefined, removeEventListener: () => undefined }))
     const board = await connected()

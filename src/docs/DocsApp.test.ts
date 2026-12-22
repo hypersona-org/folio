@@ -203,7 +203,7 @@ describe('Folio Docs', () => {
     expect(document.activeElement).toBe(wrapper.find('.side-input').element)
   })
 
-  it('on a phone, opens on the pages, as Tasks opens on its lists, with the first page open behind them', async () => {
+  it('on a phone, opens on the pages, with the first page open behind them', async () => {
     // Docs showed the page pane first, which is empty until the pages are read: the person saw an empty editor.
     onPhone()
     const story = garden()

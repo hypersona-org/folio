@@ -352,7 +352,7 @@ describe('Folio Slides', () => {
       expect(app.find('.pager-main').text()).toBe('Slide 2 of 2')
     })
 
-    it('opens on the decks, as Tasks opens on its lists, with the first deck open behind them', async () => {
+    it('opens on the decks, with the first deck open behind them', async () => {
       // Slides showed the deck pane first: before the decks were read it was empty.
       onPhone()
       const fake = new SlidesFake()

@@ -62,8 +62,8 @@ const naming = ref(false)
 const listName = ref('')
 const listField = ref<HTMLInputElement>()
 const problem = ref<string>()
-/** On a phone one pane shows at a time. */
-const pane = ref<'lists' | 'list' | 'todo'>('lists')
+/** On a phone one pane shows at a time. Tasks opens on the to-dos, with the lists behind the menu (round v263). */
+const pane = ref<'lists' | 'list' | 'todo'>('list')
 
 /** Board (the frame's default), List, Calendar or This week. Kept on this device, like a tab. */
 type View = 'board' | 'list' | 'calendar' | 'week'
@@ -487,6 +487,8 @@ function withoutEmpty(patch: Record<string, unknown>): Record<string, unknown> {
 }
 
 async function startList() {
+  // The field for the name is among the lists, which a phone hides behind the to-dos.
+  pane.value = 'lists'
   naming.value = true
   await nextTick()
   listField.value?.focus()
