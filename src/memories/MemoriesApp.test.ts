@@ -112,6 +112,8 @@ describe('the memories', () => {
     await page.get('textarea').setValue('Likes short answers.')
     await page.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true })
     await until(() => hub.body(iri) === '---\nname: answers\n---\nLikes short answers.', 'the correction')
+    expect(page.get('.mem-group li').text()).toContain('Likes short answers.')
+    expect(page.text()).not.toContain('name: answers')
   })
 
   it('does not store an empty text, nothing after Cancel, and nothing when the text is the same', async () => {
