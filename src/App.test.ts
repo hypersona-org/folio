@@ -1173,6 +1173,22 @@ describe('The board', () => {
     expect(board.get('.folio').classes()).toContain('phone-main')
   })
 
+  it.each([
+    ['the phone’s More menu', '.phone-bar button[aria-label="More"]'],
+    ['the More menu of a wide screen', '.more-button'],
+    ['the menu next to New', '.new-more'],
+  ])('puts the cursor in the name of a new list from %s, not back on the button', async (_, trigger) => {
+    const board = await connected()
+    await board.get(trigger).trigger('click')
+    const row = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(each => each.textContent.trim() === 'New list')
+    await until(() => row() !== undefined, 'the menu')
+    row()!.click()
+    await until(() => row() === undefined, 'the menu to close')
+    // The menu moves the focus a moment after it is gone.
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Name of the new list')
+  })
+
   it('has a chip per status for a phone, which shows one status at a time, and New adds to the one that shows', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 899px)', addEventListener: () => undefined, removeEventListener: () => undefined }))
     const board = await connected()
