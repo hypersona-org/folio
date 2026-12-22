@@ -1,9 +1,9 @@
 import { defineConfig } from '@vite-pwa/assets-generator/config'
 
 // The app icons of Folio, made from public/icons/folio.svg by `npm run icons`, next to it: folio-192.png and so on.
-// The maskable and Apple icons fill their square with the tile's own colour, so a mask of any shape cuts no corner.
+// The maskable and Apple icons fill their square with the tile's own white, so a mask of any shape cuts no corner.
 // Copy folio.svg, folio-apple-180.png and folio-192.png to public/icon.svg, apple-touch-icon.png and logo.png after.
-const background = '#6940a5'
+const background = '#ffffff'
 
 export default defineConfig({
   headLinkOptions: { preset: '2023' },
