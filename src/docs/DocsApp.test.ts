@@ -95,6 +95,13 @@ function refusing(fetchImpl: typeof fetch, kinds: string[]): typeof fetch {
   }
 }
 
+const reviewText = () => wrapper!.find('.review-text').text()
+
+/** Opens the suggestion at this place, from 1, with the steps of the review bar. */
+async function openSuggestion(place: number) {
+  for (let i = 0; i < place; i++) await wrapper!.find('.review-bar button[aria-label="Next suggestion"]').trigger('click')
+}
+
 const writes = (server: StandIn) => server.log.filter(line => !line.startsWith('GET') && !line.startsWith('HEAD') && !line.includes('/types/search'))
 
 describe('Folio Docs', () => {
@@ -103,13 +110,72 @@ describe('Folio Docs', () => {
     const page = wrapper!
     expect(page.find('.page-title').text()).toBe('Garden plan for spring')
     expect(page.find('.properties .mention').text()).toBe('Anna Peeters')
-    expect(page.findAll('.suggestion-card').map(c => c.find('.suggestion-label').text())).toEqual(['Replace', 'Add section'])
     expect(page.find('.tc-del').text()).toBe('before March')
     expect(page.find('ins.tc-ins').text()).toContain('in February')
     expect(page.find('.tc-ins-block').text()).toContain('Watering while I am in Lisbon')
-    expect(page.find('.who-here').text()).toContain('Claude suggested 2 changes')
-    expect(page.find('.access-manage').attributes('href')).toBe(`${BASE}/admin/apps`)
+    expect(reviewText()).toBe('Claude suggested 2 changes')
+    expect(page.find('aside.panel').exists()).toBe(false)
     expect(writes(server)).toEqual([])
+  })
+
+  it('says in the page menu where to see who can read and suggest, and opens it in Hypersona', async () => {
+    await openGarden()
+    await wrapper!.find('.more button[aria-label="More"]').trigger('click')
+    const access = wrapper!.find('.more-menu .menu-access')
+    expect(access.text()).toContain('Who can read and suggest')
+    expect(access.attributes()).toMatchObject({ role: 'menuitem', href: `${BASE}/admin/apps`, target: '_blank', rel: 'noopener' })
+  })
+
+  it('steps through the suggestions on the page, round and back, and Esc closes the open one', async () => {
+    const { server } = await openGarden()
+    const bar = wrapper!.find('.review-bar')
+    const step = (name: string) => bar.find(`button[aria-label="${name} suggestion"]`).trigger('click')
+    const open = () => wrapper!.find('.suggestion-popover').attributes('aria-label')
+    expect(bar.find('output').text()).toBe('')
+    await step('Next')
+    expect(open()).toBe('Suggested change: Replace')
+    expect(bar.find('output').text()).toBe('1 of 2')
+    await step('Next')
+    expect(open()).toBe('Suggested change: Add section')
+    expect(bar.find('output').text()).toBe('2 of 2')
+    await step('Next')
+    expect(bar.find('output').text()).toBe('1 of 2')
+    await step('Previous')
+    expect(open()).toBe('Suggested change: Add section')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await settle()
+    expect(wrapper!.find('.suggestion-popover').exists()).toBe(false)
+    expect(bar.find('output').text()).toBe('')
+    await step('Previous')
+    expect(open()).toBe('Suggested change: Add section')
+    expect(writes(server)).toEqual([])
+  })
+
+  it('accepts all suggestions from the bar, which goes once none is left', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { server, plan } = await openGarden()
+    expect(wrapper!.find('.review-all').text()).toBe('Accept all')
+    await wrapper!.find('.review-all').trigger('click')
+    await settle()
+    await vi.advanceTimersByTimeAsync(1000)
+    await settle()
+    expect(server.body(plan)).toContain('a new roof in February')
+    expect(server.body(plan)).toContain('Watering while I am in Lisbon')
+    expect(writes(server).filter(w => w.startsWith('DELETE'))).toHaveLength(2)
+    expect(wrapper!.find('.review-bar').exists()).toBe(false)
+  })
+
+  it('shows the words of a change that no longer fits, and accepts nothing for it', async () => {
+    const { server, plan } = await openGarden(40)
+    server.change(plan, { body: '# Garden plan\n\nThe shed roof waits until April.\n' })
+    for (let i = 0; i < 40 && !wrapper!.find('.ProseMirror').text().includes('April'); i++) await settle()
+    await settle()
+    await wrapper!.find('.review-bar button[aria-label="Next suggestion"]').trigger('click')
+    const popover = wrapper!.find('.suggestion-popover')
+    expect(popover.find('.stale').text()).toBe('The text this change was for is no longer in the page.')
+    expect(popover.text()).toContain('Replace: "before March" with "in February')
+    expect(popover.find('.primary').attributes('disabled')).toBeDefined()
+    expect(server.body(plan)).toBe('# Garden plan\n\nThe shed roof waits until April.\n')
   })
 
   it('opens the pages when Hypersona refuses the to-dos and decks, as with a grant from before Docs linked them', async () => {
@@ -237,13 +303,14 @@ describe('Folio Docs', () => {
     expect(server.body(plan)).toContain('a new roof in February, when Anna\'s spare tiles arrive.')
     expect(server.body(plan)).not.toContain('before March')
     expect(writes(server).filter(w => w.startsWith('DELETE'))).toHaveLength(1)
-    expect(wrapper!.findAll('.suggestion-card')).toHaveLength(1)
+    expect(reviewText()).toBe('Claude suggested 1 change')
+    expect(wrapper!.find('.review-all').text()).toBe('Accept')
   })
 
   it('accepts a new section after the paragraph it follows', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { server, plan } = await openGarden()
-    await wrapper!.findAll('.suggestion-card')[1]!.trigger('click')
+    await openSuggestion(2)
     await wrapper!.find('.suggestion-popover .primary').trigger('click')
     await settle()
     await vi.advanceTimersByTimeAsync(1000)
@@ -253,18 +320,19 @@ describe('Folio Docs', () => {
     expect(body.indexOf('Watering while I am in Lisbon')).toBeLessThan(body.indexOf('Beds'))
   })
 
-  it('marks the open suggestion in the list and in the page', async () => {
+  it('marks the open suggestion in the bar and in the page', async () => {
     await openGarden()
-    await wrapper!.findAll('.suggestion-card')[1]!.trigger('click')
+    await openSuggestion(2)
     await settle()
-    expect(wrapper!.findAll('.suggestion-card').map(c => c.classes('active'))).toEqual([false, true])
+    expect(wrapper!.find('.review-at').text()).toBe('2 of 2')
+    expect(wrapper!.find('.tc-del').classes()).not.toContain('tc-active')
     expect(wrapper!.find('.tc-ins-block').classes()).toContain('tc-active')
   })
 
   it('rejects a change without touching the page', async () => {
     const { server, plan } = await openGarden()
     const before = server.body(plan)
-    await wrapper!.findAll('.suggestion-card')[0]!.trigger('click')
+    await openSuggestion(1)
     const reject = wrapper!.findAll('.suggestion-popover button').find(b => b.text() === 'Reject')!
     await reject.trigger('click')
     await settle()
@@ -275,7 +343,7 @@ describe('Folio Docs', () => {
 
   it('replies to a change, in the suggestion for the agent to read', async () => {
     const { server } = await openGarden()
-    await wrapper!.findAll('.suggestion-card')[0]!.trigger('click')
+    await openSuggestion(1)
     await wrapper!.findAll('.suggestion-popover button').find(b => b.text() === 'Reply')!.trigger('click')
     await wrapper!.find('.popover-reply textarea').setValue('Only if the tiles are really free')
     await wrapper!.find('.popover-reply').trigger('submit')

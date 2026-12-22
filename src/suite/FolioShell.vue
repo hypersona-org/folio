@@ -215,7 +215,7 @@ function find(query: string): SwitcherGroup[] {
               </p>
             </PopoverContent>
           </Popover>
-          <span v-else-if="!($slots.crumb && index === trail.length - 1)" class="folio-crumb">{{ step }}</span>
+          <span v-else-if="!($slots.crumb && index === trail.length - 1)" class="folio-crumb" :class="{ 'is-here': index === trail.length - 1 }">{{ step }}</span>
         </template>
         <span class="folio-spacer" />
         <!-- A part's own controls for the open page, such as who is on it and its menu. -->

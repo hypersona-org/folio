@@ -16,15 +16,16 @@
 }
 
 .page-cover {
-  height: 120px;
+  height: 180px;
   overflow: hidden;
-  background: linear-gradient(90deg, #d1e8db, #fae5cc);
+  background: var(--f2-side);
 }
 
-.page-cover svg {
+.page-cover img {
   display: block;
   width: 100%;
-  height: 120px;
+  height: 100%;
+  object-fit: cover;
 }
 
 .page {
@@ -32,17 +33,32 @@
   padding: 36px var(--gutter, 64px) 0;
 }
 
+.page.plain {
+  padding-top: 48px;
+}
+
 .page-icon {
   position: absolute;
-  top: -34px;
-  left: var(--gutter, 64px);
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border: 4px solid var(--f2-bg);
-  border-radius: 15px;
-  background: var(--f2-green-bg);
+  top: -42px;
+  left: calc(var(--gutter, 64px) - 4px);
+  font-size: 60px;
+  line-height: 1;
+}
+
+/* The icon of the Inbox, Starred, Today and This week, before the name. */
+.page-smart {
+  display: inline;
+  margin: -5px 12px 0 0;
+  color: var(--f2-faint);
+  vertical-align: middle;
+}
+
+.list-nav-icon {
+  flex: none;
+  width: 16px;
+  font-size: 14px;
+  line-height: 16px;
+  text-align: center;
 }
 
 .folio .todos h1 {
@@ -68,25 +84,25 @@
   border-bottom: 1px solid var(--f2-line);
 }
 
-.view {
+.views .view {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 6px 8px 8px;
   border-bottom: 2px solid transparent;
+  border-radius: 0;
   color: var(--f2-muted);
   font: 400 14px/20px var(--f2-ui);
 }
 
-.view[aria-selected='true'] {
+.views .view[aria-selected='true'] {
   border-bottom-color: var(--f2-text);
   color: var(--f2-text);
   font-weight: 500;
 }
 
 .views-space,
-.column-space,
-.card-space {
+.column-space {
   flex: 1;
 }
 
@@ -140,7 +156,7 @@
 .folio .problem {
   margin-top: 12px;
   background: var(--f2-red-bg);
-  color: var(--f2-red);
+  color: var(--f2-red-text);
 }
 
 .folio .offline-line {
@@ -168,7 +184,7 @@
 .columns {
   display: flex;
   gap: 16px;
-  padding-top: 16px;
+  padding-top: 24px;
   padding-bottom: 8px;
   overflow-x: auto;
 }
@@ -192,6 +208,7 @@
 
 .band-columns {
   display: flex;
+  flex: 1;
   gap: 16px;
 }
 
@@ -202,8 +219,10 @@
   gap: 8px;
   min-width: 200px;
   max-width: 252px;
-  min-height: 120px;
-  border-radius: 10px;
+  min-height: 320px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #f9f9f7;
 }
 
 .column-more {
@@ -253,11 +272,11 @@
   white-space: nowrap;
 }
 
-.tag.red { background: var(--f2-red-bg); color: var(--f2-red); }
-.tag.green { background: var(--f2-green-bg); color: var(--f2-green); }
-.tag.orange { background: var(--f2-orange-bg); color: var(--f2-orange); }
+.tag.red { background: var(--f2-red-bg); color: var(--f2-red-text); }
+.tag.green { background: var(--f2-green-bg); color: var(--f2-green-text); }
+.tag.orange { background: var(--f2-orange-bg); color: var(--f2-orange-text); }
 .tag.blue { background: var(--f2-blue-bg); color: var(--f2-blue); }
-.tag.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow); }
+.tag.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow-text); }
 .tag.grey { background: var(--f2-hover); color: var(--f2-muted); }
 .tag.purple { background: #eae4f2; color: var(--f2-purple); }
 .tag.pink { background: #f4dfeb; color: var(--f2-pink); }
@@ -470,12 +489,16 @@
 .card-new {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--f2-line);
-  border-radius: 8px;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: var(--f2-bg);
-  box-shadow: 0 1px 3px rgb(15 15 13 / 6%);
+  box-shadow: 0 1px 2px rgb(15 15 15 / 0.08), 0 0 0 1px rgb(15 15 15 / 0.05);
+}
+
+.todo-card:hover {
+  box-shadow: 0 4px 12px rgb(15 15 15 / 0.09), 0 0 0 1px rgb(15 15 15 / 0.06);
 }
 
 .todo-card.current {
@@ -507,7 +530,7 @@
   flex: 1;
   min-width: 0;
   color: var(--f2-text);
-  font: 600 14px/20px var(--f2-ui);
+  font: 500 14px/20px var(--f2-ui);
   overflow-wrap: anywhere;
 }
 
@@ -515,23 +538,72 @@
   color: var(--f2-muted);
 }
 
+/* The button reaches past its circle, so the tick is easy to hit and the card keeps its measure. */
 .card-check {
   display: grid;
   flex: none;
   place-items: center;
+  margin: -6px -7px -7px;
+  padding: 7px;
+  border-radius: 50%;
+}
+
+.card-tick {
+  display: grid;
+  place-items: center;
   width: 18px;
   height: 18px;
-  margin-top: 1px;
-  border-radius: 9px;
+  border: 1.5px solid #8a8882;
+  border-radius: 50%;
+}
+
+.card-check:hover:not(:disabled) .card-tick {
+  border-color: var(--f2-green);
+  background: var(--f2-green-bg);
+}
+
+.card-check[aria-checked='true'] .card-tick,
+.card-check[aria-checked='true']:hover:not(:disabled) .card-tick {
+  border-color: var(--f2-green);
   background: var(--f2-green);
 }
 
-.card-tags {
+.card-star {
+  flex: none;
+  margin-top: 3px;
+  color: var(--f2-yellow);
+  line-height: 0;
+}
+
+.card-star path {
+  fill: currentColor;
+}
+
+/* One quiet line under the name: when it is due, its steps and its tags. */
+.card-details {
   display: flex;
   flex-wrap: wrap;
+  gap: 2px 12px;
+  padding-left: 26px;
+  color: var(--f2-faint);
+  font: 400 12px/18px var(--f2-ui);
+}
+
+.card-due {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 24px;
+  gap: 5px;
+  color: var(--f2-muted);
+}
+
+.card-due.soon {
+  color: var(--f2-orange-text);
+  font-weight: 500;
+}
+
+.card-tag {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .card-by {
@@ -540,24 +612,12 @@
 }
 
 .card-mark {
-  color: var(--f2-orange);
+  color: var(--f2-orange-text);
   font: 500 12px/17px var(--f2-ui);
 }
 
 .card-mark.mark-failed {
-  color: var(--f2-red);
-}
-
-.card-avatar {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--f2-bg);
-  border-radius: 12px;
-  background: var(--f2-text);
-  color: var(--f2-bg);
-  font: 600 10px/14px var(--f2-ui);
+  color: var(--f2-red-text);
 }
 
 .card-new input {
@@ -677,7 +737,7 @@
   }
 
   .folio .detail-title .star.on {
-    color: var(--f2-yellow);
+    color: var(--f2-yellow-text);
   }
 
   .folio .detail-title .star .icon {
@@ -979,7 +1039,7 @@
 }
 
 .week-day.late .week-name {
-  color: var(--f2-red);
+  color: var(--f2-red-text);
 }
 
 .folio .week .rows {
@@ -1020,11 +1080,35 @@
 
   .page {
     margin: 0;
-    padding: 36px 16px 0;
+    padding: 0 16px;
+  }
+
+  .page.plain {
+    padding-top: 8px;
+  }
+
+  /* A lower cover, with the icon over its edge. The Inbox and the smart lists start with their name. */
+  .page-cover {
+    height: 96px;
   }
 
   .page-icon {
-    left: 16px;
+    display: block;
+    position: relative;
+    top: auto;
+    left: -2px;
+    margin: -30px 0 8px;
+    font-size: 44px;
+  }
+
+  .page-smart {
+    display: none;
+  }
+
+  /* 44 px for a thumb around the same circle. */
+  .card-check {
+    margin: -12px -13px -13px;
+    padding: 13px;
   }
 
   /* On a phone the groups and their columns stack, each group under its name. */
@@ -1046,6 +1130,8 @@
     min-width: 0;
     max-width: none;
     min-height: 0;
+    padding: 0;
+    background: none;
   }
 
   /* The phone header (round v59, 496:9228): the lists, the name of this one, then search and the page's menu. */
@@ -1077,16 +1163,6 @@
 
   .folio .phone-bar .phone-space {
     flex: 1;
-  }
-
-  /* The page starts with its name: a phone has no room for the cover and the icon. */
-  .folio .todos .page-cover,
-  .folio .todos .page-icon {
-    display: none;
-  }
-
-  .folio .todos .page {
-    padding-top: 8px;
   }
 
   .folio .todos h1 {
@@ -1125,11 +1201,11 @@
     font-weight: 500;
   }
 
-  .folio .status-chip.chosen.red { background: var(--f2-red-bg); color: var(--f2-red); }
-  .folio .status-chip.chosen.green { background: var(--f2-green-bg); color: var(--f2-green); }
-  .folio .status-chip.chosen.orange { background: var(--f2-orange-bg); color: var(--f2-orange); }
+  .folio .status-chip.chosen.red { background: var(--f2-red-bg); color: var(--f2-red-text); }
+  .folio .status-chip.chosen.green { background: var(--f2-green-bg); color: var(--f2-green-text); }
+  .folio .status-chip.chosen.orange { background: var(--f2-orange-bg); color: var(--f2-orange-text); }
   .folio .status-chip.chosen.blue { background: var(--f2-blue-bg); color: var(--f2-blue); }
-  .folio .status-chip.chosen.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow); }
+  .folio .status-chip.chosen.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow-text); }
   .folio .status-chip.chosen.grey { background: var(--f2-hover); color: var(--f2-text); }
   .folio .status-chip.chosen.purple { background: #eae4f2; color: var(--f2-purple); }
   .folio .status-chip.chosen.pink { background: #f4dfeb; color: var(--f2-pink); }

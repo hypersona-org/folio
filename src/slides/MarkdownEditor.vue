@@ -17,8 +17,8 @@ const emit = defineEmits<{ 'update:modelValue': [value: string], 'cursor': [posi
 // Quiet Markdown colours in the Folio palette: headings bold, not underlined; syntax marks greyed.
 const folioHighlight = HighlightStyle.define([
   { tag: tags.heading, fontWeight: '700', color: '#37352f' },
-  { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: '#a5a29c' },
-  { tag: tags.comment, color: '#787774', fontStyle: 'italic' },
+  { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: '#6f6d68' },
+  { tag: tags.comment, color: '#5f5e5a', fontStyle: 'italic' },
   { tag: [tags.link, tags.url], color: '#5b4fe0' },
   { tag: tags.emphasis, fontStyle: 'italic' },
   { tag: tags.strong, fontWeight: '700' },

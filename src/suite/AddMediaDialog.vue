@@ -327,7 +327,7 @@ h2 {
 
 .esc {
   font: 500 12px/15px var(--folio-sans);
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .media-tabs {
@@ -339,7 +339,7 @@ h2 {
   flex: none;
   padding: 0 0 8px;
   border-radius: 0;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .tab[data-state='active'] {
@@ -391,7 +391,7 @@ h2 {
 
 .n {
   font: 400 12px/15px var(--folio-sans);
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .grid-side {
@@ -414,7 +414,7 @@ h2 {
 }
 
 .search::placeholder {
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .grid {
@@ -444,17 +444,17 @@ h2 {
   object-fit: cover;
   background: #e9e8e4;
   font: 600 12px/15px var(--folio-sans);
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .cell.on .picture {
-  outline: 2px solid #2e6fd8;
+  outline: 2px solid #5b4fe0;
   outline-offset: -2px;
 }
 
 .cell-name {
   font: 500 11px/13px var(--folio-sans);
-  color: #787774;
+  color: #5f5e5a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -466,7 +466,7 @@ h2 {
 
 .blank-video {
   background: #eaf0fb;
-  color: #2e6fd8;
+  color: #5b4fe0;
 }
 
 .blank-file {
@@ -477,7 +477,7 @@ h2 {
 .media-empty {
   margin: 8px 0;
   font: 400 13px/18px var(--folio-sans);
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .viewer {
@@ -526,7 +526,7 @@ dt {
   width: 76px;
   flex: none;
   font-weight: 500;
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 dd {
@@ -535,7 +535,7 @@ dd {
 
 .alt-label {
   font: 500 12px/15px var(--folio-sans);
-  color: #a5a29c;
+  color: #6f6d68;
 }
 
 .alt {
@@ -576,7 +576,7 @@ dd {
 }
 
 .drop:focus-within {
-  outline: 2px solid #2e6fd8;
+  outline: 2px solid #5b4fe0;
 }
 
 .drop-main {
@@ -586,7 +586,7 @@ dd {
 .drop-sub {
   margin: 0;
   font: 400 12px/17px var(--folio-sans);
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .failed {
@@ -608,12 +608,10 @@ dd {
   margin: 0;
   max-width: 470px;
   font: 400 12px/17px var(--folio-sans);
-  color: #787774;
+  color: #5f5e5a;
 }
 
-/* The frame's insert button is the deck's ink, darker than Folio's primary. */
 .insert {
-  background: #1f1b2e;
   font-weight: 600;
 }
 

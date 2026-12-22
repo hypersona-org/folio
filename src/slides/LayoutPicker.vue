@@ -119,7 +119,7 @@ onBeforeUnmount(() => {
 .pick-note {
   margin: 2px 0 12px;
   font-size: 12.5px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .layouts {
@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
 
 .layout:hover,
 .layout:focus-visible {
-  border-color: #2e6fd8;
+  border-color: #5b4fe0;
   background: #f5f8fe;
   outline: none;
 }
@@ -171,7 +171,7 @@ onBeforeUnmount(() => {
 
 .layout-note {
   font-size: 11.5px;
-  color: #787774;
+  color: #5f5e5a;
 }
 
 .pick-foot {
@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
   border-radius: 0 0 12px 12px;
   background: #fbfbfa;
   font-size: 12px;
-  color: #9b9a97;
+  color: #6f6d68;
 }
 
 .blank {
@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
   padding: 4px 0;
   border: 0;
   background: none;
-  color: #2e6fd8;
+  color: #5b4fe0;
   font: 500 14px var(--folio-sans);
   cursor: pointer;
 }

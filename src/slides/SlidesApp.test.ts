@@ -60,7 +60,7 @@ async function settle() {
 
 /**
  * Mounts Slides on `fake`. On a desktop a deck opens in the Markdown view, with the slide beside the editor (round
- * v129); most tests here check the Slides view, with its rail and panel, so `open` switches to it unless `view` says
+ * v129); most tests here check the Slides view, with its rail, so `open` switches to it unless `view` says
  * otherwise. A phone opens on the Slides view anyway.
  */
 async function open(fake: SlidesFake, view: 'slides' | 'markdown' = 'slides') {
@@ -101,7 +101,21 @@ async function showView(w: VueWrapper, name: 'Slides' | 'Markdown') {
 
 const vm = (w: VueWrapper) => w.vm as unknown as { settle: () => Promise<void>, refresh: () => Promise<void> }
 
-const titles = (w: VueWrapper) => w.findAll('.rail .title').map(t => t.text())
+/** The slides of the rail, by the name each one has for a screen reader. */
+const titles = (w: VueWrapper) => w.findAll('.rail .thumb').map(t => /^Slide \d+: (.*?)(, has suggestions)?$/.exec(t.attributes('aria-label')!)?.[1])
+
+/** Picks "Files and suggestions" in the deck's menu, or the item that hides them. */
+async function togglePanel(w: VueWrapper) {
+  await w.find('button.more[aria-label="More"]').trigger('click')
+  await settle()
+  const item = [...document.querySelectorAll<HTMLElement>('.deck-menu [role="menuitem"]')].find(each => /files and suggestions/i.test(each.textContent))
+  const said = item?.textContent.trim()
+  item?.click()
+  await settle()
+  return said
+}
+
+const SHED = { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' }
 
 describe('Folio Slides', () => {
   it('opens the deck an agent wrote over MCP, and shows its next change without a reload', async () => {
@@ -109,6 +123,7 @@ describe('Folio Slides', () => {
     const iri = fake.agentWrites(fake.root, AGENT_DECK)
     const app = await open(fake)
     expect(titles(app)).toEqual(['Allotment season 2027', 'Three beds this season'])
+    expect(await togglePanel(app)).toBe('Files and suggestions')
     expect(app.text()).toContain('Made by Claude')
     expect(app.text()).toContain('Marp format · 2 slides')
 
@@ -223,19 +238,24 @@ describe('Folio Slides', () => {
   it('shows a suggestion as a tracked change, and changes the deck only when the person accepts it', async () => {
     const fake = new SlidesFake()
     const iri = fake.agentWrites(fake.root, AGENT_DECK)
-    const suggestion = fake.agentSuggests(iri, { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' })
+    const suggestion = fake.agentSuggests(iri, SHED)
     const app = await open(fake)
-    expect(app.text()).toContain('Claude suggested 1 change')
-    expect(app.find('.suggestion .kicker').text()).toBe('Slide 2 · Add line')
+    expect(app.find('.suggestion-bar').text()).toContain('Claude suggested 1 change')
+    // The change is on slide 2: nothing to accept while slide 1 shows.
+    expect(app.find('.suggestion-bar .bar-accept').exists()).toBe(false)
+    await app.find('.suggestion-bar [aria-label="Next suggestion"]').trigger('click')
+    expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
+    expect(app.find('.suggestion-words').text()).toBe('Claude · Adds "Shed roof in February, when Anna\'s tiles arrive"')
     expect(app.findAll('.rail .rail-dot')).toHaveLength(1)
     expect(fake.resources.get(iri)!.body).not.toContain('Shed roof')
 
-    await app.find('.suggestion .accept').trigger('click')
+    await app.find('.suggestion-bar .bar-accept').trigger('click')
     await vm(app).settle()
     await settle()
     expect(fake.resources.get(iri)!.body).toContain('- Shed roof in February, when Anna\'s tiles arrive')
     expect(fake.resources.has(suggestion)).toBe(false)
-    expect(app.findAll('.suggestion')).toHaveLength(0)
+    expect(app.find('.suggestion-bar').exists()).toBe(false)
+    expect(app.findAll('.rail .rail-dot')).toHaveLength(0)
   })
 
   it('leaves the deck as it was when the person rejects a suggestion', async () => {
@@ -243,8 +263,8 @@ describe('Folio Slides', () => {
     const iri = fake.agentWrites(fake.root, AGENT_DECK)
     const suggestion = fake.agentSuggests(iri, { before: 'beans', after: 'peas' })
     const app = await open(fake)
-    expect(app.findAll('.suggestion')).toHaveLength(1)
-    await app.find('.suggestion .reject').trigger('click')
+    await app.findAll('.rail .thumb')[1]!.trigger('click')
+    await app.find('.suggestion-bar .bar-reject').trigger('click')
     await vm(app).settle()
     await settle()
     expect(fake.resources.get(iri)!.body).toBe(AGENT_DECK)
@@ -289,20 +309,69 @@ describe('Folio Slides', () => {
   it('says beside the slide that an agent suggested changes, and opens them in the Slides view (Figma v129)', async () => {
     const fake = new SlidesFake()
     const iri = fake.agentWrites(fake.root, AGENT_DECK)
-    fake.agentSuggests(iri, { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' })
+    fake.agentSuggests(iri, SHED)
     const app = await open(fake, 'markdown')
     expect(app.find('.split-suggest').text()).toContain('Claude suggested 1 change')
     await app.find('.split-suggest').trigger('click')
     await settle()
+    expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
+    expect(app.find('.suggestion-bar .bar-accept').exists()).toBe(true)
+    expect(app.find('.panel').exists()).toBe(false)
+  })
+
+  it('steps through the suggestions in the order of the slides, round and back', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    fake.agentSuggests(iri, SHED)
+    fake.agentSuggests(iri, { before: 'Start with the garlic.', after: 'Start with the onions.', author: 'Claude' })
+    fake.agentSuggests(iri, { before: '# Allotment season 2027', after: '# Allotment season 2028', author: 'Claude' })
+    const app = await open(fake)
+    const step = (name: string) => app.find(`.suggestion-bar [aria-label="${name} suggestion"]`).trigger('click')
+    const now = () => [app.find('.suggestion-bar output').text(), app.findAll('.rail .thumb').findIndex(t => t.attributes('aria-current') === 'true') + 1]
+    expect(now()).toEqual(['1 of 3', 1])
+    await step('Next')
+    expect(now()).toEqual(['2 of 3', 2])
+    await step('Next')
+    expect(now()).toEqual(['3 of 3', 2])
+    expect(app.find('.suggestion-words').text()).toContain('onions')
+    await step('Next')
+    expect(now()).toEqual(['1 of 3', 1])
+    await step('Previous')
+    expect(now()).toEqual(['3 of 3', 2])
+  })
+
+  it('says that a suggestion is out of date, and shows it in the panel', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    fake.agentSuggests(iri, { before: 'tomatoes', after: 'peas', author: 'Claude' })
+    const app = await open(fake)
+    expect(app.find('.suggestion-words').text()).toBe('Claude suggested 1 change, now out of date')
+    expect(app.find('.bar-accept').exists()).toBe(false)
+    await app.find('.bar-open').trigger('click')
+    expect(app.find('.panel .suggestion.stale').text()).toContain('The deck changed where this suggestion was.')
+  })
+
+  it('keeps the panel closed until the deck\'s menu opens it, also from the Markdown view', async () => {
+    const fake = new SlidesFake()
+    fake.agentWrites(fake.root, AGENT_DECK)
+    const app = await open(fake)
+    expect(app.find('.panel').exists()).toBe(false)
+    expect(await togglePanel(app)).toBe('Files and suggestions')
     expect(app.find('.panel').exists()).toBe(true)
-    expect(app.findAll('.suggestion')).toHaveLength(1)
+    expect(await togglePanel(app)).toBe('Hide files and suggestions')
+    expect(app.find('.panel').exists()).toBe(false)
+    await showView(app, 'Markdown')
+    expect(await togglePanel(app)).toBe('Files and suggestions')
+    expect(app.find('.rail').exists()).toBe(true)
+    expect(app.find('.panel').exists()).toBe(true)
   })
 
   it('goes to the slide a suggestion is on from its card or from the button that holds its words', async () => {
     const fake = new SlidesFake()
     const iri = fake.agentWrites(fake.root, AGENT_DECK)
-    fake.agentSuggests(iri, { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' })
+    fake.agentSuggests(iri, SHED)
     const app = await open(fake)
+    await togglePanel(app)
     expect(app.find('article.suggestion button.card-focus').exists()).toBe(true)
     expect(app.findAll('.rail .thumb')[0]!.attributes('aria-current')).toBe('true')
     await app.find('article.suggestion').trigger('click')
@@ -400,7 +469,7 @@ describe('Folio Slides', () => {
       onPhone()
       const fake = new SlidesFake()
       const iri = fake.agentWrites(fake.root, AGENT_DECK)
-      fake.agentSuggests(iri, { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' })
+      fake.agentSuggests(iri, SHED)
       const app = await open(fake)
       expect(app.find('.suggest-chip').text()).toContain('Claude suggested 1 change')
       await app.find('.suggest-chip').trigger('click')

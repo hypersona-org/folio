@@ -92,7 +92,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   border-radius: 6px;
   background: #f7f6f3;
   font-size: 12.5px;
-  color: #787774;
+  color: #5f5e5a;
   overflow-wrap: anywhere;
 }
 

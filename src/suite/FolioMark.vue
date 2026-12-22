@@ -1,13 +1,12 @@
 <script setup lang="ts">
-// The Folio icon, three tiles (v44 icon sheet 376:68, as drawn in v45 384:10970): Tasks, Docs and Slides.
+// The Folio mark of the approved signed-out frames (round v51, 457:8658): three cards, one for each part.
 withDefaults(defineProps<{ size?: number }>(), { size: 30 })
 </script>
 
 <template>
-  <svg class="folio-mark" :width="size" :height="size" viewBox="0 0 30 30" aria-hidden="true">
-    <rect x="0.15" y="0.15" width="29.7" height="29.7" rx="7.2" fill="#fff" stroke="#e9e9e7" stroke-width="0.3" />
-    <rect x="5.1" y="5.1" width="9" height="9" rx="2.4" fill="#6b4bc2" />
-    <rect x="15.3" y="5.1" width="9" height="9" rx="2.4" fill="#1e7666" />
-    <rect x="5.1" y="15.3" width="19.2" height="9" rx="2.4" fill="#b23a68" />
+  <svg class="folio-mark" :width="size" :height="size" viewBox="0 0 30 30" overflow="visible" aria-hidden="true">
+    <rect x="-9.3" y="-11.7" width="18.6" height="23.4" rx="4.2" fill="#b23a68" transform="translate(8.29 18.7) rotate(14)" />
+    <rect x="-9.3" y="-11.7" width="18.6" height="23.4" rx="4.2" fill="#1e7666" transform="translate(13.56 15.62) rotate(4)" />
+    <rect x="-9.3" y="-11.7" width="18.6" height="23.4" rx="4.2" fill="#6b4bc2" transform="translate(20.14 12.39) rotate(-8)" />
   </svg>
 </template>
