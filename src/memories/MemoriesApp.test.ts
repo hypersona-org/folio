@@ -212,8 +212,6 @@ describe('access to memories', () => {
     const page = await open('.mem-empty')
     expect(page.text()).toContain('Folio can’t see your memories yet')
     expect(page.find('.mem-text').exists()).toBe(false)
-    expect(page.get('.mem-notice').text()).toBe('We updated our privacy notice for this.')
-    expect(page.get('.mem-notice a').attributes('href')).toBe('/legal/privacy')
     await button(page, 'Let Folio show them').trigger('click')
     expect(suite.allowMemories).toHaveBeenCalledOnce()
     expect(suite.lose).not.toHaveBeenCalled()

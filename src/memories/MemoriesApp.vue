@@ -209,10 +209,6 @@ const finder: Finder = (query) => {
         <button class="mem-go" type="button" :disabled="suite.busy" @click="suite.allowMemories()">
           Let Folio show them
         </button>
-        <!-- The notice promises to say so before a change takes effect, and Folio uses no memories before this. -->
-        <p class="mem-notice">
-          We updated our <a href="/legal/privacy">privacy notice</a> for this.
-        </p>
       </section>
 
       <template v-else>
