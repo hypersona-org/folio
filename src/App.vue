@@ -153,10 +153,15 @@ onMounted(async () => {
       // The code is single use: take it out of the address bar before anything else happens. Hypersona sends every
       // part back to Folio's root; the part the person connected from opens again.
       const from = cameFrom()
+      const asked = askedMemoriesIn()
       window.history.replaceState(null, '', from === undefined ? window.location.pathname : PATHS[from])
       if (from !== undefined && props.part === undefined) config.value = { ...config.value, part: from, home: false }
       if (await finish(session.value, href) === 'denied') {
         note.value = 'Access wasn’t granted. Connect again when you’re ready.'
+      }
+      else {
+        const now = personaOf(session.value)?.id
+        keepUnfinished(asked !== undefined && now !== asked ? now : undefined)
       }
     }
     else {
@@ -178,6 +183,12 @@ onMounted(async () => {
 
 function open() {
   who.value = session.value ? personaOf(session.value) : undefined
+  if (who.value !== undefined && who.value.id === unfinished()) {
+    // Offered, not sent on: Back from Hypersona would otherwise bring the person straight there again.
+    note.value ??= `You picked ${who.value.name ?? 'another persona'} for your memories. The rest of Folio isn’t connected there yet. Connect to carry on.`
+    phase.value = 'welcome'
+    return
+  }
   phase.value = config.value && session.value && who.value ? 'ready' : 'welcome'
   if (phase.value === 'ready' && config.value !== undefined) {
     // Folio's home opens the part used last; the address says which, so a reload stays there.
@@ -216,10 +227,22 @@ function pastConnection(): boolean {
   return leaving || phase.value === 'welcome'
 }
 
+/**
+ * Ends a connection Hypersona no longer takes. The person may have turned Folio off there, so the memories kept on this
+ * device go, whichever part finds out. A change to one that was still waiting goes with them. Connect again goes back
+ * to the same persona.
+ */
+function endSession() {
+  const ending = session.value
+  if (config.value === undefined || ending === undefined) return
+  const on = who.value ?? personaOf(ending)
+  if (on !== undefined) void forgetMemories(clientFor(config.value, ending, on, props.fetch), props.sync).catch(() => undefined)
+  ending.disconnect({ keepPersona: true })
+}
+
 function lose(onScreen: boolean) {
   if (pastConnection()) return
-  // Connect again goes back to the same persona.
-  session.value?.disconnect({ keepPersona: true })
+  endSession()
   // With data on screen it stays, dimmed; with nothing to show yet, the person starts again.
   phase.value = onScreen ? 'lost' : 'welcome'
   if (!onScreen) {
@@ -291,7 +314,7 @@ function fail(error: unknown) {
     note.value = `That didn’t work: ${error instanceof Error ? error.message : String(error)}`
     return
   }
-  session.value?.disconnect({ keepPersona: true })
+  endSession()
   note.value = `That didn’t work: ${error instanceof Error ? error.message : String(error)}`
 }
 
@@ -319,6 +342,55 @@ function cameFrom(): FolioPartId | undefined {
   }
 }
 
+/** The persona a trip that asks for memories alone started in, kept as FROM_KEY is. */
+const ASKED_KEY = 'folio.connect.memories'
+
+function rememberAsk(personaId: string | undefined) {
+  try {
+    if (personaId === undefined) window.sessionStorage.removeItem(ASKED_KEY)
+    else window.sessionStorage.setItem(ASKED_KEY, personaId)
+  }
+  catch {
+    // No session storage: another persona picked there is not noticed, and Connect puts it right.
+  }
+}
+
+function askedMemoriesIn(): string | undefined {
+  try {
+    const asked = window.sessionStorage.getItem(ASKED_KEY) ?? undefined
+    window.sessionStorage.removeItem(ASKED_KEY)
+    return asked
+  }
+  catch {
+    return undefined
+  }
+}
+
+/**
+ * The approval page for memories lets the person pick another persona. Folio may then use memories there and nothing
+ * else, so no part opens until Connect has asked for the rest. Kept beside the session, for a reload and other tabs.
+ */
+const UNFINISHED_KEY = 'folio.connect.unfinished'
+
+function unfinished(): string | undefined {
+  try {
+    return storage()?.getItem(UNFINISHED_KEY) ?? undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
+function keepUnfinished(personaId: string | undefined) {
+  try {
+    if (personaId === undefined) storage()?.removeItem(UNFINISHED_KEY)
+    else storage()?.setItem(UNFINISHED_KEY, personaId)
+  }
+  catch {
+    // Not kept: the parts say what they miss, and Connect puts it right.
+  }
+}
+
 /** `ask` is Switch persona: Hypersona asks which persona, with the current one marked. */
 const connect = (persona?: 'ask', loginHint?: string) =>
   leave(session.value, persona === 'ask' ? { persona } : loginHint === undefined ? {} : { loginHint })
@@ -331,16 +403,20 @@ async function allowMemories() {
   // Both sessions keep one record: a refresh of the tokens that ends after the ask could drop the ask from it.
   await session.value?.fresh().catch(() => undefined)
   const asking = makeSession(config.value, window.location.origin, storage(), props.fetch, memoriesAccess())
-  await leave(asking, {})
+  await leave(asking, {}, who.value?.id)
 }
 
-/** Sends the browser to Hypersona, which sends the person back to this part. */
-async function leave(from: OAuthSession | undefined, how: StartOptions) {
+/**
+ * Sends the browser to Hypersona, which sends the person back to this part. `memoriesIn` is the persona in use when the
+ * trip asks for memories alone.
+ */
+async function leave(from: OAuthSession | undefined, how: StartOptions, memoriesIn?: string) {
   if (!from || busy.value) return
   busy.value = true
   note.value = undefined
   try {
     rememberPart()
+    rememberAsk(memoriesIn)
     const request = await from.start(how)
     leaving = true
     props.go(request.href)

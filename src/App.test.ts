@@ -227,6 +227,56 @@ describe('Connect', () => {
     expect(window.location.pathname).toBe('/memories')
   })
 
+  it('asks for the rest of Folio first when the person picked another persona for memories', async () => {
+    const board = await connected()
+    board.unmount()
+    let sent = ''
+    let allowed = false
+    const memories = () => {
+      app?.unmount()
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+        const search = String(input instanceof Request ? input.url : input).endsWith('/types/search')
+        return search && !allowed && String(init?.body).includes('#Memory') ? new Response(null, { status: 404 }) : server.fetch(input, init)
+      }
+      app = mount(App, { props: { fetch, store: server.store, remember: server.remember, go: (href: string) => sent = href, refreshMs: 0, sync: server.sync }, attachTo: document.body })
+      return app
+    }
+    address(`${ORIGIN}/memories`)
+    const page = memories()
+    await until(() => page.find('.mem-go').exists(), 'the ask card')
+    await page.get('.mem-go').trigger('click')
+    await until(() => sent !== '', 'the trip to Hypersona')
+
+    server.pick('persona-work', 'Work')
+    allowed = true
+    address(server.op.authorize(sent))
+    const back = memories()
+    await until(() => back.find('.so-note').exists(), 'the page before Connect')
+    expect(back.get('.so-note').text()).toBe('You picked Work for your memories. The rest of Folio isn’t connected there yet. Connect to carry on.')
+    expect(back.find('.mem').exists()).toBe(false)
+
+    // Another part, opened later, says the same instead of failing on what it may not read.
+    address(`${ORIGIN}/tasks`)
+    const tasks = memories()
+    await until(() => tasks.find('.so-note').exists(), 'the page before Connect, for Tasks')
+    expect(tasks.get('.so-note').text()).toContain('You picked Work for your memories.')
+
+    sent = ''
+    await tasks.get('button.connect').trigger('click')
+    await until(() => sent !== '', 'the second trip to Hypersona')
+    const pushed = server.op.pushed.get(new URL(sent).searchParams.get('request_uri')!)!
+    expect(pushed.get('login_hint')).toBe(`${BASE}/cid/persona-work`)
+    expect(JSON.parse(pushed.get('authorization_details')!)).toEqual(folioAccess().map(each => ({ type: 'https://hypersona.app/ns/rar#persona-data', ...each })))
+
+    address(server.op.authorize(sent))
+    const done = memories()
+    // The fixture keeps no storage for Work, so this looks at what Tasks asks for once it opens there.
+    const opened = `GET ${BASE}/p/persona-work/storage`
+    expect(server.sent).not.toContain(opened)
+    await until(() => server.sent.includes(opened), 'Tasks opening in Work')
+    expect(done.text()).not.toContain('You picked Work')
+  })
+
   it('says what went wrong when it cannot start', async () => {
     const broken = mount(App, { props: { fetch: async () => new Response('{}'), store: server.store, remember: server.remember, refreshMs: 0 } })
     await until(() => broken.find('.so-note').exists())
@@ -910,6 +960,32 @@ describe('Losing and ending the connection', () => {
     const back = open()
     await until(() => back.find('.welcome').exists())
     expect(back.get('.so-note').text()).toBe('Folio Tasks lost its connection. Connect again to carry on.')
+  })
+
+  it.each(['tasks', 'memories'])('forgets the memories on this device when the person turned Folio off in Hypersona and %s opens', async (part) => {
+    await connected()
+    app!.unmount()
+    const kept = `hypersona ${JSON.stringify([BASE, PERSONA, 'https://hypersona.org/shapehub/notes/1.1.0#Memory', 'Memories'])}`
+    await server.device.set(kept, '{}')
+    server.expired = true
+    address(`${ORIGIN}/${part}`)
+    const back = open()
+    await until(() => back.find('.so-note').exists(), 'the page before Connect')
+    await until(() => !server.device.values.has(kept), 'the memories gone')
+    expect(back.get('.so-note').text()).toContain('lost its connection')
+  })
+
+  it('forgets them too when the connection ends while Folio is open', async () => {
+    const board = await connected()
+    const kept = `hypersona ${JSON.stringify([BASE, PERSONA, 'https://hypersona.org/shapehub/notes/1.1.0#Memory', 'Memories'])}`
+    await server.device.set(kept, '{}')
+    await server.device.set('to-dos', '{}')
+    server.expired = true
+    document.dispatchEvent(new Event('visibilitychange'))
+    await until(() => board.find('.lost-card').exists(), 'the lost connection shown')
+    await until(() => !server.device.values.has(kept), 'the memories gone')
+    // Connect again carries on with the rest, so that stays.
+    expect(server.device.values.has('to-dos')).toBe(true)
   })
 
   it('disconnects from the persona menu and forgets the session, and the memories Folio kept on this device', async () => {
