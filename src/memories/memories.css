@@ -53,6 +53,8 @@
 .mem-empty h2 { font: 700 22px/28px var(--f2-display); }
 .mem-empty p { max-width: 400px; color: var(--f2-muted); font-size: 15px; line-height: 23px; }
 .mem .mem-empty .mem-go { height: 42px; margin-top: 14px; padding: 0 20px; border-radius: 10px; }
+.mem-empty .mem-notice { margin-top: 6px; font-size: 13px; line-height: 20px; }
+.mem-notice a { color: var(--f2-agent); font-weight: 600; text-decoration: underline; }
 .mem-pic { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 8px; border-radius: 16px; background: var(--f2-agent-bg); color: var(--f2-agent); }
 
 .mem-toast { display: flex; position: fixed; bottom: 28px; left: calc(50% + 124px); z-index: 12; gap: 16px; padding: 12px 18px; border-radius: 12px; background: #251540; color: #fff; font-weight: 500; white-space: nowrap; transform: translateX(-50%); box-shadow: 0 12px 32px -12px rgb(37 21 64 / 60%); }
