@@ -96,6 +96,14 @@ describe('Connect', () => {
     expect(welcome.find('.so-note').exists()).toBe(false)
   })
 
+  it('shows Folio’s home at /memories, which has no welcome of its own', async () => {
+    address(`${ORIGIN}/memories`)
+    const welcome = open()
+    await until(() => welcome.find('.welcome').exists())
+    expect(welcome.get('h1').text()).toBe('Your work, in a place you own.')
+    expect(document.title).toBe('Folio Memories')
+  })
+
   it('shows Tasks’ own welcome at /tasks', async () => {
     address(`${ORIGIN}/tasks`)
     const welcome = open()
@@ -128,6 +136,7 @@ describe('Connect', () => {
       'https://hypersona.org/shapehub/todo@1.4.0#Status',
       'https://hypersona.org/shapehub/docs@1.0.0#Document',
       'https://hypersona.org/shapehub/docs@1.0.0#Deck',
+      'https://hypersona.org/shapehub/notes@1.1.0#Memory',
     ]))
     const todo = details.find(detail => detail.datatypes.includes('https://hypersona.org/shapehub/todo@1.4.0#Todo'))!
     expect(todo.actions).toEqual(['read', 'create', 'modify', 'delete'])
@@ -861,11 +870,14 @@ describe('Losing and ending the connection', () => {
     expect(back.get('.so-note').text()).toBe('Folio Tasks lost its connection. Connect again to carry on.')
   })
 
-  it('disconnects from the persona menu and forgets the session', async () => {
+  it('disconnects from the persona menu and forgets the session, and the memories Folio kept on this device', async () => {
     const board = await connected()
+    const kept = `hypersona ${JSON.stringify([BASE, PERSONA, 'https://hypersona.org/shapehub/notes/1.1.0#Memory', 'Memories'])}`
+    await server.device.set(kept, '{}')
     await board.get('.persona-switch').trigger('click')
     await board.get('.menu-danger').trigger('click')
     expect(board.find('.welcome').exists()).toBe(true)
+    await until(() => !server.device.values.has(kept), 'the memories gone')
     const again = open()
     await until(() => again.find('.welcome').exists())
   })
@@ -1450,7 +1462,7 @@ describe('The suite', () => {
   it('shows an app this copy does not serve as not available', async () => {
     const board = await connected()
     expect(board.findAll('.folio-apps a')).toHaveLength(0)
-    expect(board.findAll('.folio-apps .unavailable').map(each => each.text())).toEqual(['Docs', 'Slides'])
+    expect(board.findAll('.folio-apps .unavailable').map(each => each.text())).toEqual(['Docs', 'Slides', 'Memories'])
   })
 
   it('connects to the persona another app handed over, and takes it out of the address', async () => {

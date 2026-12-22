@@ -218,6 +218,7 @@ button.folio-nav:hover,
 .folio-tile.purple { background: var(--f2-purple); }
 .folio-tile.green { background: var(--f2-green); }
 .folio-tile.pink { background: var(--f2-pink); }
+.folio-tile.violet { background: var(--f2-agent); }
 .folio-tile.green-soft { background: var(--f2-green-bg); }
 .folio-tile.grey { background: var(--f2-hover); }
 
@@ -699,6 +700,7 @@ button.folio-nav:hover,
 .switcher-tile.purple { background: #6940a5; }
 .switcher-tile.green { background: #0f7b6c; }
 .switcher-tile.pink { background: #ad1a72; }
+.switcher-tile.violet { background: #5b4fe0; }
 
 .switcher-tile.plus {
   background: var(--muted);

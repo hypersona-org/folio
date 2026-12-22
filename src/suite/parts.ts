@@ -2,16 +2,17 @@ import type { AccessRequest } from '@hypersona-org/sdk'
 import { statusShape } from '@/generated/status'
 import { todoShape } from '@/generated/todo'
 import { docsAccess } from '@/docs/access'
+import { MEMORY } from '@/memories/memory'
 import { SLIDES_ACCESS } from '@/slides/access'
 
 /**
  * The apps of the suite. Folio is one app at one address with one client and one consent: Tasks at `/tasks`, Docs
- * at `/docs` and Slides at `/slides`; `/` is Folio's home. Chronicle is an app of its own at its own address
+ * at `/docs`, Slides at `/slides` and Memories at `/memories`; `/` is Folio's home. Chronicle is an app of its own at its own address
  * (hypersona-org/chronicle); it is listed here so the pages can link to it.
  */
-export type PartId = 'tasks' | 'docs' | 'slides' | 'chronicle'
+export type PartId = 'tasks' | 'docs' | 'slides' | 'memories' | 'chronicle'
 
-export const PART_IDS: readonly PartId[] = ['tasks', 'docs', 'slides', 'chronicle']
+export const PART_IDS: readonly PartId[] = ['tasks', 'docs', 'slides', 'memories', 'chronicle']
 
 export interface Part {
   /** The name the person sees, also the client's name on the consent screen. */
@@ -49,6 +50,13 @@ export const PARTS: Record<PartId, Part> = {
     background: '#ffffff',
     access: SLIDES_ACCESS,
   },
+  memories: {
+    name: 'Folio Memories',
+    folio: true,
+    background: '#ffffff',
+    // Memories are sensitive: Hypersona marks them on the approval page, and the other parts work without them.
+    access: [{ datatypes: [MEMORY], actions: ['read', 'create', 'modify', 'delete'] }],
+  },
   chronicle: {
     name: 'Chronicle',
     folio: false,
@@ -63,13 +71,13 @@ export function isPartId(value: unknown): value is PartId {
 }
 
 /** The parts this app serves, and the path each opens at. */
-export const FOLIO_PARTS = ['tasks', 'docs', 'slides'] as const satisfies readonly PartId[]
+export const FOLIO_PARTS = ['tasks', 'docs', 'slides', 'memories'] as const satisfies readonly PartId[]
 export type FolioPartId = typeof FOLIO_PARTS[number]
 
-export const PATHS: Record<FolioPartId, string> = { tasks: '/tasks', docs: '/docs', slides: '/slides' }
+export const PATHS: Record<FolioPartId, string> = { tasks: '/tasks', docs: '/docs', slides: '/slides', memories: '/memories' }
 
 /**
- * What an address opens: `/tasks`, `/docs` and `/slides` and below are those parts. Every other address is Folio's
+ * What an address opens: `/tasks`, `/docs`, `/slides` and `/memories` and below are those parts. Every other address is Folio's
  * home: the landing page before Connect, and after it the part the person used last (lastPart).
  */
 export function partOf(pathname: string): FolioPartId | 'home' {
@@ -116,7 +124,7 @@ export function isFolioPart(value: unknown): value is FolioPartId {
 }
 
 /** Why Folio asks, on the consent screen. Hypersona refuses a request whose authorization details name more than one purpose. */
-export const FOLIO_PURPOSE = 'Keep your to-dos, docs and slide decks, with their pictures and files, in your persona, mention the people you keep, and show the changes your agents suggest'
+export const FOLIO_PURPOSE = 'Keep your to-dos, docs and slide decks, with their pictures and files, in your persona, mention the people you keep, and show the changes your agents suggest and what your assistants remember about you'
 
 type Action = AccessRequest['actions'][number]
 const ORDER: readonly Action[] = ['read', 'create', 'modify', 'delete', 'discover']

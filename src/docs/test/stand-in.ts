@@ -84,6 +84,8 @@ export class StandIn {
     Object.assign(stored, values, { version: stored.version + 1, modified: ++this.clock })
   }
 
+  /** Kinds the person did not let the app read: a search for one answers not found, as the server does. */
+  readonly refused = new Set<string>()
   /** While true, every request fails as a network failure does. */
   offline = false
 
@@ -113,6 +115,7 @@ export class StandIn {
     if (url === SEARCH && method === 'POST') {
       // As on the server: the groups are ANDed, and an inner array is a group whose kinds are ORed.
       const wanted = (JSON.parse(text ?? '{}') as Record<string, (string | string[])[]>)[CONFORMS_TO] ?? []
+      if (wanted.flat().some(kind => this.refused.has(kind))) return problem(404)
       const items = [...this.resources.entries()]
         .filter(([, r]) => r.kind === 'file' && wanted.every(group => [group].flat().some(kind => r.conformsTo.some(held => compatibleWith(kind, held)))))
         .map(([iri]) => this.item(iri))

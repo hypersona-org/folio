@@ -14,7 +14,7 @@ export interface Config {
    */
   clientId?: string
   /**
-   * Which part of Folio this page is: it follows the address (`/tasks`, `/docs`, `/slides`). At any other address it is
+   * Which part of Folio this page is: it follows the address (`/tasks`, `/docs`, `/slides`, `/memories`). At any other address it is
    * the part used last, and `home` says the address was Folio's home, which shows the landing page before Connect.
    */
   part: FolioPartId
@@ -80,7 +80,7 @@ function weatherOf(value: unknown): Config['weather'] {
 /**
  * Folio is one client: unless told otherwise its id is the address of the client metadata document it serves
  * (`/client.json`), and Hypersona sends the person back to its root. It asks for the kinds of all its parts at once,
- * so one consent covers Tasks, Docs and Slides.
+ * so one consent covers Tasks, Docs, Slides and Memories.
  */
 export function makeSession(config: Config, origin: string, store: SessionStore | undefined, fetchImpl?: typeof fetch): OAuthSession {
   return new OAuthSession({

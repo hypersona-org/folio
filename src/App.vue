@@ -13,6 +13,7 @@ import { PARTS, PATHS, isFolioPart, keepLastPart } from '@/suite/parts'
 import type { Suite } from '@/suite/suite'
 import { SUITE } from '@/suite/suite'
 import { moveToNewVersion } from '@/suite/version'
+import { forgetMemories } from '@/memories/memory'
 import TasksApp from '@/tasks/TasksApp.vue'
 import SignedOut from '@/signed-out/SignedOut.vue'
 import { legalName } from '@/legal/path'
@@ -42,6 +43,7 @@ const ROOTS: Record<FolioPartId, Component> = {
   docs: chunk(() => import('@/docs/DocsApp.vue')),
   // Marp and CodeMirror load only on the slides host.
   slides: chunk(() => import('@/slides/SlidesApp.vue')),
+  memories: chunk(() => import('@/memories/MemoriesApp.vue')),
 }
 
 const props = withDefaults(defineProps<{
@@ -337,6 +339,8 @@ async function connect(persona?: 'ask', loginHint?: string) {
 }
 
 function disconnect() {
+  // Memories are sensitive: whichever part this is, none stays on this device. The part itself clears its own.
+  if (client.value !== undefined && config.value?.part !== 'memories') void forgetMemories(client.value, props.sync).catch(() => undefined)
   forgets.splice(0).forEach(forget => void forget())
   session.value?.disconnect()
   who.value = undefined
@@ -376,7 +380,7 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
 <template>
   <div class="app" :class="[`part-${config?.part ?? 'tasks'}`, { 'folio-part': phase !== 'welcome' && (config === undefined ? connecting : partInfo.folio) }]">
     <LegalPage v-if="phase === 'legal'" :name="legal ?? ''" :part="config?.part ?? 'tasks'" :config="config" />
-    <SignedOut v-else-if="phase === 'welcome'" :config="config" :part="config?.home ? 'home' : config?.part ?? 'tasks'" :note="note" :busy="busy" @connect="connect()" />
+    <SignedOut v-else-if="phase === 'welcome'" :config="config" :part="config?.home || config?.part === 'memories' ? 'home' : config?.part ?? 'tasks'" :note="note" :busy="busy" @connect="connect()" />
     <component
       :is="root"
       v-else-if="(phase === 'ready' || phase === 'lost') && config && session && who && client"
@@ -385,7 +389,7 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
       :session="session"
       :client="client"
       :persona="who"
-      v-bind="config.part === 'tasks' ? tasksOptions : config.part === 'docs' ? { sync: props.sync } : {}"
+      v-bind="config.part === 'tasks' ? tasksOptions : config.part === 'docs' || config.part === 'memories' ? { sync: props.sync } : {}"
     />
     <BoardSkeleton v-else-if="connecting && (config?.part ?? 'tasks') === 'tasks'" />
     <p v-else class="starting" role="status" :aria-label="`Opening ${partInfo.name}`" />
