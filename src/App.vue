@@ -156,12 +156,16 @@ onMounted(async () => {
       const asked = askedMemoriesIn()
       window.history.replaceState(null, '', from === undefined ? window.location.pathname : PATHS[from])
       if (from !== undefined && props.part === undefined) config.value = { ...config.value, part: from, home: false }
+      const left = personaOf(session.value)
       if (await finish(session.value, href) === 'denied') {
         note.value = 'Access wasn’t granted. Connect again when you’re ready.'
       }
       else {
         const now = personaOf(session.value)?.id
         keepUnfinished(asked !== undefined && now !== asked ? now : undefined)
+        // The memories of the persona Folio leaves go from this device: once Folio works in another one, it cannot find
+        // out that the person took the access to them back.
+        if (left !== undefined && left.id !== now) void forgetMemories(clientFor(config.value, session.value, left, props.fetch), props.sync).catch(() => undefined)
       }
     }
     else {
@@ -185,7 +189,8 @@ function open() {
   who.value = session.value ? personaOf(session.value) : undefined
   if (who.value !== undefined && who.value.id === unfinished()) {
     // Offered, not sent on: Back from Hypersona would otherwise bring the person straight there again.
-    note.value ??= `You picked ${who.value.name ?? 'another persona'} for your memories. The rest of Folio isn’t connected there yet. Connect to carry on.`
+    const { name } = who.value
+    note.value ??= `You picked ${name ?? 'another persona'} for your memories. Connect Folio to ${name ?? 'it'} to carry on.`
     phase.value = 'welcome'
     return
   }
@@ -243,9 +248,11 @@ function endSession() {
 function lose(onScreen: boolean) {
   if (pastConnection()) return
   endSession()
-  // With data on screen it stays, dimmed; with nothing to show yet, the person starts again.
-  phase.value = onScreen ? 'lost' : 'welcome'
-  if (!onScreen) {
+  // With data on screen it stays, dimmed; with nothing to show yet, the person starts again. Memories do not stay: their
+  // copy on this device is gone, so the page could not keep a change made on it.
+  const stays = onScreen && config.value?.part !== 'memories'
+  phase.value = stays ? 'lost' : 'welcome'
+  if (!stays) {
     note.value = `${partInfo.value.name} lost its connection. Connect again to carry on.`
   }
 }

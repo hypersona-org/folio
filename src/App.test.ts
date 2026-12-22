@@ -252,7 +252,7 @@ describe('Connect', () => {
     address(server.op.authorize(sent))
     const back = memories()
     await until(() => back.find('.so-note').exists(), 'the page before Connect')
-    expect(back.get('.so-note').text()).toBe('You picked Work for your memories. The rest of Folio isn’t connected there yet. Connect to carry on.')
+    expect(back.get('.so-note').text()).toBe('You picked Work for your memories. Connect Folio to Work to carry on.')
     expect(back.find('.mem').exists()).toBe(false)
 
     // Another part, opened later, says the same instead of failing on what it may not read.
@@ -986,6 +986,39 @@ describe('Losing and ending the connection', () => {
     await until(() => !server.device.values.has(kept), 'the memories gone')
     // Connect again carries on with the rest, so that stays.
     expect(server.device.values.has('to-dos')).toBe(true)
+  })
+
+  it('forgets the memories of a persona when the person switches Folio to another one', async () => {
+    const board = await connected()
+    const kept = `hypersona ${JSON.stringify([BASE, PERSONA, 'https://hypersona.org/shapehub/notes/1.1.0#Memory', 'Memories'])}`
+    await server.device.set(kept, '{}')
+    let sent = ''
+    board.unmount()
+    app = mount(App, { props: { fetch: server.fetch, store: server.store, remember: server.remember, go: (href: string) => sent = href, refreshMs: 0, sync: server.sync }, attachTo: document.body })
+    const there = app
+    await until(() => there.find('.persona-switch').exists(), 'Tasks open')
+    await there.get('.persona-switch').trigger('click')
+    await there.findAll('button').find(button => button.text().startsWith('Switch persona'))!.trigger('click')
+    await until(() => sent !== '', 'the trip to Hypersona')
+    expect(server.device.values.has(kept)).toBe(true)
+    server.pick('persona-work', 'Work')
+    address(server.op.authorize(sent))
+    open()
+    await until(() => !server.device.values.has(kept), 'the memories of Personal gone')
+  })
+
+  it('leaves the Memories page when the connection ends there, so no change is taken that it cannot keep', async () => {
+    const tasks = await connected()
+    tasks.unmount()
+    address(`${ORIGIN}/memories`)
+    const page = open()
+    await until(() => page.find('.mem-empty').exists(), 'the memories, none yet')
+    expect(page.text()).toContain('Nothing remembered yet')
+    server.expired = true
+    document.dispatchEvent(new Event('visibilitychange'))
+    await until(() => page.find('.so-note').exists() || page.find('.folio.lost').exists(), 'the lost connection shown')
+    expect(page.find('.mem').exists()).toBe(false)
+    expect(page.get('.so-note').text()).toBe('Folio Memories lost its connection. Connect again to carry on.')
   })
 
   it('disconnects from the persona menu and forgets the session, and the memories Folio kept on this device', async () => {
