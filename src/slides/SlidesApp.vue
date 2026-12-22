@@ -829,7 +829,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
         <div v-else class="body">
           <SlideRail v-if="!phone && !split" :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(undefined, $event)" />
 
-          <section class="stage" aria-label="Slide">
+          <section class="stage" :aria-label="phone && mode === 'slides' ? undefined : 'Slide'">
             <div v-if="!phone" class="toolbar">
               <Tabs v-model="mode" class="segmented">
                 <TabsList aria-label="View" class="bg-[#e9e8e4]">
@@ -862,25 +862,26 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
             </div>
 
             <template v-if="mode === 'slides'">
-              <div class="slide-room">
-                <div class="slide-card" @touchstart.passive="onSlideTouchStart" @touchend.passive="onSlideTouchEnd">
-                  <SlideFrame :css="shown.css" :slide="shown.slides[current]" :media="media" :marks="marks" :label="`Slide ${current + 1}`" />
+              <!-- On a phone the strip stands under the slide with small slides of its own, so the region "Slide" ends before it. -->
+              <div class="shown-slide" :role="phone ? 'region' : undefined" :aria-label="phone ? 'Slide' : undefined">
+                <div class="slide-room">
+                  <div class="slide-card" @touchstart.passive="onSlideTouchStart" @touchend.passive="onSlideTouchEnd">
+                    <SlideFrame :css="shown.css" :slide="shown.slides[current]" :media="media" :marks="marks" :label="`Slide ${current + 1}`" />
+                  </div>
                 </div>
-              </div>
-              <SuggestionBar
-                v-if="!phone && pending.length > 0"
-                :item="reviewing"
-                :at="reviewingAt"
-                :count="inOrder.length"
-                :stale="preview.stale.length"
-                :agent="agentName"
-                @accept="reviewing && accept(reviewing.suggestion)"
-                @reject="reviewing && reject(reviewing.suggestion)"
-                @step="step"
-                @open="panelOpen = true"
-              />
-              <template v-if="phone">
-                <div class="pager">
+                <SuggestionBar
+                  v-if="!phone && pending.length > 0"
+                  :item="reviewing"
+                  :at="reviewingAt"
+                  :count="inOrder.length"
+                  :stale="preview.stale.length"
+                  :agent="agentName"
+                  @accept="reviewing && accept(reviewing.suggestion)"
+                  @reject="reviewing && reject(reviewing.suggestion)"
+                  @step="step"
+                  @open="panelOpen = true"
+                />
+                <div v-if="phone" class="pager">
                   <Button variant="outline" size="icon-lg" class="pager-step" aria-label="Previous slide" :disabled="current === 0" @click="go(-1)">
                     ‹
                   </Button>
@@ -892,8 +893,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                     ›
                   </Button>
                 </div>
-                <SlideRail strip :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(current)" />
-              </template>
+              </div>
+              <SlideRail v-if="phone" strip :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(current)" />
               <div class="notes">
                 <label class="notes-label" for="speaker-notes">Speaker notes</label>
                 <textarea
@@ -1866,6 +1867,10 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     max-width: none;
   }
 
+  .shown-slide {
+    display: contents;
+  }
+
   .stage > .notes {
     flex: none;
     width: auto;
@@ -1960,6 +1965,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     overflow: visible;
     gap: 14px;
     padding: 16px;
+  }
+
+  .shown-slide {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
 
   /* In the Markdown view the slide being edited shows above the editor, not a long scroll below it. */
