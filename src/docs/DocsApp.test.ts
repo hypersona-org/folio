@@ -586,6 +586,19 @@ describe('Folio Docs', () => {
       expect(writes(server).filter(w => [...todos, other].some(t => w.endsWith(t)))).toEqual([])
     })
 
+    it('names the lists in the folder Hypersona made for to-dos, which has another title (THU-1220)', async () => {
+      await openGarden(0, [], ({ server, todos }) => {
+        const home = server.folder(server.root, 'Todos')
+        server.homes.set(TODO, home)
+        const kitchen = server.folder(home, 'Kitchen')
+        for (const todo of todos) server.resources.get(todo)!.parent = kitchen
+        server.resources.get(todos[1]!)!.parent = home
+      })
+      for (let i = 0; i < 40 && !wrapper!.find('.linked-todo .todo-list').exists(); i++) await settle()
+      expect(wrapper!.findAll('.linked-todo').map(row => row.find('.todo-list').text())).toEqual(['Kitchen', 'Inbox', 'Kitchen', 'Kitchen'])
+      expect(wrapper!.findAll('.linked-list').map(list => list.text())).toEqual(['Kitchen· 3 linked', 'Inbox· 1 linked'])
+    })
+
     it('links another deck in place of the one the page had', async () => {
       const { server, plan, deck, otherDeck } = await openLinked()
       await wrapper!.find('.more .icon-button').trigger('click')

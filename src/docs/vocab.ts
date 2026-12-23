@@ -30,5 +30,5 @@ export const XSD_DATETIME = 'http://www.w3.org/2001/XMLSchema#dateTime'
 
 /** The container the app keeps its folders and pages in, at the storage root. */
 export const HOME = 'Docs'
-/** The container Folio Tasks keeps its lists in, at the storage root. */
+/** The title of the folder Folio Tasks keeps its lists in when Hypersona has no home folder for to-dos yet. */
 export const TASKS_HOME = 'To-dos'
