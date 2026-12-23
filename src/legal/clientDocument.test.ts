@@ -51,6 +51,7 @@ describe('the site the build writes for GitHub Pages', () => {
         tasks: 'https://folio.hypersona.org/tasks',
         docs: 'https://folio.hypersona.org/docs',
         slides: 'https://folio.hypersona.org/slides',
+        memories: 'https://folio.hypersona.org/memories',
         chronicle: 'https://chronicle.hypersona.org',
       },
     })
@@ -67,7 +68,7 @@ describe('the site the build writes for GitHub Pages', () => {
   })
 
   it('answers the pages the app shows, the legal ones among them', () => {
-    expect(PAGES).toEqual(expect.arrayContaining(['docs', 'slides', ...LEGAL.map(document => `legal/${document.slug}`)]))
+    expect(PAGES).toEqual(expect.arrayContaining(['docs', 'slides', 'memories', ...LEGAL.map(document => `legal/${document.slug}`)]))
   })
 
   it.each([
