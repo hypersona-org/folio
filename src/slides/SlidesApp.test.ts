@@ -410,7 +410,7 @@ describe('Folio Slides', () => {
 
   describe('the ways to present', () => {
     async function pick(app: VueWrapper, name: string) {
-      await app.find('button[aria-label="More ways to show the slides"]').trigger('click')
+      await app.find('button[aria-label="Choose how to show it"]').trigger('click')
       await settle()
       const item = [...document.querySelectorAll<HTMLElement>('.present-menu [role="menuitem"]')].find(each => each.textContent.startsWith(name))
       item!.click()
