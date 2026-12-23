@@ -4,6 +4,9 @@ import { authorsOf } from '@hypersona-org/sdk'
 import type { Item } from '@/notebook'
 import { isDone } from '@/notebook'
 
+/** Where Folio keeps on the device who wrote the to-dos, of one persona at a time. */
+export const WRITERS_KEY = 'folio.writers'
+
 /** What Folio knows about who wrote one to-do. */
 interface Known {
   /** The client id of the app or assistant that added it. Empty: the person did, with no app. Null: Hypersona names nobody. */
@@ -50,10 +53,13 @@ export class Writers {
   })
 
   private readonly options: WritersOptions
-  private readonly key: string
+  /** Whose to-dos these are: what the device kept for another persona is not used. */
+  private readonly of: string
   private readonly queue = new Map<string, Item>()
   /** To-dos Hypersona refused to answer about: not asked again on this page. */
   private readonly refused = new Set<string>()
+  /** The question under way for each to-do, as `questionOf` words it. */
+  private readonly asking = new Map<string, string>()
   private busy = 0
   private pausedUntil = 0
   private naming = false
@@ -61,7 +67,7 @@ export class Writers {
 
   constructor(options: WritersOptions) {
     this.options = options
-    this.key = `folio.writers:${options.issuer}:${options.persona}`
+    this.of = `${options.issuer} ${options.persona}`
     this.restore()
   }
 
@@ -84,7 +90,8 @@ export class Writers {
     this.queue.clear()
     for (const item of items) {
       const resource = item.entity.resource
-      if (resource === undefined || this.refused.has(resource)) continue
+      // Until a change is stored, Hypersona still names who wrote the to-do before it.
+      if (resource === undefined || item.pending || this.refused.has(resource) || this.asking.get(resource) === questionOf(item)) continue
       const known = this.state.known[resource]
       // Open again: who finishes it next is a new question.
       if (known?.done !== undefined && !isDone(item)) delete known.done
@@ -97,7 +104,7 @@ export class Writers {
   /** Forgets everything on this device, as when the person disconnects. */
   forget(): void {
     this.close()
-    this.options.remember?.removeItem(this.key)
+    this.options.remember?.removeItem(WRITERS_KEY)
   }
 
   close(): void {
@@ -123,18 +130,19 @@ export class Writers {
       void this.lookUp(resource, item).finally(() => {
         this.busy -= 1
         this.pump()
-        if (this.busy === 0) {
-          this.save()
-          this.nameThem()
-        }
+        this.nameThem()
+        if (this.busy === 0) this.save()
       })
     }
   }
 
   private async lookUp(resource: string, item: Item): Promise<void> {
+    const question = questionOf(item)
+    this.asking.set(resource, question)
     try {
       const response = await this.options.authorized(resource, { method: 'HEAD', cache: 'no-store' })
-      if (this.stopped) return
+      // The to-do was finished or opened again meanwhile, and that question has its own answer.
+      if (this.stopped || this.asking.get(resource) !== question) return
       if (response.ok) {
         const { created, modified } = authorsOf(response.headers)
         const added = this.state.known[resource]?.added ?? (created === undefined ? null : created.app ?? '')
@@ -154,6 +162,9 @@ export class Writers {
     catch {
       // No network, or the connection ended: the board says so itself.
       this.pause()
+    }
+    finally {
+      if (this.asking.get(resource) === question) this.asking.delete(resource)
     }
   }
 
@@ -183,7 +194,8 @@ export class Writers {
 
   private restore(): void {
     try {
-      const kept = JSON.parse(this.options.remember?.getItem(this.key) ?? '{}') as { known?: Record<string, Known>, names?: Record<string, string> }
+      const kept = JSON.parse(this.options.remember?.getItem(WRITERS_KEY) ?? '{}') as { of?: string, known?: Record<string, Known>, names?: Record<string, string> }
+      if (kept.of !== this.of) return
       this.state.known = kept.known ?? {}
       this.state.names = kept.names ?? {}
     }
@@ -197,12 +209,17 @@ export class Writers {
     const known = Object.entries(this.state.known).slice(-KEPT)
     if (known.length === 0) return
     try {
-      this.options.remember?.setItem(this.key, JSON.stringify({ known: Object.fromEntries(known), names: this.state.names }))
+      this.options.remember?.setItem(WRITERS_KEY, JSON.stringify({ of: this.of, known: Object.fromEntries(known), names: this.state.names }))
     }
     catch {
       // Storage is full or closed: then it lasts this page only.
     }
   }
+}
+
+/** What is asked about a to-do: who added it, and once it is done who finished it then. */
+function questionOf(item: Item): string {
+  return isDone(item) ? `done ${finishedAt(item)}` : 'open'
 }
 
 function finishedAt(item: Item): string {
@@ -211,11 +228,11 @@ function finishedAt(item: Item): string {
 
 /**
  * True when the last change is the one that finished the to-do, so who made that change finished it. The to-do says when
- * it was finished, and that must be when it was last stored. Folio always writes that time; a to-do without one was
- * finished by another app, and the last to change it is taken for it.
+ * it was finished, and that must be when it was last stored. Without that time nobody is named: the last to change it
+ * may have changed something else.
  */
 function storedAsFinished(at: string, lastModified: string | null): boolean {
-  return at === '' || Math.abs(Date.parse(at) - Date.parse(lastModified ?? '')) <= CLOSE
+  return Math.abs(Date.parse(at) - Date.parse(lastModified ?? '')) <= CLOSE
 }
 
 /** The apps and assistants of Hypersona's catalog by client id, which a card names in the address of its logo. */

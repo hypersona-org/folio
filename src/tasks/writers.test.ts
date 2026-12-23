@@ -3,7 +3,7 @@ import type { Todo } from '@/generated/todo'
 import type { Item } from '@/notebook'
 import { ACCESS_TOKEN } from '@/test/sdk/fake-op'
 import { BASE, PERSONA, Server, until } from '@/test/server'
-import { Writers } from './writers'
+import { Writers, WRITERS_KEY } from './writers'
 
 const CLAUDE = 'https://claude.ai/oauth/mcp-oauth-client-metadata'
 const CHATGPT = 'https://chatgpt.com/oauth/client.json'
@@ -66,12 +66,12 @@ describe('Who wrote a to-do', () => {
     writers.want(all)
     await until(() => writers.words(addedByClaude) !== undefined, 'the names')
     await settled()
-    expect(all.map(item => writers.words(item))).toEqual(['Done by Claude', 'Done by Claude', undefined, 'Added by Claude'])
+    expect(all.map(item => writers.words(item))).toEqual(['Done by Claude', 'Added by ChatGPT', undefined, 'Added by Claude'])
   })
 
   it('asks again who finished a to-do that was open in between', async () => {
     const { server, writers } = setUp()
-    const item = todo(server, { created: OWN, modified: CLAUDE, at: NOON }, finished())
+    const item = todo(server, { created: OWN, modified: CLAUDE, at: NOON }, finished(NOON))
     writers.want([item])
     await until(() => writers.words(item) === 'Done by Claude', 'Claude')
     const reopened: Item = { ...item, entity: { ...item.entity, data: { ...item.entity.data, actionStatus: 'PotentialActionStatus' } } }
@@ -80,6 +80,48 @@ describe('Who wrote a to-do', () => {
     server.writers.set(item.key, { created: OWN, modified: CHATGPT, at: NOON })
     writers.want([item])
     await until(() => writers.words(item) === 'Done by ChatGPT', 'ChatGPT')
+  })
+
+  it('does not ask about a to-do while its change is not stored yet', async () => {
+    const { server, asked, writers } = setUp()
+    const item = todo(server, { created: CLAUDE, modified: CLAUDE, at: NOON }, finished(NOON))
+    writers.want([{ ...item, pending: true }])
+    await settled()
+    expect(asked()).toBe(0)
+    server.writers.set(item.key, { created: CLAUDE, modified: OWN, at: NOON })
+    writers.want([item])
+    await until(() => writers.words(item) !== undefined, 'the name')
+    expect(writers.words(item)).toBe('Added by Claude')
+  })
+
+  it('asks the same thing once while the answer is under way, and keeps the answer to the newest question', async () => {
+    const { server, asked, writers } = setUp()
+    const item = todo(server, { created: OWN, modified: CLAUDE, at: NOON })
+    const done: Item = { ...item, entity: { ...item.entity, data: { ...item.entity.data, ...finished(NOON) } } }
+    let first = () => {}
+    server.hold = async (_url, init) => {
+      if (init.method === 'HEAD' && asked() === 1) await new Promise<void>(resolve => first = resolve)
+    }
+    writers.want([item])
+    writers.want([item])
+    expect(asked()).toBe(1)
+    writers.want([done])
+    await until(() => writers.words(done) === 'Done by Claude', 'the newest answer')
+    first()
+    await settled()
+    expect(writers.words(done)).toBe('Done by Claude')
+    expect(asked()).toBe(2)
+  })
+
+  it('does not use what the device kept for another persona', async () => {
+    const { server, open, writers } = setUp()
+    const item = todo(server, { created: CLAUDE })
+    writers.want([item])
+    await until(() => writers.words(item) !== undefined, 'the name')
+    await settled()
+    const kept = server.remembered.get(WRITERS_KEY)!
+    server.remembered.set(WRITERS_KEY, kept.replace(PERSONA, 'another-persona'))
+    expect(open().words(item)).toBeUndefined()
   })
 
   it('asks once per to-do on a device, a few at a time, and forgets it all on a disconnect', async () => {
@@ -141,7 +183,7 @@ describe('Who wrote a to-do', () => {
 
   it('starts over when what the device kept cannot be read', () => {
     const { server, open } = setUp()
-    server.remembered.set(`folio.writers:${BASE}:${PERSONA}`, '{')
+    server.remembered.set(WRITERS_KEY, '{')
     expect(open().words(todo(server, { created: CLAUDE }))).toBeUndefined()
   })
 })

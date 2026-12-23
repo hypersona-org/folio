@@ -14,6 +14,7 @@ import type { Suite } from '@/suite/suite'
 import { SUITE } from '@/suite/suite'
 import { moveToNewVersion } from '@/suite/version'
 import TasksApp from '@/tasks/TasksApp.vue'
+import { WRITERS_KEY } from '@/tasks/writers'
 import SignedOut from '@/signed-out/SignedOut.vue'
 import { legalName } from '@/legal/path'
 
@@ -338,6 +339,8 @@ async function connect(persona?: 'ask', loginHint?: string) {
 
 function disconnect() {
   forgets.splice(0).forEach(forget => void forget())
+  // Tasks keeps this, and Folio may have opened on another part.
+  memory()?.removeItem(WRITERS_KEY)
   session.value?.disconnect()
   who.value = undefined
   note.value = undefined
