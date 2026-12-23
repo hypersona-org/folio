@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { slideFor, within } from './moves'
 import SlideFrame from './SlideFrame.vue'
 import type { ShownMedia } from './render'
 
@@ -11,32 +12,23 @@ import type { ShownMedia } from './render'
 const props = defineProps<{ css: string, slides: readonly string[], media: ReadonlyMap<string, ShownMedia>, start: number }>()
 const emit = defineEmits<{ close: [at: number] }>()
 
-const at = ref(Math.min(Math.max(props.start, 0), Math.max(props.slides.length - 1, 0)))
+const at = ref(within(props.start, props.slides.length))
 const stage = ref<HTMLElement>()
 const label = computed(() => `Slide ${at.value + 1} of ${props.slides.length}`)
 
 function go(step: number) {
-  at.value = Math.min(Math.max(at.value + step, 0), props.slides.length - 1)
+  at.value = within(at.value + step, props.slides.length)
 }
 
 function onKey(event: KeyboardEvent) {
-  if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(event.key)) {
-    event.preventDefault()
-    go(1)
-  }
-  else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(event.key)) {
-    event.preventDefault()
-    go(-1)
-  }
-  else if (event.key === 'Home') {
-    at.value = 0
-  }
-  else if (event.key === 'End') {
-    at.value = props.slides.length - 1
-  }
-  else if (event.key === 'Escape') {
+  if (event.key === 'Escape') {
     close()
+    return
   }
+  const to = slideFor(event.key, at.value, props.slides.length)
+  if (to === undefined) return
+  event.preventDefault()
+  at.value = to
 }
 
 function close() {

@@ -4,7 +4,7 @@ Tasks, docs and slides with no backend of their own, on [Hypersona](https://hype
 
 - **Tasks** (`/tasks`): lists and boards with your own statuses, a calendar and this week, steps, tags and notes.
 - **Docs** (`/docs`): pages in Markdown, edited as rich text. Claude suggests edits as tracked changes; nothing changes until you accept.
-- **Slides** (`/slides`): decks in Markdown (Marp), with pictures, videos and files from your persona. Claude drafts the next slide.
+- **Slides** (`/slides`): decks in Markdown (Marp), with pictures, videos and files from your persona. Claude drafts the next slide. Present full screen, or with the presenter view: notes, the next slide and a timer in Folio, and the slides in a second window for the big screen.
 
 Folio is one app with one consent: connect once and Tasks, Docs and Slides all open. `/` shows the landing page before you connect, and the app you used last after.
 
