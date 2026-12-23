@@ -30,7 +30,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/literata": "^5.3.1",
     "@fontsource/instrument-serif": "^5.3.1",
-    "@hypersona-org/sdk": "0.14.0",
+    "@hypersona-org/sdk": "0.14.1",
     "@lezer/highlight": "^1.2.5",
     "@marp-team/marp-core": "^5.0.2",
     "@marp-team/marpit-svg-polyfill": "^2.1.0",
