@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.0](https://github.com/hypersona-org/folio/compare/v1.1.0...v1.2.0) (2026-12-23)
+
+
+### Features
+
+* **memories:** show what assistants remember, and let the person correct it (THU-1163) ([#53](https://github.com/hypersona-org/folio/issues/53)) ([27e40e0](https://github.com/hypersona-org/folio/commit/27e40e0e6db4d2b64f059cd9494014f4bee1cb8d))
+* **slides:** presenter view with notes, next slide and a timer (THU-717) ([#60](https://github.com/hypersona-org/folio/issues/60)) ([9a7b537](https://github.com/hypersona-org/folio/commit/9a7b53765653d1c55f321ca8dff0d194c0770dc0))
+* **tasks:** say which assistant or app added or finished a to-do (THU-530) ([#59](https://github.com/hypersona-org/folio/issues/59)) ([eb4bfe3](https://github.com/hypersona-org/folio/commit/eb4bfe3f62e912c97c15d0d4b2681a571803d2c6))
+
 ## [1.1.0](https://github.com/hypersona-org/folio/compare/v1.0.0...v1.1.0) (2026-12-23)
 
 
