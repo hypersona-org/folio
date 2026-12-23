@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.1.0](https://github.com/hypersona-org/folio/compare/v1.0.0...v1.1.0) (2026-12-23)
+
+
+### Features
+
+* **tasks:** open on the to-dos on a phone, not on the menu ([#52](https://github.com/hypersona-org/folio/issues/52)) ([06f2099](https://github.com/hypersona-org/folio/commit/06f20990a36652eb7eb6dfdec13d9286b89a38ca))
+* **ui:** blue buttons, one logo, and calmer Tasks, Docs and Slides ([#51](https://github.com/hypersona-org/folio/issues/51)) ([96ba278](https://github.com/hypersona-org/folio/commit/96ba278bcb28e7739d8ad435607d0901f4a9a193))
+
+
+### Bug Fixes
+
+* **deps:** move to @hypersona-org/sdk 0.14.1, so offline changes in a second tab are kept ([#54](https://github.com/hypersona-org/folio/issues/54)) ([73b2383](https://github.com/hypersona-org/folio/commit/73b2383c7d10da785f77803f40d79d71ab014494))
+* **docs:** name the list of a to-do in the folder Hypersona made for to-dos (THU-1220) ([#55](https://github.com/hypersona-org/folio/issues/55)) ([710509a](https://github.com/hypersona-org/folio/commit/710509af4556a8e5a85e67e62586ca9ef0e5ff9f))
+* **ui:** fewer snags in Tasks, Docs and Slides, and plainer words ([#49](https://github.com/hypersona-org/folio/issues/49)) ([3ab626e](https://github.com/hypersona-org/folio/commit/3ab626e625d441b6803c8348fa5f8f20a2a13a2f))
+
 ## 1.0.0 (2026-12-18)
 
 
