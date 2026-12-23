@@ -73,7 +73,8 @@ export class Network implements OnlineDetector {
 }
 
 export class Server {
-  readonly op = new FakeOp({ par: true, clientId: `${ORIGIN}/client.json`, idClaims: { name: 'Personal' } })
+  private readonly opOptions: ConstructorParameters<typeof FakeOp>[0] & object = { par: true, clientId: `${ORIGIN}/client.json`, idClaims: { name: 'Personal' } }
+  readonly op = new FakeOp(this.opOptions)
   /** What `/config.json` says: by default only the Hypersona service, as an older container wrote it. */
   config: Record<string, unknown> = { issuer: BASE }
   /** Set to refuse the app's token from now on, as after its hour has passed. */
@@ -145,6 +146,11 @@ export class Server {
     const response = await this.op.fetch(input, init)
     const wrote = init.method === 'HEAD' ? this.writers.get(url) : undefined
     return wrote === undefined || !response.ok ? response : signed(response, wrote)
+  }
+
+  /** The person picks another persona on the next approval pages. */
+  pick(id: string, name: string) {
+    Object.assign(this.opOptions, { subject: `${BASE}/cid/${id}`, idClaims: { name } })
   }
 
   /** The storage root's children, as the app's own token lists them. */

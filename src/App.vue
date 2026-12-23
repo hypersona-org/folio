@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import { computed, defineAsyncComponent, provide, reactive, ref, shallowRef, onBeforeUnmount, onMounted } from 'vue'
-import type { OAuthSession, PersonaChangedDetail, Remembered, SessionStore } from '@hypersona-org/sdk'
+import type { OAuthSession, PersonaChangedDetail, Remembered, SessionStore, StartOptions } from '@hypersona-org/sdk'
 import { PERSONA_CHANGED_EVENT } from '@hypersona-org/sdk'
 import BoardSkeleton from '@/components/BoardSkeleton.vue'
 import type { OpenOptions } from '@/notebook'
@@ -9,10 +9,11 @@ import { LostAccess } from '@/notebook'
 import type { Config, Persona } from '@/session'
 import { clientFor, finish, isCallback, loadConfig, makeSession, persona as personaOf } from '@/session'
 import type { FolioPartId } from '@/suite/parts'
-import { PARTS, PATHS, isFolioPart, keepLastPart } from '@/suite/parts'
+import { PARTS, PATHS, isFolioPart, keepLastPart, memoriesAccess } from '@/suite/parts'
 import type { Suite } from '@/suite/suite'
 import { SUITE } from '@/suite/suite'
 import { moveToNewVersion } from '@/suite/version'
+import { forgetMemories } from '@/memories/memory'
 import TasksApp from '@/tasks/TasksApp.vue'
 import { WRITERS_KEY } from '@/tasks/writers'
 import SignedOut from '@/signed-out/SignedOut.vue'
@@ -43,6 +44,7 @@ const ROOTS: Record<FolioPartId, Component> = {
   docs: chunk(() => import('@/docs/DocsApp.vue')),
   // Marp and CodeMirror load only on the slides host.
   slides: chunk(() => import('@/slides/SlidesApp.vue')),
+  memories: chunk(() => import('@/memories/MemoriesApp.vue')),
 }
 
 const props = withDefaults(defineProps<{
@@ -152,10 +154,19 @@ onMounted(async () => {
       // The code is single use: take it out of the address bar before anything else happens. Hypersona sends every
       // part back to Folio's root; the part the person connected from opens again.
       const from = cameFrom()
+      const asked = askedMemoriesIn()
       window.history.replaceState(null, '', from === undefined ? window.location.pathname : PATHS[from])
       if (from !== undefined && props.part === undefined) config.value = { ...config.value, part: from, home: false }
+      const left = personaOf(session.value)
       if (await finish(session.value, href) === 'denied') {
         note.value = 'Access wasn’t granted. Connect again when you’re ready.'
+      }
+      else {
+        const now = personaOf(session.value)?.id
+        keepUnfinished(asked !== undefined && now !== asked ? now : undefined)
+        // The memories of the persona Folio leaves go from this device: once Folio works in another one, it cannot find
+        // out that the person took the access to them back.
+        if (left !== undefined && left.id !== now) void forgetMemories(clientFor(config.value, session.value, left, props.fetch), props.sync).catch(() => undefined)
       }
     }
     else {
@@ -177,6 +188,13 @@ onMounted(async () => {
 
 function open() {
   who.value = session.value ? personaOf(session.value) : undefined
+  if (who.value !== undefined && who.value.id === unfinished()) {
+    // Offered, not sent on: Back from Hypersona would otherwise bring the person straight there again.
+    const { name } = who.value
+    note.value ??= `You picked ${name ?? 'another persona'} for your memories. Connect Folio to ${name ?? 'it'} to carry on.`
+    phase.value = 'welcome'
+    return
+  }
   phase.value = config.value && session.value && who.value ? 'ready' : 'welcome'
   if (phase.value === 'ready' && config.value !== undefined) {
     // Folio's home opens the part used last; the address says which, so a reload stays there.
@@ -215,13 +233,27 @@ function pastConnection(): boolean {
   return leaving || phase.value === 'welcome'
 }
 
+/**
+ * Ends a connection Hypersona no longer takes. The person may have turned Folio off there, so the memories kept on this
+ * device go, whichever part finds out. A change to one that was still waiting goes with them. Connect again goes back
+ * to the same persona.
+ */
+function endSession() {
+  const ending = session.value
+  if (config.value === undefined || ending === undefined) return
+  const on = who.value ?? personaOf(ending)
+  if (on !== undefined) void forgetMemories(clientFor(config.value, ending, on, props.fetch), props.sync).catch(() => undefined)
+  ending.disconnect({ keepPersona: true })
+}
+
 function lose(onScreen: boolean) {
   if (pastConnection()) return
-  // Connect again goes back to the same persona.
-  session.value?.disconnect({ keepPersona: true })
-  // With data on screen it stays, dimmed; with nothing to show yet, the person starts again.
-  phase.value = onScreen ? 'lost' : 'welcome'
-  if (!onScreen) {
+  endSession()
+  // With data on screen it stays, dimmed; with nothing to show yet, the person starts again. Memories do not stay: their
+  // copy on this device is gone, so the page could not keep a change made on it.
+  const stays = onScreen && config.value?.part !== 'memories'
+  phase.value = stays ? 'lost' : 'welcome'
+  if (!stays) {
     note.value = `${partInfo.value.name} lost its connection. Connect again to carry on.`
   }
 }
@@ -290,7 +322,7 @@ function fail(error: unknown) {
     note.value = `That didn’t work: ${error instanceof Error ? error.message : String(error)}`
     return
   }
-  session.value?.disconnect({ keepPersona: true })
+  endSession()
   note.value = `That didn’t work: ${error instanceof Error ? error.message : String(error)}`
 }
 
@@ -318,14 +350,82 @@ function cameFrom(): FolioPartId | undefined {
   }
 }
 
+/** The persona a trip that asks for memories alone started in, kept as FROM_KEY is. */
+const ASKED_KEY = 'folio.connect.memories'
+
+function rememberAsk(personaId: string | undefined) {
+  try {
+    if (personaId === undefined) window.sessionStorage.removeItem(ASKED_KEY)
+    else window.sessionStorage.setItem(ASKED_KEY, personaId)
+  }
+  catch {
+    // No session storage: another persona picked there is not noticed, and Connect puts it right.
+  }
+}
+
+function askedMemoriesIn(): string | undefined {
+  try {
+    const asked = window.sessionStorage.getItem(ASKED_KEY) ?? undefined
+    window.sessionStorage.removeItem(ASKED_KEY)
+    return asked
+  }
+  catch {
+    return undefined
+  }
+}
+
+/**
+ * The approval page for memories lets the person pick another persona. Folio may then use memories there and nothing
+ * else, so no part opens until Connect has asked for the rest. Kept beside the session, for a reload and other tabs.
+ */
+const UNFINISHED_KEY = 'folio.connect.unfinished'
+
+function unfinished(): string | undefined {
+  try {
+    return storage()?.getItem(UNFINISHED_KEY) ?? undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
+function keepUnfinished(personaId: string | undefined) {
+  try {
+    if (personaId === undefined) storage()?.removeItem(UNFINISHED_KEY)
+    else storage()?.setItem(UNFINISHED_KEY, personaId)
+  }
+  catch {
+    // Not kept: the parts say what they miss, and Connect puts it right.
+  }
+}
+
 /** `ask` is Switch persona: Hypersona asks which persona, with the current one marked. */
-async function connect(persona?: 'ask', loginHint?: string) {
-  if (!session.value || busy.value) return
+const connect = (persona?: 'ask', loginHint?: string) =>
+  leave(session.value, persona === 'ask' ? { persona } : loginHint === undefined ? {} : { loginHint })
+
+/**
+ * Asks for memories alone, in the persona in use. The connection stays as it is until Hypersona answers, and after a no.
+ */
+async function allowMemories() {
+  if (config.value === undefined) return
+  // Both sessions keep one record: a refresh of the tokens that ends after the ask could drop the ask from it.
+  await session.value?.fresh().catch(() => undefined)
+  const asking = makeSession(config.value, window.location.origin, storage(), props.fetch, memoriesAccess())
+  await leave(asking, {}, who.value?.id)
+}
+
+/**
+ * Sends the browser to Hypersona, which sends the person back to this part. `memoriesIn` is the persona in use when the
+ * trip asks for memories alone.
+ */
+async function leave(from: OAuthSession | undefined, how: StartOptions, memoriesIn?: string) {
+  if (!from || busy.value) return
   busy.value = true
   note.value = undefined
   try {
     rememberPart()
-    const request = await session.value.start(persona === 'ask' ? { persona } : loginHint === undefined ? {} : { loginHint })
+    rememberAsk(memoriesIn)
+    const request = await from.start(how)
     leaving = true
     props.go(request.href)
   }
@@ -338,6 +438,8 @@ async function connect(persona?: 'ask', loginHint?: string) {
 }
 
 function disconnect() {
+  // Memories are sensitive: whichever part this is, none stays on this device. The part itself clears its own.
+  if (client.value !== undefined && config.value?.part !== 'memories') void forgetMemories(client.value, props.sync).catch(() => undefined)
   forgets.splice(0).forEach(forget => void forget())
   // Tasks keeps this, and Folio may have opened on another part.
   memory()?.removeItem(WRITERS_KEY)
@@ -365,6 +467,7 @@ const suite = reactive({
     if (!pastConnection()) fail(error)
   },
   connect: () => void connect(),
+  allowMemories: () => void allowMemories(),
   another: () => void connect('ask'),
   manage,
   disconnect,
@@ -379,7 +482,7 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
 <template>
   <div class="app" :class="[`part-${config?.part ?? 'tasks'}`, { 'folio-part': phase !== 'welcome' && (config === undefined ? connecting : partInfo.folio) }]">
     <LegalPage v-if="phase === 'legal'" :name="legal ?? ''" :part="config?.part ?? 'tasks'" :config="config" />
-    <SignedOut v-else-if="phase === 'welcome'" :config="config" :part="config?.home ? 'home' : config?.part ?? 'tasks'" :note="note" :busy="busy" @connect="connect()" />
+    <SignedOut v-else-if="phase === 'welcome'" :config="config" :part="config?.home || config?.part === 'memories' ? 'home' : config?.part ?? 'tasks'" :note="note" :busy="busy" @connect="connect()" />
     <component
       :is="root"
       v-else-if="(phase === 'ready' || phase === 'lost') && config && session && who && client"
@@ -388,7 +491,7 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
       :session="session"
       :client="client"
       :persona="who"
-      v-bind="config.part === 'tasks' ? tasksOptions : config.part === 'docs' ? { sync: props.sync } : {}"
+      v-bind="config.part === 'tasks' ? tasksOptions : config.part === 'docs' || config.part === 'memories' ? { sync: props.sync } : {}"
     />
     <BoardSkeleton v-else-if="connecting && (config?.part ?? 'tasks') === 'tasks'" />
     <p v-else class="starting" role="status" :aria-label="`Opening ${partInfo.name}`" />

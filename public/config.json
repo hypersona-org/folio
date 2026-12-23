@@ -5,6 +5,7 @@
     "tasks": "http://localhost:5180/tasks",
     "docs": "http://localhost:5180/docs",
     "slides": "http://localhost:5180/slides",
+    "memories": "http://localhost:5180/memories",
     "chronicle": "http://localhost:5183"
   }
 }

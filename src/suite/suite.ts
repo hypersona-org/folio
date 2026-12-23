@@ -26,6 +26,8 @@ export interface Suite {
   fail: (error: unknown) => void
   /** Connect again, to the same persona. */
   connect: () => void
+  /** Asks Hypersona to let Folio see memories too, in the same persona. */
+  allowMemories: () => void
   /** Switch persona: Hypersona asks which one. */
   another: () => void
   /** Opens Hypersona's page for this app. */

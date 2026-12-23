@@ -238,9 +238,10 @@ describe('the Apps of the Folio sidebar, with the config the Pages build writes'
     wrapper.findAll('.folio-apps a.folio-nav').map(link => [link.text(), link.attributes('href')])
 
   it.each([
-    ['docs', [['Tasks', '/tasks'], ['Slides', '/slides']]],
-    ['slides', [['Tasks', '/tasks'], ['Docs', '/docs']]],
-    ['tasks', [['Docs', '/docs'], ['Slides', '/slides']]],
+    ['docs', [['Tasks', '/tasks'], ['Slides', '/slides'], ['Memories', '/memories']]],
+    ['slides', [['Tasks', '/tasks'], ['Docs', '/docs'], ['Memories', '/memories']]],
+    ['tasks', [['Docs', '/docs'], ['Slides', '/slides'], ['Memories', '/memories']]],
+    ['memories', [['Tasks', '/tasks'], ['Docs', '/docs'], ['Slides', '/slides']]],
   ])('links each other part at its own path from %s, Tasks at /tasks and not at Folio\'s home', (part, expected) => {
     expect(links(sidebar(part))).toEqual(expected)
   })
@@ -253,6 +254,7 @@ describe('the Apps of the Folio sidebar, with the config the Pages build writes'
     expect(apps.map(option => [option.getAttribute('aria-label'), option.getAttribute('href')])).toEqual([
       ['Open Tasks, App', '/tasks'],
       ['Open Slides, App', '/slides'],
+      ['Open Memories, App', '/memories'],
     ])
   })
 })

@@ -1,4 +1,4 @@
-import type { Client, SessionStore } from '@hypersona-org/sdk'
+import type { AccessRequest, Client, SessionStore } from '@hypersona-org/sdk'
 import { OAuthError, OAuthSession, createClient } from '@hypersona-org/sdk'
 import type { FolioPartId, PartId } from './suite/parts'
 import { folioAccess, isFolioPart, isPartId, lastPart, partOf } from './suite/parts'
@@ -14,7 +14,7 @@ export interface Config {
    */
   clientId?: string
   /**
-   * Which part of Folio this page is: it follows the address (`/tasks`, `/docs`, `/slides`). At any other address it is
+   * Which part of Folio this page is: it follows the address (`/tasks`, `/docs`, `/slides`, `/memories`). At any other address it is
    * the part used last, and `home` says the address was Folio's home, which shows the landing page before Connect.
    */
   part: FolioPartId
@@ -85,16 +85,17 @@ export function clientIdOf(config: Config, origin: string): string {
 /**
  * Folio is one client: unless told otherwise its id is the address of the client metadata document it serves
  * (`/client.json`), and Hypersona sends the person back to its root. It asks for the kinds of all its parts at once,
- * so one consent covers Tasks, Docs and Slides.
+ * so one consent covers Tasks, Docs and Slides. The Memories page asks for memories itself, with `access`: a second
+ * session over the same store, whose answer the page that comes back finishes as any other.
  */
-export function makeSession(config: Config, origin: string, store: SessionStore | undefined, fetchImpl?: typeof fetch): OAuthSession {
+export function makeSession(config: Config, origin: string, store: SessionStore | undefined, fetchImpl?: typeof fetch, access: AccessRequest[] = folioAccess()): OAuthSession {
   return new OAuthSession({
     issuer: config.issuer,
     clientId: clientIdOf(config, origin),
     redirectUri: `${origin}/`,
     store,
     fetch: fetchImpl,
-    access: folioAccess(),
+    access,
   })
 }
 

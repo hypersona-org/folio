@@ -16,6 +16,7 @@
   "shortcuts": [
     { "name": "Tasks", "url": "/tasks" },
     { "name": "Docs", "url": "/docs" },
-    { "name": "Slides", "url": "/slides" }
+    { "name": "Slides", "url": "/slides" },
+    { "name": "Memories", "url": "/memories" }
   ]
 }

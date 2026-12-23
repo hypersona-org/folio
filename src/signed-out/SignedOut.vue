@@ -11,22 +11,23 @@ import docsIcon from '@/suite/icons/docs.svg'
 import hypersonaGlyph from '@/suite/icons/hypersona-glyph.svg'
 import slidesIcon from '@/suite/icons/slides.svg'
 import tasksIcon from '@/suite/icons/tasks.svg'
-import type { FolioPartId, PartId } from '@/suite/parts'
+import type { PartId } from '@/suite/parts'
 import { PARTS } from '@/suite/parts'
 import { partHref } from '@/suite/suite'
+import type { IntroducedPart } from './content'
 import { HOME, SIGNED_OUT } from './content'
 
 // The page before Connect, one for each part of Folio (approved round v51), with the Folio top bar and footer. The picture in the middle is the built app and a consent card, drawn
 // here and stored nowhere.
-// `home` is Folio's home: one page for all three parts, each with its own section below the picture.
-const props = defineProps<{ config?: Config, part: FolioPartId | 'home', note?: string, busy: boolean }>()
+// `home` is Folio's home: one page for all its parts, each with its own section below the picture.
+const props = defineProps<{ config?: Config, part: IntroducedPart | 'home', note?: string, busy: boolean }>()
 defineEmits<{ connect: [] }>()
 
 const copy = computed(() => (props.part === 'home' ? HOME : SIGNED_OUT[props.part]))
 /** One consent covers all of Folio: Hypersona names the app, not the part. */
 const name = 'Folio'
 
-const FOLIO: { id: FolioPartId, label: string, icon: string, tile: string }[] = [
+const FOLIO: { id: IntroducedPart, label: string, icon: string, tile: string }[] = [
   { id: 'tasks', label: 'Tasks', icon: tasksIcon, tile: 'purple' },
   { id: 'docs', label: 'Docs', icon: docsIcon, tile: 'green' },
   { id: 'slides', label: 'Slides', icon: slidesIcon, tile: 'pink' },

@@ -5,6 +5,7 @@ import type { OAuthSession } from '@hypersona-org/sdk'
 import { createClient } from '@hypersona-org/sdk'
 import SlidesApp from './SlidesApp.vue'
 import { BASE, PERSONA, SlidesFake } from './test/fake'
+import { opensWindows } from './test/window'
 import { KINDS } from '@/suite/media'
 import type { Config } from '@/session'
 import { PARTS } from '@/suite/parts'
@@ -34,6 +35,7 @@ let wrapper: VueWrapper | undefined
 afterEach(() => {
   wrapper?.unmount()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 /** A phone-sized window: the layout of the approved v53 frames. */
@@ -70,7 +72,7 @@ async function open(fake: SlidesFake, view: 'slides' | 'markdown' = 'slides') {
   const nothing = () => undefined
   const suite: Suite = {
     config, session: {} as OAuthSession, persona, part: PARTS.slides, lost: false, busy: false,
-    lose: nothing, fail: nothing, connect: nothing, another: nothing, manage: nothing, disconnect: nothing, onDisconnect: nothing,
+    lose: nothing, fail: nothing, connect: nothing, allowMemories: nothing, another: nothing, manage: nothing, disconnect: nothing, onDisconnect: nothing,
   }
   wrapper = mount(SlidesApp, {
     props: {
@@ -406,7 +408,63 @@ describe('Folio Slides', () => {
     expect(fake.resources.get(iri)!.body).not.toContain('Start with the garlic')
   })
 
+  describe('the ways to present', () => {
+    async function pick(app: VueWrapper, name: string) {
+      await app.find('button[aria-label="Choose how to show it"]').trigger('click')
+      await settle()
+      const item = [...document.querySelectorAll<HTMLElement>('.present-menu [role="menuitem"]')].find(each => each.textContent.startsWith(name))
+      item!.click()
+      await settle()
+    }
+
+    it('opens the presenter view at this slide with a window for the audience, and comes back at the slide it ended on', async () => {
+      const { opened } = opensWindows()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await pick(app, 'Presenter view')
+      expect(opened).toHaveLength(1)
+      expect(opened[0]!.document.title).toBe('Allotment season 2027')
+      expect(app.find('.presenter .moves p').text()).toBe('Slide 1 of 2')
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+      await settle()
+      expect(app.find('.presenter .words').text()).toBe('Start with the garlic.')
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await settle()
+      expect(app.find('.presenter').exists()).toBe(false)
+      expect(opened[0]!.closed).toBe(true)
+      expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
+    })
+
+    it('presents full screen from the menu and from the button, without another window', async () => {
+      const { open: opens } = opensWindows()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await pick(app, 'Full screen')
+      expect(app.find('[role="dialog"].present').exists()).toBe(true)
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await settle()
+      await app.find('.toolbar button.present').trigger('click')
+      expect(app.find('[role="dialog"].present').exists()).toBe(true)
+      expect(opens).not.toHaveBeenCalled()
+    })
+  })
+
   describe('on a phone', () => {
+    it('opens the presenter view from the menu, without another window', async () => {
+      onPhone()
+      const { open: opens } = opensWindows()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await app.find('.slides-phone-more').trigger('click')
+      await app.findAll('.menu [role="menuitem"]').find(each => each.text() === 'Presenter view')!.trigger('click')
+      await settle()
+      expect(app.find('.presenter').classes()).toContain('alone')
+      expect(opens).not.toHaveBeenCalled()
+    })
+
     it('shows one row of controls at the bottom and the slides as a strip, without the desktop toolbar or panel', async () => {
       onPhone()
       const fake = new SlidesFake()
