@@ -522,7 +522,7 @@ describe('Folio Docs', () => {
     await bar.find('.more [aria-label=More]').trigger('click')
     await bar.find('.docs-phone-back').trigger('click')
     expect(page.find('.folio').classes()).toContain('phone-side')
-    expect(page.findAll('.folio-apps .folio-nav-name').map(a => a.text())).toEqual(['Tasks', 'Docs', 'Slides'])
+    expect(page.findAll('.folio-apps .folio-nav-name').map(a => a.text())).toEqual(['Tasks', 'Docs', 'Slides', 'Memories'])
     const other = page.findAll('.page-link').find(b => b.text() === 'Shed checklist')!
     await other.trigger('click')
     await settle()

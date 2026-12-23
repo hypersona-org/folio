@@ -4,6 +4,7 @@ import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRo
 import type { SwitcherGroup, SwitcherItem } from './switcher'
 import { marked, shortcutLabel } from './switcher'
 import docsIcon from './icons/docs.svg'
+import memoriesIcon from './icons/memories.svg'
 import slidesIcon from './icons/slides.svg'
 import tasksIcon from './icons/tasks.svg'
 
@@ -22,7 +23,7 @@ const query = ref('')
 const active = ref(0)
 const list = ref<HTMLElement>()
 
-const TILES = { purple: tasksIcon, green: docsIcon, pink: slidesIcon } as const
+const TILES = { purple: tasksIcon, green: docsIcon, pink: slidesIcon, violet: memoriesIcon } as const
 
 const groups = computed(() => props.find(query.value.trim()).filter(group => group.items.length > 0))
 /** Every row in the order shown, so the arrow keys walk across the groups. */

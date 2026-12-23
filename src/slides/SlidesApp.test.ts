@@ -72,7 +72,7 @@ async function open(fake: SlidesFake, view: 'slides' | 'markdown' = 'slides') {
   const nothing = () => undefined
   const suite: Suite = {
     config, session: {} as OAuthSession, persona, part: PARTS.slides, lost: false, busy: false,
-    lose: nothing, fail: nothing, connect: nothing, another: nothing, manage: nothing, disconnect: nothing, onDisconnect: nothing,
+    lose: nothing, fail: nothing, connect: nothing, allowMemories: nothing, another: nothing, manage: nothing, disconnect: nothing, onDisconnect: nothing,
   }
   wrapper = mount(SlidesApp, {
     props: {

@@ -12,7 +12,7 @@ export interface SwitcherItem {
   /** Shown at the right in grey: where the thing is, or what kind it is. */
   hint?: string
   /** The coloured tile of the app the thing belongs to, or a plus for something to make. */
-  tile: 'purple' | 'green' | 'pink' | 'plus'
+  tile: 'purple' | 'green' | 'pink' | 'violet' | 'plus'
   /** Another app: the row is a link, so a new tab works as for any link. */
   href?: string
   /** What Enter or a click does. A row with `href` navigates instead. */

@@ -16,6 +16,7 @@ import PersonaSwitcher from './PersonaSwitcher.vue'
 import docsIcon from './icons/docs.svg'
 import folder from './icons/folder.svg'
 import info from './icons/info.svg'
+import memoriesIcon from './icons/memories.svg'
 import slidesIcon from './icons/slides.svg'
 import tasksIcon from './icons/tasks.svg'
 import userplus from './icons/userplus.svg'
@@ -53,6 +54,7 @@ const APPS: { id: PartId, label: string, icon: string, tile: string }[] = [
   { id: 'tasks', label: 'Tasks', icon: tasksIcon, tile: 'purple' },
   { id: 'docs', label: 'Docs', icon: docsIcon, tile: 'green' },
   { id: 'slides', label: 'Slides', icon: slidesIcon, tile: 'pink' },
+  { id: 'memories', label: 'Memories', icon: memoriesIcon, tile: 'violet' },
 ]
 
 const personaName = computed(() => suite.persona.name ?? 'Your persona')
@@ -103,7 +105,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 // A part's own phone header opens the switcher too (496:9228): a phone shows no sidebar with its Search row.
 defineExpose({ search: () => { if (!suite.lost) searching.value = true } })
 
-const TILE = { tasks: 'purple', docs: 'green', slides: 'pink' } as const
+const TILE = { tasks: 'purple', docs: 'green', slides: 'pink', memories: 'violet' } as const
 function find(query: string): SwitcherGroup[] {
   const others = apps.value
     .filter(app => app.href !== undefined && found(`Open ${app.label}`, query))
@@ -170,10 +172,12 @@ function find(query: string): SwitcherGroup[] {
         </li>
       </ul>
 
-      <p class="folio-label">
-        Pages
-      </p>
-      <slot name="pages" />
+      <template v-if="$slots.pages">
+        <p class="folio-label">
+          Pages
+        </p>
+        <slot name="pages" />
+      </template>
 
       <span class="folio-spacer" />
       <p class="folio-nav folio-invite">

@@ -3,6 +3,9 @@ import docsShot from './docs.webp'
 import slidesShot from './slides.webp'
 import tasksShot from './tasks.webp'
 
+/** The parts with a page of their own before Connect. Memories has none drawn, so Folio's home shows there. */
+export type IntroducedPart = Exclude<FolioPartId, 'memories'>
+
 /**
  * What each part says before Connect, from the approved signed-out frames (round v51: Tasks 457:8658, Docs 457:9171,
  * Slides 457:10015, Chronicle 458:8770; phone 458:9615 and on). Pictures and rows here are a picture of the app,
@@ -34,7 +37,7 @@ const ROWS: SignedOutCopy['rows'] = [
 
 const CHOOSE: [string, string] = ['Choose what it sees', 'Hypersona shows what Folio asks for: your to-dos, docs and slides with their media, the suggestions on them, and to see your people. One yes covers Tasks, Docs and Slides.']
 
-export const SIGNED_OUT: Record<FolioPartId, SignedOutCopy> = {
+export const SIGNED_OUT: Record<IntroducedPart, SignedOutCopy> = {
   tasks: {
     kicker: 'Claude can work on your board too',
     lead: 'Your to-dos, on a board',
@@ -76,7 +79,7 @@ export const SIGNED_OUT: Record<FolioPartId, SignedOutCopy> = {
   },
 }
 
-/** Folio's home before Connect: one page for all three parts, each shown below the picture with its own words. */
+/** Folio's home before Connect: one page for all its parts, each shown below the picture with its own words. */
 export const HOME: SignedOutCopy = {
   kicker: 'Tasks, docs and slides, with Claude beside you',
   lead: 'Your work, in a place',

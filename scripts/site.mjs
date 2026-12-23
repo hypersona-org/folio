@@ -28,7 +28,7 @@ export function address(name, value) {
 }
 
 /** The pages the app shows at their own address, besides the root. The legal ones need no connection. */
-export const PAGES = ['tasks', 'docs', 'slides', 'legal/terms', 'legal/privacy', 'legal/providers']
+export const PAGES = ['tasks', 'docs', 'slides', 'memories', 'legal/terms', 'legal/privacy', 'legal/providers']
 
 /** The policy of every page: its own files, and the one Hypersona service. Nothing else. */
 export function policy(issuer) {
@@ -54,6 +54,7 @@ export function config({ issuer, url, chronicle }) {
       tasks: `${url}/tasks`,
       docs: `${url}/docs`,
       slides: `${url}/slides`,
+      memories: `${url}/memories`,
       ...(chronicle === undefined ? {} : { chronicle }),
     },
   }
