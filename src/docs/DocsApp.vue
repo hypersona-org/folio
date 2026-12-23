@@ -103,7 +103,7 @@ const lineIds = ref<string[]>([])
 const linkedTodos = computed(() => sorted.value.todos.filter(todo => !lineIds.value.includes(todo.id)))
 const taskLists = computed(() => linkedLists(sorted.value.todos, state.lists))
 /** A page that names no one and links to nothing has no rows between its title and its text. */
-const hasProperties = computed(() => mentioned.value.length > 0 || (taskLists.value.length > 0 && state.listsRead) || sorted.value.deck !== undefined)
+const hasProperties = computed(() => mentioned.value.length > 0 || (taskLists.value.length > 0 && state.linksRead) || sorted.value.deck !== undefined)
 const listTitles = computed(() => new Map(state.lists.map(list => [list.container, list.title])))
 const linkedIds = computed(() => new Set(page.value?.details.mentions ?? []))
 const linking = ref<'todos' | 'deck'>()
@@ -166,7 +166,7 @@ function pickSlash(item: SlashItem) {
   else if (action.hypersona === 'picture') addingPicture.value = true
   else {
     linking.value = 'todos'
-    void library.refreshLists().catch(() => undefined)
+    void library.refreshTodos().catch(() => undefined)
   }
 }
 
@@ -758,7 +758,7 @@ watch(() => state.suggestions, (list) => {
         <Button type="button" role="menuitem" variant="ghost" size="sm" class="add-picture justify-start font-normal text-foreground" @click="menuOpen = false; addingPicture = true">
           Add picture
         </Button>
-        <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-todos justify-start font-normal text-foreground" @click="menuOpen = false; linking = 'todos'; void library.refreshLists().catch(() => undefined)">
+        <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-todos justify-start font-normal text-foreground" @click="menuOpen = false; linking = 'todos'; void library.refreshTodos().catch(() => undefined)">
           Link to-dos
         </Button>
         <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-deck justify-start font-normal text-foreground" @click="menuOpen = false; linking = 'deck'">
@@ -941,7 +941,7 @@ watch(() => state.suggestions, (list) => {
               </dd>
             </template>
             <!-- Tags wait for docs 1.1.0, whose DocumentDetails holds them (THU-527): until then the row is left out. -->
-            <template v-if="taskLists.length > 0 && state.listsRead">
+            <template v-if="taskLists.length > 0 && state.linksRead">
               <dt><span class="prop-icon tasks" aria-hidden="true" />Tasks</dt>
               <dd class="linked-lists">
                 <a v-for="list in taskLists" :key="list.title" class="linked-list" :href="tasksHref(list.container)" target="_blank" rel="noopener">
@@ -966,7 +966,7 @@ watch(() => state.suggestions, (list) => {
             :load-image="loadImage"
             :slash-open="slashOpen"
             :todos="state.todos"
-            :lists="state.listsRead ? listTitles : undefined"
+            :lists="state.linksRead ? listTitles : undefined"
             :todos-read="state.linksRead"
             :base="client.base"
             @ready="editorReady"
@@ -987,7 +987,7 @@ watch(() => state.suggestions, (list) => {
                 <span class="todo-circle" :aria-label="todo.done ? 'Done' : 'Not done'" role="img" />
                 <span class="todo-name">{{ todo.name }}</span>
                 <span v-if="todo.due && !todo.done" class="due-tag" :class="dueTag(todo.due).tone">{{ dueTag(todo.due).label }}</span>
-                <span v-if="state.listsRead" class="todo-list"><span class="list-glyph" aria-hidden="true" />{{ listTitle(todo, listTitles) }}</span>
+                <span v-if="state.linksRead" class="todo-list"><span class="list-glyph" aria-hidden="true" />{{ listTitle(todo, listTitles) }}</span>
               </a>
             </li>
           </ul>
@@ -1080,7 +1080,7 @@ watch(() => state.suggestions, (list) => {
       @keydown.esc="lineMenu = undefined"
     >
       <p class="line-menu-label">
-        In Folio Tasks · {{ lineMenuTodo && state.listsRead ? listTitle(lineMenuTodo, listTitles) : 'Inbox' }}
+        In Folio Tasks · {{ lineMenuTodo && state.linksRead ? listTitle(lineMenuTodo, listTitles) : 'Inbox' }}
       </p>
       <a class="line-menu-item" role="menuitem" :href="tasksHref(lineMenuTodo?.list)" target="_blank" rel="noopener" @click="lineMenu = undefined">
         <span class="line-menu-glyph" aria-hidden="true"><BarIcon name="open" :size="15" /></span>Open in Folio Tasks
