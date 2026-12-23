@@ -13,6 +13,8 @@ const props = defineProps<{
   item: Item
   /** Such as "1 of 2 steps", when the to-do has steps. */
   steps?: string
+  /** Who added or finished it, such as "Added by Claude". */
+  by?: string
   current: boolean
   disabled: boolean
   /** The card can be picked up and dropped on another column. */
@@ -41,7 +43,7 @@ const mark = computed(() => {
   }
 })
 const detailed = computed(() => todo.value.due !== undefined || props.steps !== undefined || (todo.value.tags?.length ?? 0) > 0
-  || props.item.fresh || mark.value !== undefined)
+  || props.by !== undefined || mark.value !== undefined)
 </script>
 
 <template>
@@ -67,7 +69,7 @@ const detailed = computed(() => todo.value.due !== undefined || props.steps !== 
       <span v-if="todo.due !== undefined" class="card-due" :class="{ soon: soon && !done }"><Icon name="calendar" :size="13" />{{ dueLabel(todo.due) }}</span>
       <span v-if="steps">{{ steps }}</span>
       <span v-for="each in sortedTags(todo.tags)" :key="each" class="card-tag">#{{ each }}</span>
-      <span v-if="item.fresh" class="card-by">Added by another app</span>
+      <span v-if="by" class="card-by">{{ by }}</span>
       <output v-if="mark" class="card-mark" :class="`mark-${item.mark}`">{{ mark }}</output>
     </div>
   </article>

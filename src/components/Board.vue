@@ -23,6 +23,7 @@ import type { BoardStatus, Group } from '@/tasks/statuses'
 import { GROUPS, patchFor, statusOf, toneOf } from '@/tasks/statuses'
 import TasksCalendar from '@/tasks/TasksCalendar.vue'
 import TasksWeek from '@/tasks/TasksWeek.vue'
+import type { Writers } from '@/tasks/writers'
 import TodoCard from '@/tasks/TodoCard.vue'
 import DropColumn from '@/tasks/DropColumn.vue'
 import type { Filter, Sort } from '@/tasks/arrange'
@@ -32,6 +33,8 @@ import { HOME, LostAccess, detailFor, isDone, openCount, shown, title } from '@/
 
 const props = defineProps<{
   notebook: Notebook
+  /** Who added and finished the to-dos. */
+  writers: Writers
   personaName: string
   issuer: string
   /** The connection ended: the to-dos stay on screen, dimmed, with a way to connect again. */
@@ -283,6 +286,12 @@ const nothing = computed<{ title: string, text?: string }>(() => {
 })
 const openItem = computed(() => props.notebook.state.items.find(item => item.key === opened.value))
 const loaded = computed(() => props.notebook.state.loaded)
+/** The to-dos whose card or row is on screen. The calendar names nobody. */
+const named = computed(() => {
+  if (!loaded.value || props.lost || view.value === 'calendar') return []
+  return view.value === 'list' && !showCompleted.value ? open.value : items.value
+})
+watch(named, now => props.writers.want(now), { immediate: true })
 /** Placeholder widths for the rows and lists of the first open: title and second line. */
 const PLACEHOLDER_ROWS: [number, number][] = [[180, 70], [240, 110], [130, 0], [200, 60], [160, 90], [220, 0]]
 const PLACEHOLDER_LISTS = [150, 110, 130]
@@ -789,6 +798,7 @@ function steps(item: Item): string | undefined {
         :current="opened"
         :disabled="lost"
         :steps="steps"
+        :by="item => writers.words(item)"
         @open="show"
         @done="(item, value) => run(() => notebook.setDone(item, value))"
         @star="(item, value) => run(() => notebook.change(item, { starred: value }))"
@@ -871,6 +881,7 @@ function steps(item: Item): string | undefined {
                   :key="item.key"
                   :item="item"
                   :steps="steps(item)"
+                  :by="writers.words(item)"
                   :current="item.key === opened"
                   :disabled="lost"
                   :movable="!lost && !oneColumn"
@@ -907,6 +918,7 @@ function steps(item: Item): string | undefined {
           <TodoRow
             :item="item"
             :steps="steps(item)"
+            :by="writers.words(item)"
             :current="item.key === opened"
             :disabled="lost"
             @open="show(item)"
@@ -936,6 +948,7 @@ function steps(item: Item): string | undefined {
             <TodoRow
               :item="item"
               :steps="steps(item)"
+              :by="writers.words(item)"
               :current="item.key === opened"
               :disabled="lost"
               @open="show(item)"

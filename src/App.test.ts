@@ -8,6 +8,7 @@ import NoteEditor from './components/NoteEditor.vue'
 import { HOME } from './notebook'
 import DropColumn from './tasks/DropColumn.vue'
 import TodoCard from './tasks/TodoCard.vue'
+import { WRITERS_KEY } from './tasks/writers'
 import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
 import { FOLIO_PURPOSE, folioAccess, memoriesAccess } from './suite/parts'
 
@@ -851,10 +852,55 @@ describe('Shared with other apps', () => {
     server.addFromElsewhere(home.id, 'Olive oil')
     await until(() => names(board).includes('Olive oil'), 'the to-do from another app')
     expect(row(board, 'Olive oil').classes()).toContain('fresh')
-    expect(row(board, 'Olive oil').get('.row-meta').text()).toBe('Added from another app · today')
+    expect(row(board, 'Olive oil').get('.row-meta').text()).toBe('Added by another app · today')
     expect(row(board, 'Mine').classes()).not.toContain('fresh')
     await row(board, 'Olive oil').get('.row-main').trigger('click')
     expect(row(board, 'Olive oil').classes()).not.toContain('fresh')
+  })
+
+  it('names the assistant that added a to-do, on its card and on its row (THU-530)', async () => {
+    const claude = 'https://claude.ai/oauth/mcp-oauth-client-metadata'
+    server.catalog = { [claude]: 'Claude' }
+    const board = await connected(20)
+    await add(board, 'Mine')
+    const home = (await server.children(server.op.storage.root)).find(child => child.type.includes('Container'))!
+    server.writers.set(server.addFromElsewhere(home.id, 'Call Anna about the shed'), { created: claude, modified: claude })
+    await until(() => row(board, 'Call Anna about the shed')?.find('.row-by').exists(), 'who added it')
+    expect(row(board, 'Call Anna about the shed').get('.row-meta').text()).toBe('Added by Claude · today')
+
+    // It stays once the to-do is no longer new, and the board shows it too, also without asking again.
+    window.localStorage.setItem('folio.tasks.view', 'board')
+    server.sent.length = 0
+    const again = open()
+    await until(() => again.find('.card-by').exists(), 'the card')
+    expect(again.findAll('.todo-card').map(card => [card.get('.card-title').text(), card.find('.card-by').exists() && card.get('.card-by').text()]))
+      .toEqual(expect.arrayContaining([['Call Anna about the shed', 'Added by Claude'], ['Mine', false]]))
+    expect(server.sent.filter(each => each.startsWith('HEAD') || each.endsWith('/api/catalog'))).toEqual([])
+  })
+
+  it('does not say an assistant finished what the person ticks off right after it was added', async () => {
+    const claude = 'https://claude.ai/oauth/mcp-oauth-client-metadata'
+    server.catalog = { [claude]: 'Claude' }
+    window.localStorage.setItem('folio.tasks.view', 'board')
+    const board = await connected(20)
+    const home = (await server.children(server.op.storage.root)).find(child => child.type.includes('Container'))!
+    const todo = server.addFromElsewhere(home.id, 'Call Anna')
+    server.writers.set(todo, { created: claude, modified: claude, at: new Date().toISOString() })
+    const card = () => board.findAll('.todo-card').find(each => each.get('.card-title').text() === 'Call Anna')
+    await until(() => card()?.find('.card-by').exists() === true, 'who added it')
+    // Hypersona names Folio as the last writer only once the change is stored.
+    server.hold = async (url, init) => {
+      if (url !== todo || init.method !== 'PUT') return
+      await new Promise(resolve => setTimeout(resolve, 60))
+      server.writers.set(todo, { created: claude, modified: `${ORIGIN}/client.json`, at: new Date().toISOString() })
+    }
+    server.sent.length = 0
+    await card()!.get('[role="checkbox"]').trigger('click')
+    await until(() => server.sent.includes(`HEAD ${todo}`), 'the question who finished it')
+    expect(server.sent.indexOf(`PUT ${todo}`)).toBeGreaterThanOrEqual(0)
+    expect(server.sent.indexOf(`HEAD ${todo}`)).toBeGreaterThan(server.sent.indexOf(`PUT ${todo}`))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(card()!.get('.card-by').text()).toBe('Added by Claude')
   })
 
   it('keeps a refused to-do on screen with Try again and Undo', async () => {
@@ -1711,6 +1757,21 @@ describe('The suite', () => {
     address(`${ORIGIN}/`)
     const again = open()
     await until(() => window.location.pathname === '/docs' && again.find('.part-docs').exists(), 'Docs from home')
+  })
+
+  it('forgets who wrote the to-dos on a disconnect, also when Folio opened on Docs', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    const board = await connected()
+    board.unmount()
+    app = undefined
+    server.remembered.set(WRITERS_KEY, '{}')
+    address(`${ORIGIN}/docs`)
+    const docs = open()
+    await until(() => docs.find('.part-docs button.persona-switch').exists(), 'Docs')
+    await docs.get('button.persona-switch').trigger('click')
+    await docs.get('.menu-danger[role="menuitem"]').trigger('click')
+    expect(docs.find('.welcome').exists()).toBe(true)
+    expect(server.remembered.has(WRITERS_KEY)).toBe(false)
   })
 
   it('links Chronicle, an app of its own, with the persona in use so it connects to the same one', async () => {

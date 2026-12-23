@@ -9,6 +9,8 @@ const props = defineProps<{
   item: Item
   /** Such as "1 of 2 steps", when the to-do has steps. */
   steps?: string
+  /** Who added or finished it, such as "Added by Claude". */
+  by?: string
   current: boolean
   disabled: boolean
 }>()
@@ -18,9 +20,12 @@ defineEmits<{ open: [], done: [value: boolean], star: [value: boolean], retry: [
 const todo = computed(() => props.item.entity.data)
 const done = computed(() => isDone(props.item))
 
+/** A to-do another app or assistant just added says so, and when, in place of its usual line. */
+const arrived = computed(() => props.item.fresh && props.by !== undefined)
+
 /** The line under the name: when it is due, its steps, and whether it has a note. */
 const meta = computed(() => {
-  if (props.item.fresh) return `Added from another app · ${addedShort(todo.value.dateCreated)}`
+  if (arrived.value) return addedShort(todo.value.dateCreated)
   const parts = [
     todo.value.due === undefined ? undefined : dueLabel(todo.value.due),
     props.steps,
@@ -55,10 +60,17 @@ const mark = computed(() => {
     </button>
     <button type="button" class="row-main" @click="$emit('open')">
       <span class="row-title">{{ todo.name }}</span>
-      <span v-if="meta || mark" class="row-meta">
-        <svg v-if="item.fresh" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5L6.95 4.4L10 5.5L6.95 6.6L6 9.5L5.05 6.6L2 5.5L5.05 4.4L6 1.5Z" fill="currentColor" /></svg>
-        <template v-if="item.mark !== 'failed'">{{ meta }}</template>
-        <template v-if="mark && meta && item.mark !== 'failed'"> · </template>
+      <span v-if="meta || by || mark" class="row-meta">
+        <svg v-if="arrived" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5L6.95 4.4L10 5.5L6.95 6.6L6 9.5L5.05 6.6L2 5.5L5.05 4.4L6 1.5Z" fill="currentColor" /></svg>
+        <template v-if="item.mark !== 'failed'">
+          <span v-if="arrived" class="row-by">{{ by }} · {{ meta }}</span>
+          <template v-else>
+            <span v-if="meta">{{ meta }}</span>
+            <template v-if="meta && by"> · </template>
+            <span v-if="by" class="row-by">{{ by }}</span>
+          </template>
+          <template v-if="mark && (meta || by)"> · </template>
+        </template>
         <span v-if="mark" class="row-mark" :class="`mark-${item.mark}`" role="status">{{ mark }}</span>
       </span>
     </button>

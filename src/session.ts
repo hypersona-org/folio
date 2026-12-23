@@ -77,6 +77,11 @@ function weatherOf(value: unknown): Config['weather'] {
   return { forecast, ...(typeof archive === 'string' && ORIGIN.test(archive) ? { archive } : {}) }
 }
 
+/** Folio's client id: the one it is told, else the address of its own client metadata document. */
+export function clientIdOf(config: Config, origin: string): string {
+  return config.clientId ?? `${origin}/client.json`
+}
+
 /**
  * Folio is one client: unless told otherwise its id is the address of the client metadata document it serves
  * (`/client.json`), and Hypersona sends the person back to its root. It asks for the kinds of all its parts at once,
@@ -86,7 +91,7 @@ function weatherOf(value: unknown): Config['weather'] {
 export function makeSession(config: Config, origin: string, store: SessionStore | undefined, fetchImpl?: typeof fetch, access: AccessRequest[] = folioAccess()): OAuthSession {
   return new OAuthSession({
     issuer: config.issuer,
-    clientId: config.clientId ?? `${origin}/client.json`,
+    clientId: clientIdOf(config, origin),
     redirectUri: `${origin}/`,
     store,
     fetch: fetchImpl,

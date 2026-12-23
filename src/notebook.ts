@@ -43,6 +43,8 @@ export interface Item {
   container?: string
   /** True for a to-do that arrived while the app was open and that this app did not add. */
   fresh: boolean
+  /** What is on screen is not what Hypersona has: a change is on its way, waits, or was refused. */
+  pending?: true
   mark?: Mark
   failure?: FailedWrite<Todo>
   conflict?: KeptConflict<Todo>
@@ -362,6 +364,7 @@ export class Notebook {
       entity: { ...(row.resource === undefined ? {} : { resource: row.resource }), data },
       ...(row.folder === undefined ? {} : { container: this.shown(row.folder) }),
       fresh: this.freshKeys.has(key),
+      ...(status === 'synced' ? {} : { pending: true }),
       ...(mark === undefined ? {} : { mark }),
       ...(failure === undefined ? {} : { failure }),
       ...(conflict === undefined ? {} : { conflict }),

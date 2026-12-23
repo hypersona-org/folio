@@ -15,6 +15,7 @@ import { SUITE } from '@/suite/suite'
 import { moveToNewVersion } from '@/suite/version'
 import { forgetMemories } from '@/memories/memory'
 import TasksApp from '@/tasks/TasksApp.vue'
+import { WRITERS_KEY } from '@/tasks/writers'
 import SignedOut from '@/signed-out/SignedOut.vue'
 import { legalName } from '@/legal/path'
 
@@ -440,6 +441,8 @@ function disconnect() {
   // Memories are sensitive: whichever part this is, none stays on this device. The part itself clears its own.
   if (client.value !== undefined && config.value?.part !== 'memories') void forgetMemories(client.value, props.sync).catch(() => undefined)
   forgets.splice(0).forEach(forget => void forget())
+  // Tasks keeps this, and Folio may have opened on another part.
+  memory()?.removeItem(WRITERS_KEY)
   session.value?.disconnect()
   who.value = undefined
   note.value = undefined
@@ -473,7 +476,7 @@ const suite = reactive({
 provide(SUITE, suite)
 
 /** Passed on to Folio Tasks, for tests. */
-const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refreshMs, sync: props.sync }))
+const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refreshMs, sync: props.sync, fetch: props.fetch }))
 </script>
 
 <template>
