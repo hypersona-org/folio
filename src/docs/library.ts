@@ -61,8 +61,6 @@ interface State {
   todos: LinkedTodo[]
   /** The lists of Folio Tasks, so a linked to-do can say where it comes from. */
   lists: TaskList[]
-  /** True once the lists were read, or could not be: until then a to-do does not say which list it is in. */
-  listsRead: boolean
   /** The decks of Folio Slides a page can link to, read live. Docs never changes them. */
   decks: LinkedDeck[]
   /**
@@ -127,15 +125,12 @@ export interface LibraryOptions {
  * make them, and Docs never creates either.
  */
 export class Library {
-  readonly state: State = reactive({ home: HOME_KEY, folders: [], pages: [], people: [], suggestions: [], todos: [], lists: [], listsRead: false, decks: [], linksRead: false, saves: {}, offline: false, loaded: false })
-  private readonly client: Client
+  readonly state: State = reactive({ home: HOME_KEY, folders: [], pages: [], people: [], suggestions: [], todos: [], lists: [], decks: [], linksRead: false, saves: {}, offline: false, loaded: false })
   private readonly pages: Synced<Body>
   private readonly suggestions: Synced<StoredSuggestion>
   private readonly people: Synced<StoredPerson>
   private readonly todos: Synced<StoredTodo>
   private readonly decks: Synced<FileData<{ title: string }>>
-  /** Which list each to-do is in, by the to-do's address. */
-  private listOf = new Map<string, string>()
   private readonly stops: (() => void)[] = []
   /** The page whose suggestions show. */
   private showing?: string
@@ -149,22 +144,24 @@ export class Library {
   private readonly firstKeys = new Map<string, string>()
 
   constructor(client: Client, options: LibraryOptions = {}) {
-    this.client = client
     const shared = { onAuthRequired: () => options.onLost?.(), ...options.sync }
     this.pages = openFileSync(client, documentKind, { container: HOME, folders: true, ...shared } as SyncOptions<Body>)
     this.suggestions = openSync(client, suggestionShape, { anywhere: true, ...shared } as SyncOptions<StoredSuggestion>)
     this.people = openSync(client, personShape, { anywhere: true, ...shared } as SyncOptions<StoredPerson>)
-    // To-dos are read as Folio Tasks reads them: its To-dos folder, the lists in it, and to-dos anywhere else. A to-do
-    // line the person types in a page is added to the Inbox, directly in the To-dos folder (round v56). Decks are only
-    // read: Folio Slides keeps them.
+    // To-dos are read as Folio Tasks reads them: the home folder Hypersona has for them, the lists in it, and to-dos
+    // anywhere else. The SDK finds that folder, whatever its title is: "Todos" when Hypersona made it, "To-dos" when
+    // Folio Tasks did, before (THU-1220). A to-do line the person types in a page is added to the Inbox, directly in
+    // that folder (round v56). Decks are only read: Folio Slides keeps them.
     this.todos = openSync(client, todoShape, { container: TASKS_HOME, folders: true, alsoReads: EARLIER_TODOS, ...shared } as SyncOptions<StoredTodo>)
     this.decks = openFileSync(client, deckKind, { anywhere: true, ...shared } as SyncOptions<FileData<{ title: string }>>)
     for (const synced of this.all()) {
       const rows = synced.rows.subscribeChanges(() => this.rebuild())
       this.stops.push(() => rows.unsubscribe(), synced.onStatus(() => this.rebuild()))
     }
-    const folders = this.pages.folders.subscribeChanges(() => this.rebuild())
-    this.stops.push(() => folders.unsubscribe())
+    for (const synced of [this.pages, this.todos]) {
+      const folders = synced.folders.subscribeChanges(() => this.rebuild())
+      this.stops.push(() => folders.unsubscribe())
+    }
     if (typeof window !== 'undefined') {
       const online = () => {
         this.state.offline = typeof navigator !== 'undefined' && navigator.onLine === false
@@ -199,7 +196,6 @@ export class Library {
       this.state.linksRead = true
       this.rebuild()
     })
-    void this.refreshLists().catch(() => undefined)
   }
 
   /** Reads what changed on the server now. */
@@ -207,32 +203,12 @@ export class Library {
     await Promise.all([
       ...this.required().map(synced => synced.refresh()),
       ...this.linked().map(synced => optional(synced.refresh())),
-      this.refreshLists().catch(() => undefined),
     ])
   }
 
-  /**
-   * Reads the lists of Folio Tasks: the titled folders inside its To-dos folder at the storage root, and which to-dos
-   * each holds. Containers are locations, so a grant to read to-dos lets Docs read them; only to-dos it may read are
-   * listed. Without the To-dos folder every linked to-do is in the Inbox, as Folio Tasks says too.
-   */
-  async refreshLists(): Promise<void> {
-    try {
-      await this.readLists()
-    }
-    finally {
-      this.state.listsRead = true
-    }
-  }
-
-  private async readLists(): Promise<void> {
-    const { root } = await this.client.lws.storage(this.client.base, this.client.persona)
-    const home = (await this.client.containers(root)).find(container => container.title === TASKS_HOME)
-    const lists = home === undefined ? [] : (await this.client.containers(home.container)).filter(list => list.title !== undefined)
-    const members = await Promise.all(lists.map(async list => ({ list, members: (await this.client.contents(list.container)).members })))
-    this.listOf = new Map(members.flatMap(({ list, members }) => members.map(member => [member.id, list.container] as const)))
-    this.state.lists = lists.map(list => ({ container: list.container, title: list.title! })).sort((a, b) => a.title.localeCompare(b.title))
-    this.rebuild()
+  /** Reads the to-dos and lists of Folio Tasks now, for a person about to link one. A refused read leaves them empty. */
+  async refreshTodos(): Promise<void> {
+    await optional(this.todos.refresh())
   }
 
   /** Shows the suggestions made to one page, and reads what agents added since. */
@@ -470,18 +446,17 @@ export class Library {
       .sort(byTitle(person => person.name))
     this.state.todos = (this.todos.rows.toArray as Row<StoredTodo>[])
       .filter(row => row.data.stepOf === undefined)
-      .map(row => {
-        const id = row.resource ?? row.key
-        const list = this.listOf.get(id)
-        return {
-          id,
-          name: row.data.name,
-          done: row.data.actionStatus === 'CompletedActionStatus',
-          ...(row.data.due === undefined ? {} : { due: row.data.due }),
-          ...(list === undefined ? {} : { list }),
-        }
-      })
+      .map(row => ({
+        id: row.resource ?? row.key,
+        name: row.data.name,
+        done: row.data.actionStatus === 'CompletedActionStatus',
+        ...(row.data.due === undefined ? {} : { due: row.data.due }),
+        ...(row.folder === undefined ? {} : { list: row.folder }),
+      }))
       .sort(byTitle(todo => todo.name))
+    this.state.lists = (this.todos.folders.toArray as SyncedFolder[])
+      .map(folder => ({ container: folder.key, title: folder.title }))
+      .sort(byTitle(list => list.title))
     this.state.decks = (this.decks.rows.toArray as Row<FileData<{ title: string }>>[])
       .map(row => ({ id: row.resource ?? row.key, title: row.data.title ?? shownTitle({ mentions: [] }, row.data.body).replace(/^Untitled$/, 'Untitled deck') }))
       .sort(byTitle(deck => deck.title))

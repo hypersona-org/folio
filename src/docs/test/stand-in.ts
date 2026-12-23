@@ -17,6 +17,7 @@ export const BASE = 'http://hypersona.test'
 export const PERSONA = 'persona-1'
 const CONFORMS_TO = 'http://purl.org/dc/terms/conformsTo'
 const SEARCH = `${BASE}/p/${PERSONA}/types/search`
+const HOMES = `${BASE}/p/${PERSONA}/types/homes`
 
 /** The shapes Docs reads through the SDK, as the catalog serves them, with the contexts and schemas in `shape/`. */
 const SHAPES: Record<string, { slug: string, version?: string, iri: string, name: string, targetClass: string, context: string, schema: string }> = {
@@ -41,6 +42,8 @@ export class StandIn {
   readonly root: string
   /** Requests answered, as `METHOD url`. */
   readonly log: string[] = []
+  /** A kind's shape to its home folder, for a test where Hypersona made that folder; without one the answer is 404. */
+  readonly homes = new Map<string, string>()
   /** Idempotency-Key to the Location the first create with it answered. */
   private readonly keys = new Map<string, string>()
   private next = 0
@@ -109,6 +112,11 @@ export class StandIn {
     }
     if (url === `${BASE}/p/${PERSONA}/storage`) {
       return json({ service: [{ type: 'StorageRoot', serviceEndpoint: this.root }, { type: 'TypeSearchService', serviceEndpoint: SEARCH }] })
+    }
+    if (url.split('?')[0] === HOMES && method === 'GET') {
+      const shape = new URL(url).searchParams.get('shape') ?? ''
+      const home = [...this.homes].find(([kind]) => compatibleWith(shape, kind))?.[1]
+      return home === undefined ? problem(404) : json({ shape, container: home })
     }
     if (url === SEARCH && method === 'POST') {
       // As on the server: the groups are ANDed, and an inner array is a group whose kinds are ORed.
