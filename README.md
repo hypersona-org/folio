@@ -4,7 +4,7 @@ Tasks, docs, slides and what your assistants remember, with no backend of their 
 
 - **Tasks** (`/tasks`): lists and boards with your own statuses, a calendar and this week, steps, tags and notes.
 - **Docs** (`/docs`): pages in Markdown, edited as rich text. Claude suggests edits as tracked changes; nothing changes until you accept.
-- **Slides** (`/slides`): decks in Markdown (Marp), with pictures, videos and files from your persona. Claude drafts the next slide.
+- **Slides** (`/slides`): decks in Markdown (Marp), with pictures, videos and files from your persona. Claude drafts the next slide. Present full screen, or with the presenter view: notes, the next slide and a timer in Folio, and the slides in a second window for the big screen.
 - **Memories** (`/memories`): what your assistants remember about you, each with who wrote it. Correct one, and the assistant reads your version; delete one, or add your own. Memories are sensitive, so Connect leaves them out: this page asks for them on Hypersona's approval page, and the rest of Folio works without them.
 
 Folio is one app with one consent: connect once and Tasks, Docs and Slides all open. Memories asks once more, for memories alone. `/` shows the landing page before you connect, and the app you used last after.

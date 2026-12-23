@@ -33,6 +33,9 @@ import DeckPanel from './DeckPanel.vue'
 import type { Attachment } from './DeckPanel.vue'
 import MarkdownEditor from './MarkdownEditor.vue'
 import PresentMode from './PresentMode.vue'
+import PresenterView from './PresenterView.vue'
+import type { Audience } from './audience'
+import { openAudience } from './audience'
 import PhoneSheet from './PhoneSheet.vue'
 import NewDeckDialog from './NewDeckDialog.vue'
 import LayoutPicker from './LayoutPicker.vue'
@@ -96,6 +99,9 @@ const sizes = ref(new Map<string, number>())
 const thumbs = ref(new Map<string, string>())
 const adding = ref<MediaKind>()
 const presenting = ref(false)
+/** The presenter view, while it is open: with the window for the audience, or alone on a phone. */
+const presenter = shallowRef<{ audience?: Audience, alone: boolean }>()
+const presenterView = ref<InstanceType<typeof PresenterView>>()
 const status = ref<'loading' | 'ready' | 'empty' | 'failed'>('loading')
 const notice = ref<string>()
 const editingNotes = ref(false)
@@ -643,10 +649,29 @@ function savePdf() {
   printDeck(plain.value.css, plain.value.slides, media.value, parsed.value.title || 'Deck')
 }
 
+function present() {
+  flush()
+  presenting.value = true
+}
+
+/** The menu gives the focus back to its button when it closes, where space would open it again over the slides. */
+function keepPresenting(event: Event) {
+  if (!presenting.value && presenter.value === undefined) return
+  event.preventDefault()
+  presenterView.value?.focus()
+}
+
+function openPresenter() {
+  phoneMenu.value = false
+  flush()
+  // The window opens here, in the click itself, or the browser blocks it.
+  presenter.value = phone.value ? { alone: true } : { alone: false, audience: openAudience(deckName.value) }
+}
+
 function onKey(event: KeyboardEvent) {
   // The Markdown editor is in a shadow root, so the event's target is its host: look along the whole path.
   const inField = event.composedPath().some(node => node instanceof Element && node.matches('input, textarea, [contenteditable], .cm-editor'))
-  if (presenting.value || adding.value !== undefined || sheet.value !== undefined || inField) return
+  if (presenting.value || presenter.value !== undefined || adding.value !== undefined || sheet.value !== undefined || inField) return
   if (making.value !== undefined || picking.value !== undefined || deleting.value || renaming.value !== undefined || themeSheet.value) return
   if (event.key === 'F2' && !phone.value) {
     event.preventDefault()
@@ -797,6 +822,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
               <span /><span /><span />
             </Button>
             <ul v-if="phoneMenu" class="menu" role="menu">
+              <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="status !== 'ready'" @click="openPresenter">Presenter view</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="deck === undefined" @click="startRename">Rename</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="deck === undefined" @click="phoneMenu = false; themeSheet = true">Theme</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="status !== 'ready'" @click="savePdf">Save as PDF</Button></li>
@@ -856,9 +882,26 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                 </Button>
               </div>
               <span class="grow" />
-              <Button size="sm" class="present text-xs" @click="flush(); presenting = true">
-                Present
-              </Button>
+              <div class="present-split">
+                <Button size="sm" class="present text-xs rounded-r-none" @click="present">
+                  Present
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger as-child>
+                    <Button size="sm" class="present-more rounded-l-none px-1.5" aria-label="Choose how to show it">
+                      <Icon name="chevron-down" :size="16" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" class="present-menu" @close-auto-focus="keepPresenting">
+                    <DropdownMenuItem @select="present">
+                      <span class="way"><span class="way-name">Full screen</span><span class="way-note">The slides, on this screen</span></span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem @select="openPresenter">
+                      <span class="way"><span class="way-name">Presenter view</span><span class="way-note">Notes, next slide and a timer here. The slides open in a window for the big screen.</span></span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </div>
 
             <template v-if="mode === 'slides'">
@@ -992,7 +1035,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
             {{ photoBusy ? 'Adding…' : '+ Insert' }}
           </Button>
           <span class="grow" />
-          <Button size="lg" class="present phone-present" @click="flush(); presenting = true">
+          <Button size="lg" class="present phone-present" @click="present">
             ▶ Present
           </Button>
         </footer>
@@ -1161,6 +1204,20 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
         @close="presenting = false; current = $event"
       />
 
+      <PresenterView
+        v-if="presenter"
+        ref="presenterView"
+        :css="plain.css"
+        :drawn="plain.slides"
+        :slides="parsed.slides"
+        :title="deckName"
+        :media="media"
+        :start="current"
+        :audience="presenter.audience"
+        :alone="presenter.alone"
+        @close="presenter = undefined; current = $event"
+      />
+
       <div v-if="viewing" class="viewer-scrim" role="dialog" aria-modal="true" :aria-label="viewing.name" @pointerdown="viewerScrim.onPointerdown" @click="viewerScrim.onClick" @keydown.esc="viewing = undefined">
         <div class="viewer">
           <video v-if="viewing.kind === 'video'" :src="media.get(viewing.iri)?.url" controls />
@@ -1176,6 +1233,28 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 </template>
 
 <style>
+/* The ways to present, of Figma v290 (1349:3025). Drawn outside the app too. */
+.present-menu {
+  width: 300px;
+  padding: 6px;
+}
+
+.way {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 4px;
+}
+
+.way-name {
+  font: 500 14px/20px var(--f2-ui-font);
+}
+
+.way-note {
+  font: 400 13px/18px var(--f2-ui-font);
+  color: #6f6d68;
+}
+
 /* The deck menu of Figma v67 (525:10103). Its content is drawn outside the app, so these styles are not scoped. */
 .deck-menu {
   min-width: 228px;
@@ -1467,6 +1546,11 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   padding: 20px 28px;
   overflow-y: auto;
   background: #f3f2ef;
+}
+
+.present-split {
+  display: flex;
+  gap: 1px;
 }
 
 .toolbar {
