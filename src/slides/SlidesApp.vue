@@ -888,7 +888,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger as-child>
-                    <Button size="sm" class="present-more rounded-l-none px-1.5" aria-label="Ways to present">
+                    <Button size="sm" class="present-more rounded-l-none px-1.5" aria-label="More ways to show the slides">
                       <Icon name="chevron-down" :size="16" />
                     </Button>
                   </DropdownMenuTrigger>
