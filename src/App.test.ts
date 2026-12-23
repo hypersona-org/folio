@@ -750,10 +750,30 @@ describe('Shared with other apps', () => {
     server.addFromElsewhere(home.id, 'Olive oil')
     await until(() => names(board).includes('Olive oil'), 'the to-do from another app')
     expect(row(board, 'Olive oil').classes()).toContain('fresh')
-    expect(row(board, 'Olive oil').get('.row-meta').text()).toBe('Added from another app · today')
+    expect(row(board, 'Olive oil').get('.row-meta').text()).toBe('Added by another app · today')
     expect(row(board, 'Mine').classes()).not.toContain('fresh')
     await row(board, 'Olive oil').get('.row-main').trigger('click')
     expect(row(board, 'Olive oil').classes()).not.toContain('fresh')
+  })
+
+  it('names the assistant that added a to-do, on its card and on its row (THU-530)', async () => {
+    const claude = 'https://claude.ai/oauth/mcp-oauth-client-metadata'
+    server.catalog = { [claude]: 'Claude' }
+    const board = await connected(20)
+    await add(board, 'Mine')
+    const home = (await server.children(server.op.storage.root)).find(child => child.type.includes('Container'))!
+    server.writers.set(server.addFromElsewhere(home.id, 'Call Anna about the shed'), { created: claude, modified: claude })
+    await until(() => row(board, 'Call Anna about the shed')?.find('.row-by').exists(), 'who added it')
+    expect(row(board, 'Call Anna about the shed').get('.row-meta').text()).toBe('Added by Claude · today')
+
+    // It stays once the to-do is no longer new, and the board shows it too, also without asking again.
+    window.localStorage.setItem('folio.tasks.view', 'board')
+    server.sent.length = 0
+    const again = open()
+    await until(() => again.find('.card-by').exists(), 'the card')
+    expect(again.findAll('.todo-card').map(card => [card.get('.card-title').text(), card.find('.card-by').exists() && card.get('.card-by').text()]))
+      .toEqual(expect.arrayContaining([['Call Anna about the shed', 'Added by Claude'], ['Mine', false]]))
+    expect(server.sent.filter(each => each.startsWith('HEAD') || each.endsWith('/api/catalog'))).toEqual([])
   })
 
   it('keeps a refused to-do on screen with Try again and Undo', async () => {

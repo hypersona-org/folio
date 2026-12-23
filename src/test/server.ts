@@ -111,6 +111,11 @@ export class Server {
   readonly network = new Network()
   readonly sync: NonNullable<OpenOptions['sync']> = { store: this.device, outbox: this.outbox, leaderElection: leader, onlineDetector: this.network, broadcast: false }
 
+  /** Who wrote a to-do, as Hypersona links it on a read. A to-do without an entry names nobody. */
+  readonly writers = new Map<string, Wrote>()
+  /** The apps and assistants of the public catalog: the name by client id. */
+  catalog: Record<string, string> = {}
+
   /** Every request the app sent, as method and address. */
   readonly sent: string[] = []
 
@@ -134,7 +139,12 @@ export class Server {
     if (this.refuseWrites !== undefined && this.refuseMethods.includes(init.method ?? 'GET') && url.startsWith(`${BASE}/p/`)) {
       return json({ status: this.refuseWrites, title: 'Refused by the fixture' }, this.refuseWrites)
     }
-    return this.op.fetch(input, init)
+    if (url === `${BASE}/api/catalog`) {
+      return json({ apps: Object.entries(this.catalog).map(([id, name]) => ({ name, logo: `/client-logo?client_id=${encodeURIComponent(id)}` })) })
+    }
+    const response = await this.op.fetch(input, init)
+    const wrote = init.method === 'HEAD' ? this.writers.get(url) : undefined
+    return wrote === undefined || !response.ok ? response : signed(response, wrote)
   }
 
   /** The storage root's children, as the app's own token lists them. */
@@ -148,6 +158,20 @@ export class Server {
     const body = JSON.stringify({ '@context': CONTEXT, '@id': '', '@type': 'Todo', name, 'actionStatus': 'PotentialActionStatus', 'dateCreated': new Date().toISOString(), ...extra })
     return this.op.storage.add({ kind: 'data', parent: container, body, mediaType: 'application/ld+json', conformsTo: [todoShape.iri] })
   }
+}
+
+/** The client ids of the apps that made and last changed a document, and when it was last stored. */
+interface Wrote { created?: string, modified?: string, at?: string }
+
+/** The answer with the writers of the document in its `Link` headers, as Hypersona gives them. */
+function signed(response: Response, wrote: Wrote): Response {
+  const headers = new Headers(response.headers)
+  for (const [what, app] of [['created', wrote.created], ['modified', wrote.modified]] as const) {
+    headers.append('Link', `<${BASE}/cid/${PERSONA}>; rel="https://hypersona.org/ns#${what}By"`)
+    if (app !== undefined) headers.append('Link', `<${app}>; rel="https://hypersona.org/ns#${what}With"`)
+  }
+  if (wrote.at !== undefined) headers.set('Last-Modified', new Date(wrote.at).toUTCString())
+  return new Response(null, { status: response.status, headers })
 }
 
 export { BASE, PERSONA }

@@ -2,7 +2,7 @@
 
 Tasks, docs and slides with no backend of their own, on [Hypersona](https://hypersona.org). Everything you make lives in your own Hypersona persona, typed by shapes, so any app or agent you allow can read it too.
 
-- **Tasks** (`/tasks`): lists and boards with your own statuses, a calendar and this week, steps, tags and notes.
+- **Tasks** (`/tasks`): lists and boards with your own statuses, a calendar and this week, steps, tags and notes. A to-do an app or assistant added or finished says so, such as "Added by Claude".
 - **Docs** (`/docs`): pages in Markdown, edited as rich text. Claude suggests edits as tracked changes; nothing changes until you accept.
 - **Slides** (`/slides`): decks in Markdown (Marp), with pictures, videos and files from your persona. Claude drafts the next slide.
 
@@ -35,6 +35,7 @@ npm run dev         # http://localhost:5180, against a local Hypersona (public/c
 - **SonarQube Cloud.** `.github/workflows/sonar.yml` runs SonarQube Cloud on every pull request and every push to `main` (project `hypersona-org_folio`, settings in `sonar-project.properties`), with the coverage of `npm run coverage`. It needs no token in the repository: it signs in with the workflow's own GitHub identity (secretless analysis).
 - **Offline.** The app installs as a PWA (`public/manifest.webmanifest`). [vite-plugin-pwa](https://vite-pwa-org.netlify.app) keeps the shell on the device, every script and style of the build, so a page an older build still serves loads its own chunks after a release; the data offline is the SDK sync's device copy and outbox, never the service worker's cache.
 - **Shapes.** Folio uses the kinds Hypersona ships (`todo`, `docs`, `people`, `files`), so this repository publishes no shape package. The typed bindings in `src/generated/` come from the documents in `shape/` (`npm run generate`).
+- **Who added a to-do.** Folio asks Hypersona who wrote each to-do on screen (one `HEAD` each, four at a time) and reads the name of that app or assistant from Hypersona's public catalog, `/api/catalog`. An app that is not in the catalog is never named. What it learns stays on the device, in `localStorage`, until you disconnect ([`src/tasks/writers.ts`](src/tasks/writers.ts)). "Done by" shows only when the last change to a to-do is the one that finished it.
 - **Legal.** The short Folio and Chronicle terms, privacy notice and list of providers are in [`legal/`](legal/README.md) and shown at `/legal/{name}`. Published, version 1.0 of 4 December 2026.
 
 ## Releases

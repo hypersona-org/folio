@@ -11,6 +11,8 @@ const props = defineProps<{
   current?: string
   disabled: boolean
   steps: (item: Item) => string | undefined
+  /** Who added or finished a to-do, such as "Added by Claude". */
+  by: (item: Item) => string | undefined
   now?: Date
 }>()
 
@@ -31,6 +33,7 @@ const groups = computed(() => thisWeek(props.items, props.now).filter(group => g
           <TodoRow
             :item="item"
             :steps="steps(item)"
+            :by="by(item)"
             :current="item.key === current"
             :disabled="disabled"
             @open="$emit('open', item)"

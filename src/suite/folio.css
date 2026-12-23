@@ -461,7 +461,8 @@ button.folio-nav:hover,
   color: var(--f2-blue);
 }
 
-.folio .fresh .row-meta {
+.folio .fresh .row-meta,
+.folio .row-by {
   color: var(--f2-agent);
 }
 

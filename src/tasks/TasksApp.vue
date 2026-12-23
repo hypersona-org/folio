@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef } from 'vue'
 import type { Client, OAuthSession, Remembered } from '@hypersona-org/sdk'
+import { bearerFetch } from '@hypersona-org/sdk'
 import Board from '@/components/Board.vue'
 import type { OpenOptions } from '@/notebook'
 import { LostAccess, Notebook } from '@/notebook'
 import type { Config, Persona } from '@/session'
+import { clientIdOf } from '@/session'
 import { useSuite } from '@/suite/suite'
+import { Writers } from './writers'
 
 // Folio Tasks: the to-dos of one persona, on the Folio board. It was Ownderlist (THU-436, THU-509).
 const props = defineProps<{
@@ -19,6 +22,8 @@ const props = defineProps<{
   refreshMs?: number
   /** Replaces where the device copy and the outbox are kept, for tests. */
   sync?: OpenOptions['sync']
+  /** Replaces the network, for tests. */
+  fetch?: typeof fetch
 }>()
 
 const suite = useSuite()
@@ -29,6 +34,15 @@ const notebook = shallowRef(Notebook.open(props.client, props.remember, {
   onLost: lose,
   sync: { ...(props.refreshMs === undefined ? {} : { refreshEvery: props.refreshMs }), ...props.sync },
 }))
+const request: typeof fetch = props.fetch ?? ((...args) => fetch(...args))
+const writers = new Writers({
+  issuer: props.config.issuer,
+  persona: props.persona.id,
+  own: clientIdOf(props.config, window.location.origin),
+  authorized: bearerFetch(props.session, props.config.issuer, request),
+  open: request,
+  ...(props.remember === undefined ? {} : { remember: props.remember }),
+})
 notebook.value.opened.catch((error: unknown) => {
   if (error instanceof LostAccess) lose()
   else suite.fail(error)
@@ -36,6 +50,7 @@ notebook.value.opened.catch((error: unknown) => {
 
 suite.onDisconnect(() => {
   forgotten = true
+  writers.forget()
   return notebook.value.forget()
 })
 
@@ -49,6 +64,7 @@ function lose() {
 }
 
 onBeforeUnmount(() => {
+  writers.close()
   if (!forgotten) notebook.value.close()
 })
 
@@ -58,6 +74,7 @@ const personaName = computed(() => props.persona.name ?? 'Your persona')
 <template>
   <Board
     :notebook="notebook"
+    :writers="writers"
     :persona-name="personaName"
     :issuer="config.issuer"
     :lost="suite.lost"

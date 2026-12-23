@@ -370,7 +370,7 @@ const suite = reactive({
 provide(SUITE, suite)
 
 /** Passed on to Folio Tasks, for tests. */
-const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refreshMs, sync: props.sync }))
+const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refreshMs, sync: props.sync, fetch: props.fetch }))
 </script>
 
 <template>
