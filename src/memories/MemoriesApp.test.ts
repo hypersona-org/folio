@@ -37,7 +37,7 @@ function remembered(text: string, details: { kind?: MemoryKind, writer?: string,
   return iri
 }
 
-const client = () => createClient({ base: BASE, persona: PERSONA, fetch: (input, init) => (init?.method === 'PUT' && refuseWrites ? Promise.resolve(new Response(JSON.stringify({ status: 403, detail: 'Folio may only read this.' }), { status: 403, headers: { 'Content-Type': 'application/problem+json' } })) : hub.fetch(input, init)) })
+const client = () => createClient({ base: BASE, persona: PERSONA, fetch: (input, init) => (['POST', 'PUT'].includes(init?.method ?? 'GET') && refuseWrites ? Promise.resolve(new Response(JSON.stringify({ status: 403, detail: 'Folio may only read this.' }), { status: 403, headers: { 'Content-Type': 'application/problem+json' } })) : hub.fetch(input, init)) })
 
 async function open(phase = '.mem-tabs, .mem-empty'): Promise<VueWrapper> {
   const config: Config = { issuer: BASE, part: 'memories', parts: { docs: 'http://docs.test/docs' } }
@@ -182,6 +182,33 @@ describe('the memories', () => {
     await button(page, 'Leave it').trigger('click')
     await until(() => !page.find('.mem-problem').exists(), 'no refusal')
     expect(texts(page)).toEqual(['Likes long answers.'])
+  })
+
+  it('names each refused new memory again after a reload, until the person closes it', async () => {
+    remembered('Likes short answers.')
+    const page = await open()
+    refuseWrites = true
+    for (const text of ['Lives in Ghent.', 'Has two cats.']) {
+      await button(page, 'New memory').trigger('click')
+      await page.get('textarea').setValue(text)
+      await page.get('.mem-write').trigger('submit')
+      await until(() => !texts(page).includes(text) && page.find('p.mem-problem').exists(), `the refusal of ${text}`)
+    }
+    page.unmount()
+
+    refuseWrites = false
+    const again = await open()
+    await until(() => again.find('p.mem-problem').exists(), 'the refusal after a reload')
+    expect(again.get('p.mem-problem').text()).toContain('Lives in Ghent.')
+    await button(again, 'Close').trigger('click')
+    expect(again.get('p.mem-problem').text()).toContain('Has two cats.')
+    await button(again, 'Close').trigger('click')
+    expect(again.find('p.mem-problem').exists()).toBe(false)
+    again.unmount()
+
+    const later = await open()
+    expect(later.find('p.mem-problem').exists()).toBe(false)
+    expect(texts(later)).toEqual(['Likes short answers.'])
   })
 
   it('finds memories and starts a new one from the quick switcher', async () => {

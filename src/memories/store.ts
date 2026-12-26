@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import type { Client, FileData } from '@hypersona-org/sdk'
 import { LwsError } from '@hypersona-org/sdk'
-import type { Row, Synced, SyncOptions } from '@hypersona-org/sdk/sync'
+import type { FailedWrite, Row, Synced, SyncOptions } from '@hypersona-org/sdk/sync'
 import { openFileSync } from '@hypersona-org/sdk/sync'
 import { shownTitle } from '@/docs/details'
 import { documentKind } from '@/docs/library'
@@ -36,7 +36,7 @@ interface State {
   phase: 'loading' | 'refused' | 'ready'
   memories: Memory[]
   pages: DocLink[]
-  /** A new or deleted memory the server refused. */
+  /** A new memory the server refused, also one refused before a reload. */
   refused?: string
   offline: boolean
 }
@@ -61,8 +61,6 @@ export class MemoryStore {
   private memories?: Synced<MemoryData>
   private docs?: Synced<FileData<{ title: string }>>
   private readonly stops: (() => void)[] = []
-  /** The memories added or deleted on this page, by key, with their words: a refused one has no row to say so on. */
-  private readonly sent = new Map<string, string>()
   private closed = false
 
   constructor(client: Client, options: MemoryStoreOptions = {}) {
@@ -149,7 +147,6 @@ export class MemoryStore {
 
   add(text: string, kind: MemoryKind): string {
     const row = this.memories!.insert({ body: text.trim(), kind: kindAddress(kind), writer: YOU, learned: new Date().toISOString() })
-    this.sent.set(row.key, plain(text))
     this.rebuild()
     return row.key
   }
@@ -157,12 +154,10 @@ export class MemoryStore {
   /** Deletes a memory. Answers how to undo it: only the owner can bring a deleted one back, so Folio saves it again. */
   remove(memory: Memory): () => void {
     const data = this.row(memory.key)?.data
-    this.sent.set(memory.key, memory.text)
     this.memories!.remove(memory.key)
     return () => {
       if (data === undefined) return
-      const row = this.memories!.insert({ ...data })
-      this.sent.set(row.key, memory.text)
+      this.memories!.insert({ ...data })
       this.rebuild()
     }
   }
@@ -189,12 +184,10 @@ export class MemoryStore {
     this.memories!.dismiss(memory.key)
   }
 
+  /** Forgets the refused new memory the page names; the next one, if any, takes its place. */
   dismissRefused(): void {
-    for (const key of this.sent.keys()) {
-      if (this.memories!.failure(key) === undefined) continue
-      this.memories!.dismiss(key)
-      this.sent.delete(key)
-    }
+    const refused = this.refusedNew()
+    if (refused !== undefined) this.memories!.dismiss(refused.key)
     this.rebuild()
   }
 
@@ -215,6 +208,11 @@ export class MemoryStore {
     this.docs?.close()
   }
 
+  /** The first new memory the server refused: it has no row to say so on. The SDK keeps it on the device. */
+  private refusedNew(): FailedWrite<MemoryData> | undefined {
+    return this.memories?.failures().find(({ kind, key }) => kind === 'insert' && this.row(key) === undefined)
+  }
+
   private row(key: string): Row<MemoryData> | undefined {
     return this.memories?.rows.get(this.keyOf(key)) as Row<MemoryData> | undefined
   }
@@ -225,8 +223,8 @@ export class MemoryStore {
     this.state.memories = (memories.rows.toArray as Row<MemoryData>[])
       .map(row => this.memoryOf(row, memories))
       .sort((a, b) => (b.learned ?? '').localeCompare(a.learned ?? '') || a.text.localeCompare(b.text))
-    const refused = [...this.sent].find(([key]) => memories.failure(key) !== undefined && this.row(key) === undefined)
-    this.state.refused = refused?.[1]
+    const refused = this.refusedNew()?.wanted
+    this.state.refused = refused && plain(refused.data.body)
   }
 
   private memoryOf(row: Row<MemoryData>, memories: Synced<MemoryData>): Memory {
