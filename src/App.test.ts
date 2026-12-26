@@ -942,9 +942,13 @@ describe('Shared with other apps', () => {
     expect(row(again, 'Not allowed').get('.row-mark').text()).toBe('Couldn’t save')
     await row(again, 'Also refused').findAll('.row-button')[0]!.trigger('click')
     await until(() => !names(again).includes('Also refused'), 'undone')
+    await row(again, 'Not allowed').get('.row-main').trigger('click')
     await row(again, 'Not allowed').findAll('.row-button')[1]!.trigger('click')
     await until(() => [...server.op.storage.resources.values()].some(resource => resource.body.includes('Not allowed')), 'stored')
     await until(() => !again.find('.todo-row.failed').exists(), 'the row saved')
+    // It is the person's own: no glow of a to-do that just arrived, and the panel stays open.
+    expect(row(again, 'Not allowed').classes()).not.toContain('fresh')
+    expect(again.find('aside.detail').exists()).toBe(true)
 
     const later = open()
     await until(() => names(later).includes('Not allowed'), 'the stored row')

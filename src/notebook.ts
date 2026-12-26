@@ -287,7 +287,10 @@ export class Notebook {
     // A to-do the server refused to add is not among the rows; it stays on screen until the person decides.
     // The SDK keeps it on the device, so it is here again after a reload.
     for (const failure of this.synced.failures()) {
-      if (failure.kind === 'insert' && failure.wanted !== undefined && !keys.has(this.shown(failure.key))) items.push(this.item(failure.wanted))
+      if (failure.kind !== 'insert' || failure.wanted === undefined || keys.has(this.shown(failure.key))) continue
+      // Added on this device, also before a reload: once stored it keeps its key here, and never counts as arriving.
+      this.own.add(failure.key)
+      items.push(this.item(failure.wanted))
     }
     this.state.items = items
     this.state.lists = this.synced.folders.toArray.map(folder => ({
