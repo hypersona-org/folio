@@ -213,7 +213,7 @@ describe('Connect', () => {
     const first = await ask()
     const pushed = server.op.pushed.get(new URL(first).searchParams.get('request_uri')!)!
     expect(JSON.parse(pushed.get('authorization_details')!)).toEqual(memoriesAccess().map(each => ({ type: 'https://hypersona.app/ns/rar#persona-data', ...each })))
-    expect(pushed.get('login_hint')).toBe(`${BASE}/cid/${PERSONA}`)
+    expect(pushed.get('login_hint')).toBe(`${BASE}/p/${PERSONA}/storage`)
 
     address(`${ORIGIN}/?error=access_denied&state=${pushed.get('state')}`)
     const no = memories()
@@ -266,7 +266,7 @@ describe('Connect', () => {
     await tasks.get('button.connect').trigger('click')
     await until(() => sent !== '', 'the second trip to Hypersona')
     const pushed = server.op.pushed.get(new URL(sent).searchParams.get('request_uri')!)!
-    expect(pushed.get('login_hint')).toBe(`${BASE}/cid/persona-work`)
+    expect(pushed.get('login_hint')).toBe(`${BASE}/p/persona-work/storage`)
     expect(JSON.parse(pushed.get('authorization_details')!)).toEqual(folioAccess().map(each => ({ type: 'https://hypersona.app/ns/rar#persona-data', ...each })))
 
     address(server.op.authorize(sent))
@@ -292,8 +292,12 @@ describe('To-dos', () => {
     await add(board, 'Oat milk')
     const root = server.op.storage.root
     const home = (await server.children(root)).find(child => child.type.includes('Container'))!
-    const stored = (await server.children(home.id)).filter(child => !child.type.includes('Container'))
-    expect(stored).toHaveLength(1)
+    // The row shows at once; the to-do reaches the server a moment later.
+    const stored = await vi.waitFor(async () => {
+      const documents = (await server.children(home.id)).filter(child => !child.type.includes('Container'))
+      expect(documents).toHaveLength(1)
+      return documents
+    })
     const document = JSON.parse(server.op.storage.resources.get(stored[0]!.id)!.body)
     expect(document).toMatchObject({ '@type': 'Todo', 'name': 'Oat milk', 'actionStatus': 'PotentialActionStatus' })
     expect(board.findAll('.list-item')[0]!.get('.list-count').text()).toBe('1')
@@ -1147,7 +1151,7 @@ describe('Losing and ending the connection', () => {
     await until(() => sent !== '')
     const pushed = server.op.pushed.get(new URL(sent).searchParams.get('request_uri')!)!
     expect(pushed.get('prompt')).toBe('select_account')
-    expect(pushed.get('login_hint')).toBe(`${BASE}/cid/${PERSONA}`)
+    expect(pushed.get('login_hint')).toBe(`${BASE}/p/${PERSONA}/storage`)
   })
 
   it('says which persona it works in now after a switch', async () => {
@@ -1169,7 +1173,7 @@ describe('Losing and ending the connection', () => {
     await back.get('button.connect').trigger('click')
     await until(() => sent !== '')
     const pushed = server.op.pushed.get(new URL(sent).searchParams.get('request_uri')!)!
-    expect(pushed.get('login_hint')).toBe(`${BASE}/cid/${PERSONA}`)
+    expect(pushed.get('login_hint')).toBe(`${BASE}/p/${PERSONA}/storage`)
     expect(pushed.has('prompt')).toBe(false)
   })
 })
