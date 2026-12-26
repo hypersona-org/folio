@@ -327,7 +327,7 @@ export class Notebook {
       this.ownStatuses.delete(key)
       synced.dismiss(key)
     }
-    for (const item of this.state.items) {
+    for (const item of this.changeable(this.state.items)) {
       if (item.entity.data.status !== undefined && refused.includes(item.entity.data.status)) this.synced.update(item.key, { status: undefined })
     }
     this.state.statuses = this.state.statuses.filter(each => !refused.includes(each.key))
@@ -341,11 +341,29 @@ export class Notebook {
     const stored = new Map(this.state.statuses.filter(each => each.resource !== undefined && each.resource !== each.key)
       .map(each => [each.key, each.resource!]))
     if (stored.size === 0) return
-    for (const item of this.state.items) {
+    for (const item of this.changeable(this.state.items)) {
       const link = item.entity.data.status
       const address = link === undefined ? undefined : stored.get(link)
       if (address !== undefined) this.synced.update(item.key, { status: address })
     }
+  }
+
+  /** True for a to-do the server refused to add: it is on screen, but the SDK has no row of it to change. */
+  private isRefusedNew(key: string): boolean {
+    return this.synced.failure(key)?.kind === 'insert'
+  }
+
+  /** Says what to do first about a to-do the server refused to add. A step is in no list, so it has no Try again. */
+  private mustBeTaken(item: Item): void {
+    if (!this.isRefusedNew(item.key)) return
+    throw new Error(isStep(item)
+      ? 'Hypersona has not taken this step yet. Delete it and add it again.'
+      : 'Hypersona has not taken this to-do yet. Choose Try again first, in the list or the week.')
+  }
+
+  /** The to-dos a change of the whole list or column can reach: one the server refused to add stays as it was made. */
+  private changeable(items: Item[]): Item[] {
+    return items.filter(item => !this.isRefusedNew(item.key))
   }
 
   private item(row: Row<Todo>): Item {
@@ -404,6 +422,8 @@ export class Notebook {
   }
 
   addStep(parent: Item, name: string): Item {
+    // The step would be stored with a link to a to-do that has no address yet, and nothing mends that link later.
+    this.mustBeTaken(parent)
     return this.add(name, parent.container, { stepOf: parent.key })
   }
 
@@ -413,6 +433,7 @@ export class Notebook {
     for (const [name, value] of Object.entries(patch)) {
       clean[name] = value === '' || value === false ? undefined : value
     }
+    this.mustBeTaken(item)
     this.freshKeys.delete(item.key)
     this.synced.update(item.key, clean)
   }
@@ -506,7 +527,7 @@ export class Notebook {
       this.statusSync.update(target.key, { group, position })
     })
     const moved: BoardStatus = { ...target, group, position }
-    for (const item of todos) this.setStatus(item, moved)
+    for (const item of this.changeable(todos)) this.setStatus(item, moved)
     this.rebuild()
   }
 
@@ -516,7 +537,7 @@ export class Notebook {
     const statuses = this.statusesOf(listKey)
     const heir = heirOf(target, statuses)
     if (heir === undefined || lastOfGroup(target, statuses)) return
-    for (const item of this.inStatus(listKey, target)) this.setStatus(item, heir)
+    for (const item of this.changeable(this.inStatus(listKey, target))) this.setStatus(item, heir)
     this.statusSync.remove(target.key)
     this.rebuild()
   }
@@ -596,7 +617,7 @@ export class Notebook {
   /** Deletes a to-do and its steps. */
   remove(item: Item, steps: Item[] = this.steps(item)): void {
     for (const target of [...steps, item]) {
-      if (this.synced.failure(target.key)?.kind === 'insert') this.synced.dismiss(target.key)
+      if (this.isRefusedNew(target.key)) this.synced.dismiss(target.key)
       else this.synced.remove(target.key)
     }
     this.rebuild()
