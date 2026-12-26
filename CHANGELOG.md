@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.1](https://github.com/hypersona-org/folio/compare/v1.2.0...v1.2.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** move to @hypersona-org/sdk 0.15.0, so connecting again keeps the persona ([#62](https://github.com/hypersona-org/folio/issues/62)) ([1de846c](https://github.com/hypersona-org/folio/commit/1de846c5f62d70dd8c1fa719d35f458b0eb4a031))
+* show refused new to-dos and memories again after a reload ([#64](https://github.com/hypersona-org/folio/issues/64)) ([31ea317](https://github.com/hypersona-org/folio/commit/31ea3170964ae2bbe7446ccc511383998ff90e17))
+* **tasks:** say in plain words that a refused to-do has to be saved first ([#65](https://github.com/hypersona-org/folio/issues/65)) ([afbeb3d](https://github.com/hypersona-org/folio/commit/afbeb3d43b7b835afe693e2923706f4f66750c53))
+
 ## [1.2.0](https://github.com/hypersona-org/folio/compare/v1.1.0...v1.2.0) (2026-12-23)
 
 
