@@ -827,6 +827,7 @@ describe('Opening again', () => {
   it('looks the folder up again when the remembered one is gone', async () => {
     const board = await connected()
     await add(board, 'Basil')
+    await until(() => [...server.op.storage.resources.values()].some(resource => resource.body.includes('Basil')), 'stored')
     const home = (await server.children(server.op.storage.root)).find(child => child.type.includes('Container'))!.id
     for (const iri of [...server.op.storage.resources.keys()].filter(iri => iri === home || iri.startsWith(`${home}/`) || server.op.storage.resources.get(iri)?.parent === home)) {
       server.op.storage.resources.delete(iri)
@@ -925,6 +926,30 @@ describe('Shared with other apps', () => {
     await until(() => row(board, 'Also refused')?.classes().includes('failed'), 'the second refused row')
     await row(board, 'Also refused').findAll('.row-button')[0]!.trigger('click')
     await until(() => !names(board).includes('Also refused'), 'undone')
+  })
+
+  it('shows a refused to-do again after a reload, until the person undoes it or it is saved', async () => {
+    const board = await connected()
+    server.refuseWrites = 403
+    await add(board, 'Not allowed')
+    await add(board, 'Also refused')
+    await until(() => board.findAll('.todo-row.failed').length === 2, 'the refused rows')
+
+    // The fixture would refuse the search a page opens with too.
+    server.refuseWrites = undefined
+    const again = open()
+    await until(() => again.findAll('.todo-row.failed').length === 2, 'the refused rows after a reload')
+    expect(row(again, 'Not allowed').get('.row-mark').text()).toBe('Couldn’t save')
+    await row(again, 'Also refused').findAll('.row-button')[0]!.trigger('click')
+    await until(() => !names(again).includes('Also refused'), 'undone')
+    await row(again, 'Not allowed').findAll('.row-button')[1]!.trigger('click')
+    await until(() => [...server.op.storage.resources.values()].some(resource => resource.body.includes('Not allowed')), 'stored')
+    await until(() => !again.find('.todo-row.failed').exists(), 'the row saved')
+
+    const later = open()
+    await until(() => names(later).includes('Not allowed'), 'the stored row')
+    expect(names(later)).not.toContain('Also refused')
+    expect(later.find('.todo-row.failed').exists()).toBe(false)
   })
 })
 
