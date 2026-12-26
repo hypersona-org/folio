@@ -939,6 +939,48 @@ describe('Shared with other apps', () => {
     expect(row(board, 'Not allowed').get('.row-mark').text()).toBe('Couldn’t save')
   })
 
+  it('adds no step to a refused to-do, which would lose it once the to-do is saved', async () => {
+    const board = await connected()
+    server.refuseWrites = 403
+    await add(board, 'Not allowed')
+    await until(() => board.find('.todo-row.failed').exists(), 'the refused row')
+    server.refuseWrites = undefined
+    await row(board, 'Not allowed').get('.row-main').trigger('click')
+    await board.get('.add-step input').setValue('A step')
+    await board.get('.add-step').trigger('submit')
+    await until(() => board.find('.problem').exists(), 'the message')
+    expect(board.get('.problem').text()).toContain('Hypersona has not taken this to-do yet.')
+    expect(board.findAll('.steps li')).toHaveLength(0)
+    expect([...server.op.storage.resources.values()].some(resource => resource.body.includes('A step'))).toBe(false)
+
+    await row(board, 'Not allowed').findAll('.row-button')[1]!.trigger('click')
+    await until(() => !board.find('.todo-row.failed').exists(), 'the row saved')
+    await board.get('.add-step input').setValue('A step')
+    await board.get('.add-step').trigger('submit')
+    await until(() => [...server.op.storage.resources.values()].some(resource => resource.body.includes('A step')), 'the step stored')
+    const again = open()
+    await until(() => names(again).includes('Not allowed'), 'the to-do after a reload')
+    await row(again, 'Not allowed').get('.row-main').trigger('click')
+    await until(() => again.findAll('.steps li').length === 1, 'its step')
+  })
+
+  it('says how to go on with a refused step, which has no Try again', async () => {
+    const board = await connected()
+    await add(board, 'Basil')
+    await until(() => [...server.op.storage.resources.values()].some(resource => resource.body.includes('Basil')), 'stored')
+    await row(board, 'Basil').get('.row-main').trigger('click')
+    server.refuseWrites = 403
+    await board.get('.add-step input').setValue('A step')
+    await board.get('.add-step').trigger('submit')
+    await until(() => board.findAll('.steps li').length === 1, 'the step')
+    await until(() => [...server.device.values].some(([name, kept]) => name.endsWith(' refused') && kept.includes('A step')), 'the refusal')
+    await board.get('.steps li .tick').trigger('click')
+    await until(() => board.find('.problem').exists(), 'the message')
+    expect(board.get('.problem').text()).toBe('That change wasn’t saved: Hypersona has not taken this step yet. Delete it and add it again.')
+    await board.get('.steps li .clear').trigger('click')
+    await until(() => board.findAll('.steps li').length === 0, 'the step gone')
+  })
+
   it('shows a refused to-do again after a reload, until the person undoes it or it is saved', async () => {
     const board = await connected()
     server.refuseWrites = 403

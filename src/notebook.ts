@@ -353,6 +353,14 @@ export class Notebook {
     return this.synced.failure(key)?.kind === 'insert'
   }
 
+  /** Says what to do first about a to-do the server refused to add. A step is in no list, so it has no Try again. */
+  private mustBeTaken(item: Item): void {
+    if (!this.isRefusedNew(item.key)) return
+    throw new Error(isStep(item)
+      ? 'Hypersona has not taken this step yet. Delete it and add it again.'
+      : 'Hypersona has not taken this to-do yet. Choose Try again first, in the list or the week.')
+  }
+
   /** The to-dos a change of the whole list or column can reach: one the server refused to add stays as it was made. */
   private changeable(items: Item[]): Item[] {
     return items.filter(item => !this.isRefusedNew(item.key))
@@ -414,6 +422,8 @@ export class Notebook {
   }
 
   addStep(parent: Item, name: string): Item {
+    // The step would be stored with a link to a to-do that has no address yet, and nothing mends that link later.
+    this.mustBeTaken(parent)
     return this.add(name, parent.container, { stepOf: parent.key })
   }
 
@@ -423,9 +433,7 @@ export class Notebook {
     for (const [name, value] of Object.entries(patch)) {
       clean[name] = value === '' || value === false ? undefined : value
     }
-    if (this.isRefusedNew(item.key)) {
-      throw new Error('Hypersona has not taken this to-do yet. Choose Try again first, in the list or the week.')
-    }
+    this.mustBeTaken(item)
     this.freshKeys.delete(item.key)
     this.synced.update(item.key, clean)
   }
