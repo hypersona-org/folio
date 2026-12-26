@@ -106,6 +106,37 @@ describe('a list’s statuses', () => {
     expect(names(list)).not.toContain('Active:Sowing')
   })
 
+  it('goes on when a to-do in the status was refused', async () => {
+    const list = await garden()
+    let release = () => {}
+    const held = new Promise<void>(resolve => release = resolve)
+    const aboutStatus = (init: RequestInit) => (new Headers(init.headers).get('Link') ?? '').includes('#Status')
+    server.hold = (_url, init) => init.method === 'POST' && aboutStatus(init) ? held : undefined
+    const sowing = notebook.addStatus(list, 'ActiveActionStatus', 'Sowing')
+    server.refuseWrites = 403
+    const beans = notebook.add('Sow the broad beans', list, { status: sowing.key, statusGroup: 'ActiveActionStatus' })
+    const now = () => notebook.state.items.find(each => each.key === beans.key)
+    await until(() => now()?.mark === 'failed', 'the refused to-do')
+    server.refuseWrites = undefined
+    // The status is stored while the to-do that links to it is not: the link waits.
+    release()
+    const stored = () => notebook.statusesOf(list).find(each => each.name === 'Sowing')
+    await until(() => stored()?.resource !== undefined, 'the stored status')
+    expect(now()?.mark).toBe('failed')
+
+    notebook.retry(now()!)
+    await until(() => now()?.entity.resource !== undefined && now()?.entity.data.status === stored()!.resource, 'the to-do, linked to the stored status')
+
+    server.refuseWrites = 403
+    const garlic = notebook.add('Garlic in bed 2', list, { status: stored()!.resource!, statusGroup: 'ActiveActionStatus' })
+    await until(() => notebook.state.items.find(each => each.key === garlic.key)?.mark === 'failed', 'the second refused to-do')
+    server.refuseWrites = undefined
+    notebook.removeStatus(list, stored()!)
+    expect(names(list)).not.toContain('Active:Sowing')
+    expect(statusOf(now()!.entity.data, notebook.statusesOf(list))?.name).toBe('In progress')
+    expect(notebook.state.items.find(each => each.key === garlic.key)?.mark).toBe('failed')
+  })
+
   it('ticks a to-do off into the first Done status of its list', async () => {
     const list = await garden()
     notebook.addStatus(list, 'CompletedActionStatus', 'Harvested')

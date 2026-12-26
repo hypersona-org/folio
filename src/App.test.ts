@@ -928,6 +928,17 @@ describe('Shared with other apps', () => {
     await until(() => !names(board).includes('Also refused'), 'undone')
   })
 
+  it('says in plain words that a refused to-do has to be saved before it is ticked', async () => {
+    const board = await connected()
+    server.refuseWrites = 403
+    await add(board, 'Not allowed')
+    await until(() => board.find('.todo-row.failed').exists(), 'the refused row')
+    await row(board, 'Not allowed').get('[role="checkbox"]').trigger('click')
+    await until(() => board.find('.problem').exists(), 'the message')
+    expect(board.get('.problem').text()).toBe('That change wasn’t saved: Hypersona has not taken this to-do yet. Choose Try again first, in the list or the week.')
+    expect(row(board, 'Not allowed').get('.row-mark').text()).toBe('Couldn’t save')
+  })
+
   it('shows a refused to-do again after a reload, until the person undoes it or it is saved', async () => {
     const board = await connected()
     server.refuseWrites = 403
