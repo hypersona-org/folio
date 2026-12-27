@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ShareButton from '@/sharing/ShareButton.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { createReusableTemplate, useEventListener, useMediaQuery } from '@vueuse/core'
 import type { Client, OAuthSession } from '@hypersona-org/sdk'
 import { bearerFetch } from '@hypersona-org/sdk'
@@ -194,6 +194,8 @@ const phonePane = ref<'side' | 'main'>('side')
  * phone frame of round v54, 467:8946): back to the pages, the save state, and the page menu, or Done while typing.
  */
 const narrowShell = useMediaQuery('(max-width: 899px)')
+/** The Share sheet of a page on a phone, opened from the More menu (round v235, 1253:324). */
+const phoneShare = useTemplateRef<{ openSheet: () => void }>('phoneShare')
 const backLabel = computed(() => (page.value === undefined ? undefined : folderOf(page.value)?.title) ?? 'Pages')
 /** The page menu shows in the shell's top bar or in the phone bar: one template for both places. */
 const [DefineMore, UseMore] = createReusableTemplate()
@@ -753,6 +755,9 @@ watch(() => state.suggestions, (list) => {
         ⋯
       </Button>
       <div v-if="menuOpen" class="more-menu" role="menu">
+        <Button v-if="narrowShell && page.resource !== undefined" type="button" role="menuitem" variant="ghost" size="sm" class="menu-share justify-start font-normal text-foreground" @click="menuOpen = false; phoneShare?.openSheet()">
+          Share
+        </Button>
         <Button type="button" role="menuitem" variant="ghost" size="sm" class="justify-start font-normal text-foreground" @click="menuOpen = false; startRename()">
           Rename
         </Button>
@@ -861,6 +866,7 @@ watch(() => state.suggestions, (list) => {
     </template>
 
     <div class="docs">
+      <ShareButton v-if="narrowShell" ref="phoneShare" sheet-only :title="page?.title ?? 'this page'" what="the page" :thing="page?.resource === undefined ? undefined : { item: page.resource }" />
       <header v-if="narrowShell" class="docs-phone-bar">
         <Button type="button" variant="ghost" size="sm" class="docs-phone-back" @click="phonePane = 'side'">
           ‹ {{ backLabel }}

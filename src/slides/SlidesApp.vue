@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ShareButton from '@/sharing/ShareButton.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
 import { useSuite } from '@/suite/suite'
 import type { Client, OAuthSession } from '@hypersona-org/sdk'
@@ -189,6 +189,8 @@ if (!phone.value) mode.value = 'markdown'
 const sheet = ref<'insert' | 'deck'>()
 const deckTab = ref<'suggestions' | 'attachments' | 'about'>('suggestions')
 const phoneMenu = ref(false)
+/** The Share sheet of the deck on a phone, opened from the More menu (round v235, 1253:324). */
+const phoneShare = useTemplateRef<{ openSheet: () => void }>('phoneShare')
 useEventListener(window, 'pointerdown', (event: PointerEvent) => {
   if ((event.target as Element | null)?.closest?.('.more-wrap') == null) phoneMenu.value = false
 })
@@ -816,12 +818,14 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
             <button v-if="deck" type="button" class="slides-phone-name" :aria-label="`${deckName}, rename`" @click="startRename">{{ deckName }}</button>
             <span v-if="status === 'ready'" class="slides-phone-sub">{{ subtitle }}</span>
           </span>
+          <ShareButton ref="phoneShare" sheet-only :title="deckName" what="the deck" :thing="deck?.resource === undefined ? undefined : { item: deck.resource }" />
           <div class="more-wrap">
             <Button variant="ghost" size="icon" class="more slides-phone-more" aria-label="More" :aria-expanded="phoneMenu" @click="phoneMenu = !phoneMenu">
               <span /><span /><span />
             </Button>
             <ul v-if="phoneMenu" class="menu" role="menu">
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="status !== 'ready'" @click="openPresenter">Presenter view</Button></li>
+              <li><Button variant="ghost" class="w-full justify-start menu-share" role="menuitem" :disabled="deck?.resource === undefined" @click="phoneMenu = false; phoneShare?.openSheet()">Share</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="deck === undefined" @click="startRename">Rename</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="deck === undefined" @click="phoneMenu = false; themeSheet = true">Theme</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="status !== 'ready'" @click="savePdf">Save as PDF</Button></li>

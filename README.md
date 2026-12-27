@@ -7,6 +7,8 @@ Tasks, docs, slides and what your assistants remember, with no backend of their 
 - **Slides** (`/slides`): decks in Markdown (Marp), with pictures, videos and files from your persona. Claude drafts the next slide. Present full screen, or with the presenter view: notes, the next slide and a timer in Folio, and the slides in a second window for the big screen.
 - **Memories** (`/memories`): what your assistants remember about you, each with who wrote it. Correct one, and the assistant reads your version; delete one, or add your own. Memories are sensitive, so Connect leaves them out: this page asks for them on Hypersona's approval page, and the rest of Folio works without them.
 
+**Share** in the top bar of a list, a page or a deck (in the More menu on a phone) shares it with another person by their Hypersona handle. Folio never shares on its own: Hypersona asks you to confirm on its own page, then brings you back to what you shared. For now people can only look at what you share. Share needs a Hypersona server with sharing turned on for your account.
+
 Folio is one app with one consent: connect once and Tasks, Docs and Slides all open. Memories asks once more, for memories alone. `/` shows the landing page before you connect, and the app you used last after.
 
 It runs at https://folio.hypersona.org against the production Hypersona. Chronicle, its journal sibling, is [hypersona-org/chronicle](https://github.com/hypersona-org/chronicle).

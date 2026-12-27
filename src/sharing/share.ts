@@ -10,6 +10,19 @@ const KEY = 'folio.share'
 interface Waiting {
   state: string
   to: string
+  /** Where in Folio the share started (a part's path and the thing after the #), to open it again on the way back. */
+  place?: string
+}
+
+/** A place in Folio: one of its parts' paths, with an optional # part. Never another origin. */
+const PLACE = /^\/(tasks|docs|slides)(#[^\s]*)?$/
+
+/** The place to come back to for `thing`, opened from `pathname`: every part opens the address after the # again. */
+export function placeOf(pathname: string, thing: ShareThing): string | undefined {
+  const address = 'item' in thing ? thing.item : 'collection' in thing ? thing.collection : undefined
+  if (address === undefined) return undefined
+  const place = `${pathname}#${encodeURIComponent(address)}`
+  return PLACE.test(place) ? place : undefined
 }
 
 export type Lookup =
@@ -34,11 +47,34 @@ export async function lookup(issuer: string, typed: string, fetchImpl?: typeof f
  * Asks the person to share `thing` with `to` and answers the Hypersona page to open. Hypersona brings the person back to
  * Folio's own address, which is its one registered redirect.
  */
-export async function startShare(client: Client, thing: ShareThing, to: Recipient, change: boolean, origin: string, store: Storage = sessionStorage): Promise<string> {
+export async function startShare(client: Client, thing: ShareThing, to: Recipient, change: boolean, origin: string, place?: string, store: Storage = sessionStorage): Promise<string> {
   const state = crypto.randomUUID()
   const started = await client.share({ things: [thing], to: to.subject, change, returnTo: `${origin}/`, state })
-  store.setItem(KEY, JSON.stringify({ state, to: to.handle } satisfies Waiting))
+  store.setItem(KEY, JSON.stringify({ state, to: to.handle, ...(place === undefined ? {} : { place }) } satisfies Waiting))
   return started.approval
+}
+
+/**
+ * The address to show on the way back from Hypersona's confirm page: the place the share started, with the answer's
+ * parameters, so that the shared thing opens again. Reads without forgetting (returned does that), and only for the
+ * state this tab kept and a place of Folio itself; undefined otherwise.
+ */
+export function backTo(href: string, store: Storage = sessionStorage): string | undefined {
+  const url = new URL(href)
+  if (!url.searchParams.has('outcome') || url.pathname !== '/') return undefined
+  const kept = store.getItem(KEY)
+  if (kept === null) return undefined
+  let waiting: Waiting
+  try {
+    waiting = JSON.parse(kept) as Waiting
+  }
+  catch {
+    return undefined
+  }
+  if (waiting.state !== url.searchParams.get('state') || waiting.place === undefined || !PLACE.test(waiting.place)) return undefined
+  const hash = waiting.place.indexOf('#')
+  const path = hash < 0 ? waiting.place : waiting.place.slice(0, hash)
+  return `${path}${url.search}${hash < 0 ? '' : waiting.place.slice(hash)}`
 }
 
 /** What the person did on the confirm page, read once from the address Hypersona sent them back to. */
@@ -87,8 +123,16 @@ export function refusal(error: unknown): string {
   if (status === 0) return 'Sharing did not start. Check your connection and try again.'
   if (status === 404) return 'Folio can no longer open this, so it cannot share it. Connect again and try once more.'
   if (status === 403) return 'Sharing is not on for your account yet.'
-  if (status === 429) return 'You started several shares in a short time. Try again in a minute.'
+  if (status === 429) return `You started several shares in a short time. ${laterFrom(error)}`
   return 'Sharing did not start. Try again in a moment.'
+}
+
+/** "Try again in 6 minutes" from the answer's Retry-After (in seconds), or no time when it gives none. */
+function laterFrom(error: LwsError): string {
+  const seconds = Number(error.problem.retryAfter ?? Number.NaN)
+  if (!Number.isFinite(seconds) || seconds <= 0) return 'Try again later.'
+  const minutes = Math.ceil(seconds / 60)
+  return minutes === 1 ? 'Try again in a minute.' : `Try again in ${minutes} minutes.`
 }
 
 /** One share Folio started of the open thing: who, when the person kept the handle Folio filled in, and the rights. */

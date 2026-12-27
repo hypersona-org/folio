@@ -71,20 +71,23 @@ describe('Shared from Folio', () => {
 })
 
 describe('Share panel', () => {
-  it('says who is on Hypersona and sends the person to confirm with the rights they picked', async () => {
+  it('says who is on Hypersona, offers looking only, and sends the person to confirm from where they are', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const assign = vi.fn()
-    vi.stubGlobal('location', { ...window.location, origin: 'https://folio.test', assign })
+    vi.stubGlobal('location', { ...window.location, origin: 'https://folio.test', pathname: '/docs', assign })
     findHandle.mockResolvedValue({ handle: '@sam', subject: 'acct:sam@hypersona.test' })
     share.mockResolvedValue({ approval: 'https://app.hypersona.test/admin/share-requests/v1' })
     const panel = open()
     expect(panel.find('.share-go').attributes('disabled')).toBeDefined()
     await type(panel, '@sam')
     expect(panel.find('.share-found').text()).toContain('@sam is on Hypersona')
-    await panel.find('select').setValue('change')
+    // Hypersona offers looking only for now, so there is no choice to make.
+    expect(panel.find('select').exists()).toBe(false)
+    expect(panel.find('.share-rights').text()).toBe('Can look')
     await panel.find('form').trigger('submit')
     await flushPromises()
-    expect(share).toHaveBeenCalledWith(expect.objectContaining({ things: [{ item: page }], to: 'acct:sam@hypersona.test', change: true, returnTo: 'https://folio.test/' }))
+    expect(share).toHaveBeenCalledWith(expect.objectContaining({ things: [{ item: page }], to: 'acct:sam@hypersona.test', change: false, returnTo: 'https://folio.test/' }))
+    expect(JSON.parse(sessionStorage.getItem('folio.share')!)).toMatchObject({ to: '@sam', place: `/docs#${encodeURIComponent(page)}` })
     expect(assign).toHaveBeenCalledWith('https://app.hypersona.test/admin/share-requests/v1')
   })
 

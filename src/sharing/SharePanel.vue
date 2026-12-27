@@ -4,15 +4,15 @@ import type { ShareThing } from '@hypersona-org/sdk'
 import { clientFor } from '@/session'
 import { useSuite } from '@/suite/suite'
 import type { Lookup, Recipient, Started } from './share'
-import { lookup, refusal, startShare, startedOf } from './share'
+import { lookup, placeOf, refusal, startShare, startedOf } from './share'
 
-// What Share opens in Folio (round v235, desktop 1253:306 to 310, phone 1253:324): the person types a handle, picks look
-// or change, and goes to Hypersona to check and confirm. Folio never shares on its own.
+// What Share opens in Folio (round v235, desktop 1253:306 to 310, phone 1253:324): the person types a handle and goes to
+// Hypersona to check and confirm. Folio never shares on its own. Hypersona offers looking only for now, so the panel
+// says "Can look" where the drawing has the look or change choice; the choice comes back once changing is on.
 const props = defineProps<{ title: string, what: string, thing: ShareThing, phone?: boolean }>()
 
 const suite = useSuite()
 const typed = ref('')
-const rights = ref<'look' | 'change'>('look')
 const found = ref<Lookup>({ kind: 'empty' })
 const sending = ref(false)
 const problem = ref<string>()
@@ -68,7 +68,7 @@ async function share() {
   problem.value = undefined
   try {
     const client = clientFor(suite.config, suite.session, suite.persona)
-    window.location.assign(await startShare(client, props.thing, person.value, rights.value === 'change', window.location.origin))
+    window.location.assign(await startShare(client, props.thing, person.value, false, window.location.origin, placeOf(window.location.pathname, props.thing)))
   }
   catch (error) {
     problem.value = refusal(error)
@@ -86,10 +86,7 @@ async function share() {
       <label class="share-field" :class="{ filled: handle !== '' }">
         <span class="share-at">@</span>
         <input v-model="typed" placeholder="Their handle" aria-label="Their handle" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <select v-model="rights" class="share-rights" aria-label="They can">
-          <option value="look">Can look</option>
-          <option value="change">Can change</option>
-        </select>
+        <span class="share-rights">Can look</span>
       </label>
       <button type="submit" class="share-go" :disabled="person === undefined || sending || suite.lost">
         Share

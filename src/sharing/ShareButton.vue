@@ -8,7 +8,8 @@ import './share.css'
 
 // The Share button of a part's top bar (round v235): a popover on a desktop, a bottom sheet on a phone. Without a thing
 // to share (a view that is no place in storage, or one not stored yet) it stays, disabled, saying why.
-defineProps<{ title: string, what: string, thing?: ShareThing, buttonClass?: string }>()
+// With `sheetOnly` it shows no button: a phone menu's Share entry opens its bottom sheet.
+defineProps<{ title: string, what: string, thing?: ShareThing, buttonClass?: string, sheetOnly?: boolean }>()
 
 const open = ref(false)
 const phone = () => globalThis.matchMedia?.('(max-width: 899px)').matches === true
@@ -23,7 +24,8 @@ defineExpose({ openSheet: () => { sheet.value = true } })
 </script>
 
 <template>
-  <button v-if="thing === undefined" type="button" class="share-button" :class="buttonClass" disabled title="Open a list, page or deck to share it">
+  <template v-if="sheetOnly" />
+  <button v-else-if="thing === undefined" type="button" class="share-button" :class="buttonClass" disabled title="Open a list, page or deck to share it">
     Share
   </button>
   <Popover v-else v-model:open="open">
