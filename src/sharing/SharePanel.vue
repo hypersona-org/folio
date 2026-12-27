@@ -36,7 +36,7 @@ function rightsOf(share: Started): string {
 const handle = computed(() => typed.value.trim().replace(/^@/, ''))
 const person = computed<Recipient | undefined>(() => {
   if (found.value.kind === 'found') return found.value.found
-  // Hypersona's page checks a handle Folio could not look up, and says so there when nobody uses it.
+  // A handle Folio could not look up can still be sent; Hypersona does not say when nobody uses it.
   if (found.value.kind === 'unchecked') return { handle: `@${found.value.typed}`, subject: `@${found.value.typed}` }
   return undefined
 })
@@ -96,7 +96,7 @@ async function share() {
       </button>
     </div>
     <p v-if="found.kind === 'unchecked'" class="share-unchecked">
-      Folio could not check @{{ found.typed }}. You can still share: Hypersona checks the handle.
+      Folio could not check @{{ found.typed }}. You can still share, so check the spelling.
     </p>
     <p v-else-if="person" class="share-found">
       <span class="share-face">{{ person.handle.charAt(1).toUpperCase() }}</span>

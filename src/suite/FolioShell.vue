@@ -61,15 +61,18 @@ const APPS: { id: PartId, label: string, icon: string, tile: string }[] = [
 
 const personaName = computed(() => suite.persona.name ?? 'Your persona')
 
-/** Back from Hypersona's confirm page (round v235, 1253:312): says it was shared, once, and cleans the address bar. */
-const sharedWith = ref<string>()
+/**
+ * Back from Hypersona's confirm page (round v235, 1253:312): says it was shared, once, and cleans the address bar. The
+ * way back does not say with whom (the person may have picked someone else there), so the toast names no one.
+ */
+const shared = ref(false)
 onMounted(() => {
   const back = returned(window.location.href, suite.config.issuer)
   if (new URL(window.location.href).searchParams.has('outcome')) window.history.replaceState(null, '', withoutOutcome(window.location.href))
   if (back?.outcome !== 'sent') return
-  sharedWith.value = back.to
+  shared.value = true
   setTimeout(() => {
-    sharedWith.value = undefined
+    shared.value = false
   }, 6000)
 })
 const copied = ref(false)
@@ -202,8 +205,8 @@ function find(query: string): SwitcherGroup[] {
     </nav>
 
     <Teleport to="body">
-      <div v-if="sharedWith" class="share-toast" role="status">
-        Shared with {{ sharedWith }}. They see it once they accept.
+      <div v-if="shared" class="share-toast" role="status">
+        Shared. They see it once they accept.
       </div>
     </Teleport>
 

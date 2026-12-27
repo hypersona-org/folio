@@ -19,7 +19,7 @@ export type Lookup =
   /** The lookup did not answer (offline, or a browser that refuses the answer): the typed handle can still be sent. */
   | { kind: 'unchecked', typed: string }
 
-/** Who a share goes to: a handle that was found, or one as typed, which Hypersona's page checks. */
+/** Who a share goes to: a handle that was found, or one as typed (a share to a handle nobody uses only waits). */
 export type Recipient = Pick<FoundHandle, 'handle' | 'subject'>
 
 /** Looks the typed handle up. A name that cannot be a handle is missing too, without asking the server. */

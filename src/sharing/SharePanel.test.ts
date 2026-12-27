@@ -98,7 +98,7 @@ describe('Share panel', () => {
     expect(panel.find('.share-missing').exists()).toBe(false)
   })
 
-  it('lets the person share with the handle they typed when it could not be looked up, for Hypersona to check', async () => {
+  it('lets the person share with the handle they typed when it could not be looked up, even unchecked', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, origin: 'https://folio.test', assign })
@@ -106,7 +106,7 @@ describe('Share panel', () => {
     share.mockResolvedValue({ approval: 'https://app.hypersona.test/admin/share-requests/v2' })
     const panel = open()
     await type(panel, '@sam')
-    expect(panel.find('.share-unchecked').text()).toBe('Folio could not check @sam. You can still share: Hypersona checks the handle.')
+    expect(panel.find('.share-unchecked').text()).toBe('Folio could not check @sam. You can still share, so check the spelling.')
     expect(panel.find('.share-go').attributes('disabled')).toBeUndefined()
     await panel.find('form').trigger('submit')
     await flushPromises()
