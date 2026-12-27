@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import type { FoundHandle, ShareThing } from '@hypersona-org/sdk'
+import type { ShareThing } from '@hypersona-org/sdk'
 import { clientFor } from '@/session'
 import { useSuite } from '@/suite/suite'
-import type { Lookup, Started } from './share'
+import type { Lookup, Recipient, Started } from './share'
 import { lookup, refusal, startShare, startedOf } from './share'
 
 // What Share opens in Folio (round v235, desktop 1253:306 to 310, phone 1253:324): the person types a handle, picks look
@@ -34,7 +34,12 @@ function rightsOf(share: Started): string {
 }
 
 const handle = computed(() => typed.value.trim().replace(/^@/, ''))
-const person = computed<FoundHandle | undefined>(() => found.value.kind === 'found' ? found.value.found : undefined)
+const person = computed<Recipient | undefined>(() => {
+  if (found.value.kind === 'found') return found.value.found
+  // Hypersona's page checks a handle Folio could not look up, and says so there when nobody uses it.
+  if (found.value.kind === 'unchecked') return { handle: `@${found.value.typed}`, subject: `@${found.value.typed}` }
+  return undefined
+})
 
 let asked = 0
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -42,10 +47,9 @@ watch(handle, (value) => {
   clearTimeout(timer)
   problem.value = undefined
   const mine = ++asked
-  if (value === '') {
-    found.value = { kind: 'empty' }
-    return
-  }
+  // Forget the person found for the earlier name at once, so a quick Share never goes to them.
+  found.value = { kind: 'empty' }
+  if (value === '') return
   // Ask once the person stops typing; only the answer to the newest name counts.
   timer = setTimeout(() => {
     lookup(suite.config.issuer, value)
@@ -53,7 +57,7 @@ watch(handle, (value) => {
         if (mine === asked) found.value = answer
       })
       .catch(() => {
-        if (mine === asked) problem.value = 'Folio could not look the handle up. Try again in a moment.'
+        if (mine === asked) found.value = { kind: 'unchecked', typed: value }
       })
   }, 300)
 })
@@ -91,7 +95,10 @@ async function share() {
         Share
       </button>
     </div>
-    <p v-if="person" class="share-found">
+    <p v-if="found.kind === 'unchecked'" class="share-unchecked">
+      Folio could not check @{{ found.typed }}. You can still share: Hypersona checks the handle.
+    </p>
+    <p v-else-if="person" class="share-found">
       <span class="share-face">{{ person.handle.charAt(1).toUpperCase() }}</span>
       <span><strong>{{ person.handle }}</strong> is on Hypersona</span>
     </p>

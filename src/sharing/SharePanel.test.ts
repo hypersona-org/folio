@@ -98,13 +98,39 @@ describe('Share panel', () => {
     expect(panel.find('.share-missing').exists()).toBe(false)
   })
 
-  it('says when the handle could not be looked up, and when Hypersona refuses the share', async () => {
+  it('lets the person share with the handle they typed when it could not be looked up, for Hypersona to check', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    findHandle.mockRejectedValueOnce(new Error('offline'))
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, origin: 'https://folio.test', assign })
+    findHandle.mockRejectedValue(new TypeError('Failed to fetch'))
+    share.mockResolvedValue({ approval: 'https://app.hypersona.test/admin/share-requests/v2' })
+    const panel = open()
+    await type(panel, '@sam')
+    expect(panel.find('.share-unchecked').text()).toBe('Folio could not check @sam. You can still share: Hypersona checks the handle.')
+    expect(panel.find('.share-go').attributes('disabled')).toBeUndefined()
+    await panel.find('form').trigger('submit')
+    await flushPromises()
+    expect(share).toHaveBeenCalledWith(expect.objectContaining({ to: '@sam', change: false }))
+    expect(assign).toHaveBeenCalledWith('https://app.hypersona.test/admin/share-requests/v2')
+  })
+
+  it('forgets the person found for an earlier name as soon as the name changes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    findHandle.mockResolvedValue({ handle: '@sam', subject: 'acct:sam@hypersona.test' })
     const panel = open()
     await type(panel, 'sam')
-    expect(panel.find('[role=alert]').text()).toBe('Folio could not look the handle up. Try again in a moment.')
+    expect(panel.find('.share-go').attributes('disabled')).toBeUndefined()
+    await panel.find('input').setValue('samantha')
+    expect(panel.find('.share-go').attributes('disabled')).toBeDefined()
+    expect(panel.find('.share-found').exists()).toBe(false)
+    await panel.find('form').trigger('submit')
+    expect(share).not.toHaveBeenCalled()
+  })
+
+  it('says when Hypersona refuses the share', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     findHandle.mockResolvedValue({ handle: '@sam', subject: 'acct:sam@hypersona.test' })
+    const panel = open()
     await type(panel, 'sam2')
     share.mockRejectedValue(new LwsError({ status: 429, retryAfter: 60 } as never))
     await panel.find('form').trigger('submit')

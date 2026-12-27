@@ -16,6 +16,11 @@ export type Lookup =
   | { kind: 'empty' }
   | { kind: 'found', found: FoundHandle }
   | { kind: 'missing', typed: string }
+  /** The lookup did not answer (offline, or a browser that refuses the answer): the typed handle can still be sent. */
+  | { kind: 'unchecked', typed: string }
+
+/** Who a share goes to: a handle that was found, or one as typed, which Hypersona's page checks. */
+export type Recipient = Pick<FoundHandle, 'handle' | 'subject'>
 
 /** Looks the typed handle up. A name that cannot be a handle is missing too, without asking the server. */
 export async function lookup(issuer: string, typed: string, fetchImpl?: typeof fetch): Promise<Lookup> {
@@ -29,7 +34,7 @@ export async function lookup(issuer: string, typed: string, fetchImpl?: typeof f
  * Asks the person to share `thing` with `to` and answers the Hypersona page to open. Hypersona brings the person back to
  * Folio's own address, which is its one registered redirect.
  */
-export async function startShare(client: Client, thing: ShareThing, to: FoundHandle, change: boolean, origin: string, store: Storage = sessionStorage): Promise<string> {
+export async function startShare(client: Client, thing: ShareThing, to: Recipient, change: boolean, origin: string, store: Storage = sessionStorage): Promise<string> {
   const state = crypto.randomUUID()
   const started = await client.share({ things: [thing], to: to.subject, change, returnTo: `${origin}/`, state })
   store.setItem(KEY, JSON.stringify({ state, to: to.handle } satisfies Waiting))
