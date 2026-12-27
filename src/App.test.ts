@@ -363,6 +363,8 @@ describe('To-dos', () => {
     await board.get('.phone-bar button[aria-label="More"]').trigger('click')
     const share = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(each => each.textContent.trim() === 'Share')
     await until(() => share() !== undefined, 'Share in the menu')
+    expect(board.get('.share-button').attributes('disabled')).toBeUndefined()
+    expect(share()!.getAttribute('aria-disabled')).not.toBe('true')
   })
 
   it('comes back from Hypersona\'s share page to the part and the thing the share started from', async () => {
