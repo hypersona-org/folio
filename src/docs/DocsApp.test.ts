@@ -412,11 +412,13 @@ describe('Folio Docs', () => {
     expect(wrapper!.find('.doc-icon').exists()).toBe(true)
   })
 
-  it('reads the title, icon and cover from the front matter first, keeps it out of the editor and keeps it on a save (THU-1181)', async () => {
+  it('reads the title, icon and cover from the front matter where the metadata has none, keeps it out of the editor and keeps it on a save (THU-1181)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const front = '---\ntitle: "Spring beds"\nicon: "🌱"\nimage: "https://folio.hypersona.org/covers/sea.svg"\nlang: nl\n---\n'
     const { server, plan } = await openGarden(0, [], ({ server, plan }) => {
       server.resources.get(plan)!.body = front + server.body(plan)
+      // As on a page another app wrote: no title in the metadata.
+      server.resources.get(`${plan}/meta`)!.body = server.body(`${plan}/meta`).replace(/ ; <http:\/\/purl\.org\/dc\/terms\/title> "[^"]*"/, '')
     })
     expect(wrapper!.find('.page-title').text()).toBe('Spring beds')
     expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg')
@@ -432,6 +434,49 @@ describe('Folio Docs', () => {
     const stored = server.body(plan)
     expect(stored.startsWith('---\ntitle: "Spring beds"\nicon: "🌱"\nimage: "https://folio.hypersona.org/covers/sea.svg"\nlang: nl\n---\n')).toBe(true)
     expect(stored.match(/title:/g)).toHaveLength(1)
+  })
+
+  it('shows the metadata title over the front matter and writes it back into the file on the next save (review of 27 Dec)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { server, plan } = await openGarden(0, [], ({ server, plan }) => {
+      server.resources.get(plan)!.body = '---\ntitle: "Spring beds"\n---\n' + server.body(plan)
+    })
+    expect(wrapper!.find('.page-title').text()).toBe('Garden plan for spring')
+    const editor = wrapper!.findComponent(Editor)
+    const view = editor.vm.view()!
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
+    editor.vm.insertBlock('divider')
+    await settle()
+    await vi.advanceTimersByTimeAsync(1000)
+    await settle()
+    expect(server.body(plan)).toMatch(/^---\ntitle: "Garden plan for spring"\n---\n/)
+  })
+
+  it('shows a title an assistant sets in the metadata after Folio wrote the page (review of 27 Dec)', async () => {
+    const { server, plan } = await openGarden(30)
+    await wrapper!.find('.page-title').trigger('dblclick')
+    await settle()
+    await wrapper!.find('input.page-title').setValue('Mine')
+    await wrapper!.find('input.page-title').trigger('keydown', { key: 'Enter' })
+    await settle()
+    expect(server.body(plan)).toMatch(/^---\ntitle: "Mine"\n---\n/)
+    server.meta(plan, server.body(`${plan}/meta`).replace('"Mine"', '"Renamed by Claude"'))
+    for (let i = 0; i < 100 && wrapper!.find('.page-title').text() !== 'Renamed by Claude'; i++) await settle()
+    expect(wrapper!.find('.page-title').text()).toBe('Renamed by Claude')
+  })
+
+  it('keeps a rename made while another app changed the text (review of 27 Dec)', async () => {
+    const { server, plan } = await openGarden(0, [], ({ server, plan }) => {
+      server.resources.get(plan)!.body = '---\ntitle: "Garden plan for spring"\n---\n' + server.body(plan)
+    })
+    server.change(plan, { body: `${server.body(plan)}\nA line Claude added.\n` })
+    await wrapper!.find('.page-title').trigger('dblclick')
+    await settle()
+    await wrapper!.find('input.page-title').setValue('Mine')
+    await wrapper!.find('input.page-title').trigger('keydown', { key: 'Enter' })
+    for (let i = 0; i < 6; i++) await settle()
+    expect(server.body(`${plan}/meta`)).toContain('"Mine"')
+    expect(wrapper!.find('.page-title').text()).toBe('Mine')
   })
 
   it('adds a table and a divider from the slash menu, stored as a GFM table and --- in the Markdown (round v126)', async () => {

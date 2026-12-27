@@ -271,8 +271,8 @@ export class Library {
   }
 
   /**
-   * Adds a page to a folder: an empty Markdown file of the Document kind, with its title in its metadata only. The
-   * page shows its title above the text, so a heading in the body would show it twice.
+   * Adds a page to a folder: an empty Markdown file of the Document kind, with its title in its metadata and its front
+   * matter. The page shows its title above the text, so a heading in the body would show it twice.
    */
   create(folder: string, title: string): Page {
     const name = title.trim()
@@ -293,12 +293,12 @@ export class Library {
     this.setFields(page, { title: title.trim() })
   }
 
-  /** Sets the page's cover, a picture's IRI, or takes it off. Only the metadata is written. */
+  /** Sets the page's cover, a picture's IRI, or takes it off, in the metadata and the front matter. */
   setCover(page: Page, cover: string | undefined): void {
     this.setFields(page, { image: cover })
   }
 
-  /** Sets the page's icon, an emoji, or takes it off. Only the metadata is written. */
+  /** Sets the page's icon, an emoji, or takes it off, in the metadata and the front matter. */
   setIcon(page: Page, icon: string | undefined): void {
     this.setFields(page, { icon: icon?.trim() || undefined })
   }
@@ -481,14 +481,15 @@ export class Library {
 }
 
 /**
- * The page's title, icon and cover: from the file's front matter first, which travels with the page when it is
- * shared, and from the metadata for a page written before docs 1.1.0 or by another app.
+ * The page's title, icon and cover: from the metadata first, where an assistant or another app sets them and which
+ * Hypersona's own lists and search use, and from the file's front matter where the metadata has none (a page shared
+ * with the person, whose metadata stays closed, or a file from another app). The next save writes them into the file.
  */
 function frontOf(row: Row<Body> | undefined): PageFront {
   if (row === undefined) return {}
   const { fields } = parse(row.data.body ?? '')
   const pick = (key: keyof PageFront, stored: string | undefined) => {
-    const value = key in fields ? fields[key] : stored
+    const value = stored !== undefined && stored !== '' ? stored : fields[key]
     return value === undefined || value === '' ? {} : { [key]: value }
   }
   return { ...pick('title', row.data.title), ...pick('icon', row.data.icon), ...pick('image', row.data.image) }

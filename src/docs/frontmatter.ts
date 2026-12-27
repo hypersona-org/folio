@@ -1,10 +1,13 @@
 /**
  * A page keeps its title, icon and cover in YAML front matter at the top of its file too (docs 1.1.0, THU-1181), so a
  * person it is shared with sees them: the metadata of a shared file stays closed to them. The metadata still holds
- * them for search and the owner's lists. Docs writes both and reads the front matter first.
+ * them for search and the owner's lists. Docs writes both, reads the metadata first where it can read it, and the front
+ * matter where there is none (a page shared with the person, a file from another app).
  *
- * Only a block whose every line is `key: value` counts as front matter, so a page that starts with a rule (`---`) is
- * left as it is. Lines Docs does not know, written by another app, are kept in their place.
+ * Only a block of at least one line, with no blank line and every line `key: value`, closed by `---` on a line of its
+ * own, counts as front matter. So a page that starts with a rule (`---`), as the editor writes it with an empty line
+ * after, is left as it is. Lines Docs does not know, written by another app, are kept in their place. A YAML list
+ * (`tags:` with `  - a` below) is not read as front matter: such a page is all Markdown to Docs.
  */
 
 /** The fields a page keeps in its front matter. Absent means not set. */
@@ -17,7 +20,7 @@ export interface PageFront {
 const KEYS = ['title', 'icon', 'image'] as const
 type Key = typeof KEYS[number]
 
-const BLOCK = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n?---[ \t]*(?:\r?\n|$)/
+const BLOCK = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
 const LINE = /^([A-Za-z_][\w-]*)[ \t]*:(.*)$/
 
 interface Parsed {
@@ -36,7 +39,6 @@ export function parse(body: string): Parsed {
   const fields: PageFront = {}
   const others: string[] = []
   for (const line of lines) {
-    if (line.trim() === '') continue
     const pair = LINE.exec(line)
     if (pair === null) return { fields: {}, others: [], markdown: body }
     const key = pair[1] as string

@@ -21,7 +21,21 @@ describe('page front matter', () => {
     expect(parse(body).fields).toEqual({})
   })
 
-  it('writes the fields in quotes so a colon or a hash stays text', () => {
+  it('leaves a page that starts with a divider as it is, also with a key: value line between two dividers (review of 27 Dec)', () => {
+    for (const body of ['---\n\nAttendees: Anna, Bert\n\n---\n\nThis year\n', '---\n\n---\n\nThis year\n', '---\n---\nThis year\n']) {
+      expect(parse(body)).toEqual({ fields: {}, others: [], markdown: body })
+      expect(markdownOf(body)).toBe(body)
+      // A rename keeps the dividers and the lines between them as Markdown, under a block of its own.
+      expect(withFront(body, { title: 'New name' })).toBe(`---\ntitle: "New name"\n---\n${body}`)
+    }
+  })
+
+  it('ends the block only at --- on a line of its own', () => {
+    const body = '---\ntitle: Draft ---\nlang: nl\n---\nText\n'
+    expect(parse(body)).toEqual({ fields: { title: 'Draft ---' }, others: ['lang: nl'], markdown: 'Text\n' })
+  })
+
+    it('writes the fields in quotes so a colon or a hash stays text', () => {
     const body = withFront('', { title: 'Plan: week #2', icon: '🌱' }, 'Text\n')
     expect(body).toBe('---\ntitle: "Plan: week #2"\nicon: "🌱"\n---\nText\n')
     expect(parse(body).fields).toEqual({ title: 'Plan: week #2', icon: '🌱' })
