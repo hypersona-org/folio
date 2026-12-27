@@ -353,6 +353,31 @@ describe('To-dos', () => {
     expect(names(again)).toEqual(['Fresh basil for Sunday'])
   })
 
+  it('shares a list made in this visit, from the top bar and from the phone menu, by its stored address', async () => {
+    const board = await connected()
+    await board.get('.new-list').trigger('click')
+    await board.get('.new-list-form input').setValue('Garden tasks')
+    await board.get('.new-list-form').trigger('submit')
+    await until(() => board.get('.todos h1').text() === 'Garden tasks')
+    await until(() => board.find('.share-button:not([disabled])').exists(), 'Share to be on')
+    await board.get('.phone-bar button[aria-label="More"]').trigger('click')
+    const share = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(each => each.textContent.trim() === 'Share')
+    await until(() => share() !== undefined, 'Share in the menu')
+    expect(board.get('.share-button').attributes('disabled')).toBeUndefined()
+    expect(share()!.getAttribute('aria-disabled')).not.toBe('true')
+  })
+
+  it('comes back from Hypersona\'s share page to the part and the thing the share started from', async () => {
+    await connected()
+    sessionStorage.setItem('folio.share', JSON.stringify({ state: 's1', to: '@sam', place: '/slides#deck' }))
+    address(`${ORIGIN}/?outcome=cancelled&state=s1&iss=${encodeURIComponent(BASE)}`)
+    const app = open()
+    await until(() => window.location.pathname === '/slides' && app.find('.part-slides').exists(), 'Slides again')
+    await until(() => window.location.search === '', 'the answer taken out of the address')
+    expect(window.location.hash).toBe('#deck')
+    expect(sessionStorage.getItem('folio.share')).toBeNull()
+  })
+
   it('drops an empty list name', async () => {
     const board = await connected()
     await board.get('.new-list').trigger('click')

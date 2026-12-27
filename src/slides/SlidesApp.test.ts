@@ -465,6 +465,18 @@ describe('Folio Slides', () => {
       expect(opens).not.toHaveBeenCalled()
     })
 
+    it('shares the deck from the menu, in a bottom sheet (round v235, 1253:324)', async () => {
+      onPhone()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await app.find('.slides-phone-more').trigger('click')
+      await app.findAll('.menu [role="menuitem"]').find(each => each.text() === 'Share')!.trigger('click')
+      await settle()
+      expect(app.find('.menu').exists()).toBe(false)
+      expect(document.querySelector('.share-panel h2')?.textContent).toMatch(/^Share /)
+    })
+
     it('shows one row of controls at the bottom and the slides as a strip, without the desktop toolbar or panel', async () => {
       onPhone()
       const fake = new SlidesFake()

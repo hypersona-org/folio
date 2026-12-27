@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import ShareButton from '@/sharing/ShareButton.vue'
 import { DragDropProvider } from '@dnd-kit/vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
 import ConnectButton from './ConnectButton.vue'
 import Icon from './Icon.vue'
@@ -217,7 +218,19 @@ const stored = computed<{ trail: string[], details?: StoredDetails }>(() => {
   }
 })
 /** The list that is open, or undefined for the Inbox and the smart lists, which show the four default statuses. */
+const shareButton = useTemplateRef<{ openSheet: () => void }>('shareButton')
 const listKey = computed(() => 'list' in selection.value ? selection.value.list : undefined)
+/**
+ * The open list as a thing to share: its stored address. A list made on this device keeps the key it was made with, so
+ * the address comes from the list, as for the address in the details; a list not stored yet cannot be shared.
+ */
+const shareable = computed(() => {
+  const key = listKey.value
+  if (key === undefined) return undefined
+  const list = props.notebook.state.lists.find(each => each.container === key)
+  const address = list?.address ?? (key.startsWith('http') ? key : undefined)
+  return address === undefined ? undefined : { collection: address }
+})
 const statuses = computed(() => props.notebook.statusesOf(listKey.value))
 const editable = computed(() => props.notebook.canEditStatuses(listKey.value))
 /** Why the Statuses button does nothing, when it does nothing. */
@@ -571,9 +584,7 @@ function steps(item: Item): string | undefined {
     @raw-data="rawData = $event"
   >
     <template #top>
-      <Button variant="outline" size="sm" class="share-button" disabled title="You can’t share lists yet">
-        Share
-      </Button>
+      <ShareButton ref="shareButton" :title="heading" what="the list" :thing="shareable" />
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
           <Button variant="ghost" size="icon-sm" class="more-button" aria-label="More">
@@ -653,6 +664,9 @@ function steps(item: Item): string | undefined {
             </DropdownMenuItem>
             <DropdownMenuItem @select="setArrange({ filter: 'all', sort: 'newest' })">
               Clear filter and sort
+            </DropdownMenuItem>
+            <DropdownMenuItem v-if="shareable" @select="shareButton?.openSheet()">
+              Share
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem @select="$emit('manage')">

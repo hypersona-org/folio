@@ -589,6 +589,16 @@ describe('Folio Docs', () => {
     // The page menu lives in the phone bar, since the shell's top bar is hidden.
     await bar.find('.more [aria-label=More]').trigger('click')
     expect(bar.find('.more-menu .link-todos').exists()).toBe(true)
+    // Share sits in this menu on a phone (round v235, 1253:324) and opens its bottom sheet. Its list of shares is not
+    // served here: answer it as off, as a server without sharing does.
+    const real = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input instanceof Request ? input.url : input).includes('/shared-by-me') ? Promise.resolve(new Response(null, { status: 404 })) : real(input, init))
+    await bar.find('.more-menu .menu-share').trigger('click')
+    await settle()
+    expect(document.querySelector('.share-panel h2')?.textContent).toBe('Share Garden plan for spring')
+    document.querySelector<HTMLElement>('.phone-sheet button[aria-label="Close"], .sheet-close')?.click()
+    await settle()
     await bar.find('.more [aria-label=More]').trigger('click')
     await bar.find('.docs-phone-back').trigger('click')
     expect(page.find('.folio').classes()).toContain('phone-side')

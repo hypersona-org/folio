@@ -10,6 +10,7 @@ import type { Config, Persona } from '@/session'
 import { clientFor, finish, isCallback, loadConfig, makeSession, persona as personaOf } from '@/session'
 import type { FolioPartId } from '@/suite/parts'
 import { PARTS, PATHS, isFolioPart, keepLastPart, memoriesAccess } from '@/suite/parts'
+import { backTo } from '@/sharing/share'
 import type { Suite } from '@/suite/suite'
 import { SUITE } from '@/suite/suite'
 import { moveToNewVersion } from '@/suite/version'
@@ -134,6 +135,9 @@ function handedOver(): string | undefined {
 }
 
 onMounted(async () => {
+  // Back from Hypersona's share page, which answers on Folio's root: open the part and the thing the share started from.
+  const back = backTo(window.location.href)
+  if (back !== undefined) window.history.replaceState(null, '', back)
   try {
     config.value = await loadConfig(props.fetch, override(), window.location.pathname)
     if (legal !== undefined) {

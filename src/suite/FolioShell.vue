@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import FolioMark from './FolioMark.vue'
@@ -13,6 +13,8 @@ import { found } from './switcher'
 import { PARTS } from './parts'
 import { partHref, useSuite } from './suite'
 import PersonaSwitcher from './PersonaSwitcher.vue'
+import { returned, withoutOutcome } from '@/sharing/share'
+import '@/sharing/share.css'
 import docsIcon from './icons/docs.svg'
 import folder from './icons/folder.svg'
 import info from './icons/info.svg'
@@ -58,6 +60,21 @@ const APPS: { id: PartId, label: string, icon: string, tile: string }[] = [
 ]
 
 const personaName = computed(() => suite.persona.name ?? 'Your persona')
+
+/**
+ * Back from Hypersona's confirm page (round v235, 1253:312): says it was shared, once, and cleans the address bar. The
+ * way back does not say with whom (the person may have picked someone else there), so the toast names no one.
+ */
+const shared = ref(false)
+onMounted(() => {
+  const back = returned(window.location.href, suite.config.issuer)
+  if (new URL(window.location.href).searchParams.has('outcome')) window.history.replaceState(null, '', withoutOutcome(window.location.href))
+  if (back?.outcome !== 'sent') return
+  shared.value = true
+  setTimeout(() => {
+    shared.value = false
+  }, 6000)
+})
 const copied = ref(false)
 
 /** Copies the stored thing's address, for a person who wants to find it in Hypersona or hand it to an agent. */
@@ -186,6 +203,12 @@ function find(query: string): SwitcherGroup[] {
         <span class="folio-soon">Soon</span>
       </p>
     </nav>
+
+    <Teleport to="body">
+      <div v-if="shared" class="share-toast" role="status">
+        Shared. They see it once they accept.
+      </div>
+    </Teleport>
 
     <div class="folio-main">
       <header class="folio-top">
