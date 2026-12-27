@@ -646,8 +646,13 @@ export class Notebook {
     return this.state.items.find(each => each.key === back!.key) ?? back!
   }
 
-  /** Sends a change the server refused again. */
+  /** Sends a change the server refused again. A new list that was refused too goes first: the to-do is stored in it. */
   retry(item: Item): void {
+    const list = item.container
+    if (list !== undefined && this.synced.failure(list)?.kind === 'insert') {
+      this.ownLists.add(list)
+      this.synced.retry(list)
+    }
     this.synced.retry(item.key)
     this.rebuild()
   }
