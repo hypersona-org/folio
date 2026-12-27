@@ -89,7 +89,7 @@ export function refusal(error: unknown): string {
 /** One share Folio started of the open thing: who, when the person kept the handle Folio filled in, and the rights. */
 export interface Started {
   handle?: string
-  rights: ('look' | 'change')[]
+  rights: SharedByMe['things'][number]['rights']
 }
 
 /**
