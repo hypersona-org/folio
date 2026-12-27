@@ -109,7 +109,11 @@ async function share() {
       <ul>
         <li v-for="(share, index) in started" :key="index">
           <span class="share-face">{{ share.handle ? share.handle.replace(/^@/, '').charAt(0).toUpperCase() : '?' }}</span>
-          <span class="share-who">{{ share.handle ? `@${share.handle.replace(/^@/, '')}` : 'Someone you picked on Hypersona' }}</span>
+          <span v-if="share.handle" class="share-who">@{{ share.handle.replace(/^@/, '') }}</span>
+          <span v-else class="share-who share-other">
+            Shared with someone else
+            <a class="share-see" :href="`${suite.config.issuer}/admin/shared`" target="_blank" rel="noopener">See who in Hypersona</a>
+          </span>
           <span class="share-can">{{ rightsOf(share) }}</span>
         </li>
       </ul>

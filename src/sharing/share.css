@@ -49,3 +49,5 @@
 .share-started .share-face { box-shadow: none; }
 .share-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .share-can { color: var(--f2-muted); }
+.share-see { margin-left: 6px; color: var(--f2-muted); text-decoration: underline; text-underline-offset: 2px; }
+.share-other { white-space: normal; }
