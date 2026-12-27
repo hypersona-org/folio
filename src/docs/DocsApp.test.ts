@@ -355,7 +355,7 @@ describe('Folio Docs', () => {
     expect(wrapper!.find('.popover-replies').text()).toContain('Only if the tiles are really free')
   })
 
-  it('adds a page in a folder as an empty Document and writes its title about the file, not <>', async () => {
+  it('adds a page in a folder as a docs 1.1.0 Document with its title in its front matter and about the file, not <>', async () => {
     const { server } = await openGarden()
     const folder = wrapper!.findAll('.docs-folder').find(f => f.text().startsWith('Garden'))!
     await folder.find('.icon-button').trigger('click')
@@ -364,8 +364,8 @@ describe('Folio Docs', () => {
     await settle()
     const created = [...server.resources.entries()]
       .find(([key, r]) => r.kind === 'file' && server.resources.has(`${key}/meta`) && server.body(`${key}/meta`).includes('"Seed order"'))!
-    expect(String(created[1].body)).toBe('')
-    expect(created[1].conformsTo).toEqual(['https://hypersona.org/shapehub/docs@1.0.0#Document'])
+    expect(String(created[1].body)).toBe('---\ntitle: "Seed order"\n---\n')
+    expect(created[1].conformsTo).toEqual(['https://hypersona.org/shapehub/docs@1.1.0#Document'])
     const meta = server.body(`${created[0]}/meta`)
     expect(meta).toContain(`<${created[0]}> <http://purl.org/dc/terms/conformsTo>`)
     expect(meta).toContain('"Seed order"')
@@ -384,10 +384,11 @@ describe('Folio Docs', () => {
     const meta = server.body(`${plan}/meta`)
     expect(meta).toContain('"Garden plan for 2027"')
     expect(meta).toContain('<https://schema.org/mentions>')
+    expect(server.body(plan)).toMatch(/^---\ntitle: "Garden plan for 2027"\n---\n/)
     expect(wrapper!.find('.page-title').text()).toBe('Garden plan for 2027')
   })
 
-  it('sets a Folio cover and an emoji icon in the metadata only, keeping the title and mentions (round v126)', async () => {
+  it('sets a Folio cover and an emoji icon in the metadata and the front matter, keeping the title and mentions (round v126, THU-1181)', async () => {
     const { server, plan } = await openGarden()
     const body = server.body(plan)
     expect(wrapper!.find('.cover').exists()).toBe(false)
@@ -404,9 +405,33 @@ describe('Folio Docs', () => {
     expect(meta).toMatch(/<https:\/\/hypersona\.org\/ns\/docs#icon> "\S+"/)
     expect(meta).toContain('"Garden plan for spring"')
     expect(meta).toContain('<https://schema.org/mentions>')
-    expect(server.body(plan)).toBe(body)
+    const stored = server.body(plan)
+    expect(stored).toMatch(/^---\ntitle: "Garden plan for spring"\nicon: "\S+"\nimage: "https:\/\/folio\.hypersona\.org\/covers\/sea\.svg"\n---\n/)
+    expect(stored.endsWith(body)).toBe(true)
     expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg')
     expect(wrapper!.find('.doc-icon').exists()).toBe(true)
+  })
+
+  it('reads the title, icon and cover from the front matter first, keeps it out of the editor and keeps it on a save (THU-1181)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const front = '---\ntitle: "Spring beds"\nicon: "🌱"\nimage: "https://folio.hypersona.org/covers/sea.svg"\nlang: nl\n---\n'
+    const { server, plan } = await openGarden(0, [], ({ server, plan }) => {
+      server.resources.get(plan)!.body = front + server.body(plan)
+    })
+    expect(wrapper!.find('.page-title').text()).toBe('Spring beds')
+    expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg')
+    expect(wrapper!.find('.doc-icon').exists()).toBe(true)
+    expect(wrapper!.find('.ProseMirror').text()).not.toContain('title:')
+    const editor = wrapper!.findComponent(Editor)
+    const view = editor.vm.view()!
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
+    editor.vm.insertBlock('divider')
+    await settle()
+    await vi.advanceTimersByTimeAsync(1000)
+    await settle()
+    const stored = server.body(plan)
+    expect(stored.startsWith('---\ntitle: "Spring beds"\nicon: "🌱"\nimage: "https://folio.hypersona.org/covers/sea.svg"\nlang: nl\n---\n')).toBe(true)
+    expect(stored.match(/title:/g)).toHaveLength(1)
   })
 
   it('adds a table and a divider from the slash menu, stored as a GFM table and --- in the Markdown (round v126)', async () => {
