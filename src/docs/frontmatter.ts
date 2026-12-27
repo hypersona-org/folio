@@ -89,5 +89,7 @@ function unquoted(value: string): string {
     }
   }
   if (value.startsWith('\'') && value.endsWith('\'') && value.length >= 2) return value.slice(1, -1).replace(/''/g, '\'')
-  return value.replace(/[ \t]+#.*$/, '')
+  // A plain value ends where a comment starts: a hash after a space or a tab.
+  const comment = value.search(/[ \t]#/)
+  return comment === -1 ? value : value.slice(0, comment).trimEnd()
 }
