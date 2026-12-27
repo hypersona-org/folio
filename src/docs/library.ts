@@ -13,8 +13,10 @@ import type { LinkedDeck, LinkedTodo, TaskList } from './links'
 import { toggled, withDeck } from './links'
 import type { Details } from './details'
 import { shownTitle } from './details'
+import { markdownOf, parse, withFront } from './frontmatter'
+import type { PageFront } from './frontmatter'
 import type { Reply, Suggestion } from './suggestions'
-import { COVER, DECK, DOCUMENT, EARLIER_TODOS, HOME, ICON, MENTIONS, TASKS_HOME, TITLE } from './vocab'
+import { COVER, DECK, EARLIER_TODOS, HOME, ICON, MENTIONS, PAGE, TASKS_HOME, TITLE } from './vocab'
 
 /** A page: one Markdown file of the Document kind. */
 export interface Page {
@@ -86,11 +88,11 @@ type Body = FileData<PageFields>
 
 /**
  * A Folio Docs page as a file: Markdown, with its title, mentions, cover and icon in its metadata. The cover is
- * `schema:image` (a picture's IRI) and the icon `doc:icon` (an emoji): docs 1.0.0 does not declare them, but its
- * metadata shape is open, so the server keeps them; docs 1.1.0 is to declare both (THU-794).
+ * `schema:image` (a picture's IRI) and the icon `doc:icon` (an emoji), both declared since docs 1.1.0. The title, icon
+ * and cover are in the file's front matter too, for a person the page is shared with (THU-1181, `frontmatter.ts`).
  */
 export const documentKind: FileKind<PageFields> = {
-  iri: DOCUMENT,
+  iri: PAGE,
   name: 'Document',
   mediaType: 'text/markdown',
   details: {
@@ -232,8 +234,9 @@ export class Library {
     return this.shown(this.pages.currentKey(key))
   }
 
+  /** The page's Markdown as the editor shows it: without the front matter, which Docs keeps for itself. */
   read(page: Page): Opened {
-    return { page, markdown: this.row(page)?.data.body ?? '' }
+    return { page, markdown: markdownOf(this.row(page)?.data.body ?? '') }
   }
 
   /** Where the page stands with the server. */
@@ -256,16 +259,24 @@ export class Library {
 
   /** Changes the page's Markdown on this device at once; the SDK stores it in the background. */
   save(page: Page, markdown: string): void {
-    this.pages.update(page.key, { body: markdown })
+    const row = this.row(page)
+    this.pages.update(page.key, { body: withFront(row?.data.body ?? '', frontOf(row), markdown) })
+  }
+
+  /** Changes page fields in the metadata and in the file's front matter at once. */
+  private setFields(page: Page, change: Partial<Pick<PageFields, 'title' | 'image' | 'icon'>>): void {
+    const row = this.row(page)
+    const fields = { ...frontOf(row), ...change }
+    this.pages.update(page.key, { ...change, body: withFront(row?.data.body ?? '', fields) })
   }
 
   /**
-   * Adds a page to a folder: an empty Markdown file of the Document kind, with its title in its metadata only. The
-   * page shows its title above the text, so a heading in the body would show it twice.
+   * Adds a page to a folder: an empty Markdown file of the Document kind, with its title in its metadata and its front
+   * matter. The page shows its title above the text, so a heading in the body would show it twice.
    */
   create(folder: string, title: string): Page {
     const name = title.trim()
-    const row = this.pages.insert({ body: '', title: name }, folder === HOME_KEY ? {} : { folder })
+    const row = this.pages.insert({ body: withFront('', { title: name }), title: name }, folder === HOME_KEY ? {} : { folder })
     this.own.add(row.key)
     this.rebuild()
     return this.pageOf(row as Row<Body>)
@@ -279,17 +290,17 @@ export class Library {
   }
 
   rename(page: Page, title: string): void {
-    this.pages.update(page.key, { title: title.trim() })
+    this.setFields(page, { title: title.trim() })
   }
 
-  /** Sets the page's cover, a picture's IRI, or takes it off. Only the metadata is written. */
+  /** Sets the page's cover, a picture's IRI, or takes it off, in the metadata and the front matter. */
   setCover(page: Page, cover: string | undefined): void {
-    this.pages.update(page.key, { image: cover })
+    this.setFields(page, { image: cover })
   }
 
-  /** Sets the page's icon, an emoji, or takes it off. Only the metadata is written. */
+  /** Sets the page's icon, an emoji, or takes it off, in the metadata and the front matter. */
   setIcon(page: Page, icon: string | undefined): void {
-    this.pages.update(page.key, { icon: icon?.trim() || undefined })
+    this.setFields(page, { icon: icon?.trim() || undefined })
   }
 
   /** Records that the page mentions a person, in the page's metadata. */
@@ -414,18 +425,19 @@ export class Library {
   }
 
   private pageOf(row: Row<Body>): Page {
+    const front = frontOf(row)
     const details: Details = {
-      ...(row.data.title === undefined ? {} : { title: row.data.title }),
+      ...(front.title === undefined ? {} : { title: front.title }),
       mentions: row.data.mentions ?? [],
-      ...(row.data.image === undefined ? {} : { cover: row.data.image }),
-      ...(row.data.icon === undefined ? {} : { icon: row.data.icon }),
+      ...(front.image === undefined ? {} : { cover: front.image }),
+      ...(front.icon === undefined ? {} : { icon: front.icon }),
     }
     const folder = row.elsewhere ? undefined : row.folder === undefined ? HOME_KEY : this.shown(row.folder)
     return {
       key: this.shown(row.key),
       ...(row.resource === undefined ? {} : { resource: row.resource }),
       ...(folder === undefined ? {} : { folder }),
-      title: shownTitle(details, row.data.body),
+      title: shownTitle(details, markdownOf(row.data.body)),
       details,
     }
   }
@@ -466,6 +478,21 @@ export class Library {
       .filter(suggestion => suggestion.before !== undefined || suggestion.after !== undefined)
       .sort((a, b) => (a.created ?? '').localeCompare(b.created ?? ''))
   }
+}
+
+/**
+ * The page's title, icon and cover: from the metadata first, where an assistant or another app sets them and which
+ * Hypersona's own lists and search use, and from the file's front matter where the metadata has none (a page shared
+ * with the person, whose metadata stays closed, or a file from another app). The next save writes them into the file.
+ */
+function frontOf(row: Row<Body> | undefined): PageFront {
+  if (row === undefined) return {}
+  const { fields } = parse(row.data.body ?? '')
+  const pick = (key: keyof PageFront, stored: string | undefined) => {
+    const value = stored !== undefined && stored !== '' ? stored : fields[key]
+    return value === undefined || value === '' ? {} : { [key]: value }
+  }
+  return { ...pick('title', row.data.title), ...pick('icon', row.data.icon), ...pick('image', row.data.image) }
 }
 
 /** A stored suggestion as the screens show it. */
