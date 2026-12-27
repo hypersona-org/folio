@@ -1,4 +1,4 @@
-import type { Client, FoundHandle, ShareThing } from '@hypersona-org/sdk'
+import type { Client, FoundHandle, SharedByMe, ShareThing } from '@hypersona-org/sdk'
 import { LwsError, findHandle, shareOutcome } from '@hypersona-org/sdk'
 
 // Sharing from Folio (THU-1179, round v235): find someone by their handle, ask the person to share the open thing, and
@@ -84,4 +84,26 @@ export function refusal(error: unknown): string {
   if (status === 403) return 'Sharing is not on for your account yet.'
   if (status === 429) return 'You started several shares in a short time. Try again in a minute.'
   return 'Sharing did not start. Try again in a moment.'
+}
+
+/** One share Folio started of the open thing: who, when the person kept the handle Folio filled in, and the rights. */
+export interface Started {
+  handle?: string
+  rights: ('look' | 'change')[]
+}
+
+/**
+ * The shares Folio started of `thing`, newest first, from the server's list of the shares this app started. That list
+ * does not say whether the other person accepted, so neither does Folio, and an entry leaves it after 44 days.
+ */
+export function startedOf(shares: SharedByMe[], thing: ShareThing): Started[] {
+  const same = (shared: SharedByMe['things'][number]) =>
+    ('item' in thing && shared.scope === 'item' && shared.item === thing.item)
+    || ('collection' in thing && shared.scope === 'collection' && shared.collection === thing.collection)
+  return shares.flatMap((share) => {
+    const things = share.things.filter(same)
+    if (things.length === 0) return []
+    const rights = [...new Set(things.flatMap(shared => shared.rights))]
+    return [{ ...(share.to === undefined ? {} : { handle: share.to.handle }), rights }]
+  })
 }

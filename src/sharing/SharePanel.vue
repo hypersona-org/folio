@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import type { FoundHandle, ShareThing } from '@hypersona-org/sdk'
 import { clientFor } from '@/session'
 import { useSuite } from '@/suite/suite'
-import type { Lookup } from './share'
-import { lookup, refusal, startShare } from './share'
+import type { Lookup, Started } from './share'
+import { lookup, refusal, startShare, startedOf } from './share'
 
 // What Share opens in Folio (round v235, desktop 1253:306 to 310, phone 1253:324): the person types a handle, picks look
 // or change, and goes to Hypersona to check and confirm. Folio never shares on its own.
@@ -16,6 +16,22 @@ const rights = ref<'look' | 'change'>('look')
 const found = ref<Lookup>({ kind: 'empty' })
 const sending = ref(false)
 const problem = ref<string>()
+/** The shares Folio started of this thing. Empty while unread, and when the server does not answer. */
+const started = ref<Started[]>([])
+
+onMounted(async () => {
+  try {
+    const client = clientFor(suite.config, suite.session, suite.persona)
+    started.value = startedOf(await client.sharedByMe(), props.thing)
+  }
+  catch {
+    // Sharing off (404), offline or a lost connection: the panel works without the list.
+  }
+})
+
+function rightsOf(share: Started): string {
+  return share.rights.includes('change') ? 'Can change' : 'Can look'
+}
 
 const handle = computed(() => typed.value.trim().replace(/^@/, ''))
 const person = computed<FoundHandle | undefined>(() => found.value.kind === 'found' ? found.value.found : undefined)
@@ -88,6 +104,16 @@ async function share() {
     <p class="share-note">
       Hypersona asks you to confirm. {{ person ? `${person.handle} accepts` : 'They accept' }} before seeing {{ what }}.
     </p>
+    <section v-if="started.length > 0" class="share-started" aria-label="Shared from Folio">
+      <h3>Shared from Folio</h3>
+      <ul>
+        <li v-for="(share, index) in started" :key="index">
+          <span class="share-face">{{ share.handle ? share.handle.replace(/^@/, '').charAt(0).toUpperCase() : '?' }}</span>
+          <span class="share-who">{{ share.handle ? `@${share.handle.replace(/^@/, '')}` : 'Someone you picked on Hypersona' }}</span>
+          <span class="share-can">{{ rightsOf(share) }}</span>
+        </li>
+      </ul>
+    </section>
     <footer class="share-foot">
       <a :href="`${suite.config.issuer}/admin/shared`" target="_blank" rel="noopener">Manage sharing in Hypersona</a>
     </footer>

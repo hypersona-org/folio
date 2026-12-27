@@ -42,3 +42,10 @@
 .share-off a { color: var(--f2-blue); font-weight: 500; text-decoration: none; }
 .share-look .new-split, .share-look .column-add, .share-look .add-bar, .share-look .statuses-button { visibility: hidden; }
 .share-button:disabled { color: var(--f2-faint); cursor: default; }
+.share-started { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--f2-line); }
+.share-started h3 { margin: 0; color: var(--f2-muted); font: 600 12px/16px var(--f2-ui); }
+.share-started ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.share-started li { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; }
+.share-started .share-face { box-shadow: none; }
+.share-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-can { color: var(--f2-muted); }

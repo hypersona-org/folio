@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Client } from '@hypersona-org/sdk'
 import { LwsError } from '@hypersona-org/sdk'
-import { lookup, refusal, returned, startShare, withoutOutcome } from './share'
+import { lookup, refusal, returned, startShare, startedOf, withoutOutcome } from './share'
 
 // Stand-in fetches and clients only: these prove what Folio sends and reads, not what Hypersona does.
 
@@ -71,5 +71,22 @@ describe('refusal', () => {
     expect(refusal(new LwsError({ status: 404, detail: 'x' }))).toMatch(/can no longer open this/)
     expect(refusal(new LwsError({ status: 403, detail: 'x' }))).toMatch(/not on for your account/)
     expect(refusal(new TypeError('x'))).toMatch(/Check your connection/)
+  })
+})
+
+describe('startedOf', () => {
+  const page = 'https://app.hypersona.test/p/1/r/page'
+  const list = 'https://app.hypersona.test/p/1/r/list'
+  const shares = [
+    { to: { handle: 'sam' }, things: [{ scope: 'item' as const, item: page, rights: ['look' as const, 'change' as const] }] },
+    { things: [{ scope: 'item' as const, item: page, rights: ['look' as const] }] },
+    { to: { handle: 'noor' }, things: [{ scope: 'collection' as const, collection: list, rights: ['look' as const] }] },
+    { to: { handle: 'kim' }, things: [{ scope: 'kinds' as const, kinds: ['https://shapehub.org/hypersona/todo@1#Todo'], rights: ['look' as const] }] },
+  ]
+
+  it('lists the shares of the open thing only, with or without the handle, newest first as the server gives them', () => {
+    expect(startedOf(shares, { item: page })).toEqual([{ handle: 'sam', rights: ['look', 'change'] }, { rights: ['look'] }])
+    expect(startedOf(shares, { collection: list })).toEqual([{ handle: 'noor', rights: ['look'] }])
+    expect(startedOf(shares, { item: list })).toEqual([])
   })
 })
