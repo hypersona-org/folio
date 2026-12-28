@@ -1,7 +1,8 @@
 import { createClient } from '@hypersona-org/sdk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ACCESS_TOKEN } from '@/test/sdk/fake-op'
-import { Notebook } from '@/notebook'
+import type { Item } from '@/notebook'
+import { isDone, Notebook } from '@/notebook'
 import { BASE, PERSONA, Server, until } from '@/test/server'
 
 describe('a to-do in a new list, both refused', () => {
@@ -121,13 +122,14 @@ describe('a to-do with steps, moved to another list while Hypersona refuses writ
     }
     await triedAgain()
   })
-  it.each([false, true])('takes a step along that was added after the refusal (after a reload: %s)', async (reloads) => {
+  /** Refuses the move, changes the to-do that is still in the Inbox, and tries again. */
+  async function changedBetween(change: (original: Item) => void, reloads: boolean, count: number) {
     server.refuseWrites = 403
     notebook.move(beans()[0]!, list().container)
     await until(() => notebook.state.items.some(each => each.mark === 'failed'), 'the refusal')
     server.refuseWrites = undefined
-    notebook.addStep(beans().find(each => each.mark === undefined)!, 'Cover')
-    await until(isStored('Cover'), 'the new step')
+    change(beans().find(each => each.mark === undefined)!)
+    await until(() => notebook.pending() === 0, 'the change in between')
     if (reloads) {
       await new Promise(resolve => setTimeout(resolve, 400))
       notebook.close()
@@ -135,10 +137,29 @@ describe('a to-do with steps, moved to another list while Hypersona refuses writ
       await until(() => notebook.state.items.some(each => each.mark === 'failed'), 'the refusal after a reload')
     }
     notebook.retry(notebook.state.items.find(each => each.mark === 'failed')!)
-    await until(() => stored().length === 4 && stored().every(each => each.includes('Garden tasks')), 'the move')
+    await until(() => stored().length === count && stored().every(each => each.includes('Garden tasks')), 'the move')
     await until(() => notebook.pending() === 0, 'everything stored')
+    expect(notebook.state.items).toHaveLength(count)
+    expect(notebook.state.items.every(each => each.mark === undefined)).toBe(true)
+  }
+  const step = (name: string) => notebook.steps(beans()[0]!).find(each => each.entity.data.name === name)!
+
+  it.each([false, true])('takes a step along that was added after the refusal (after a reload: %s)', async (reloads) => {
+    await changedBetween(original => notebook.addStep(original, 'Cover'), reloads, 4)
     expect(stored()).toEqual(['Cover|Garden tasks|Sow the broad beans', 'Dig|Garden tasks|Sow the broad beans', 'Sow the broad beans|Garden tasks|', 'Water|Garden tasks|Sow the broad beans'])
-    expect(beans().map(each => each.mark)).toEqual([undefined])
-    expect(notebook.steps(beans()[0]!).map(step => step.entity.data.name).sort()).toEqual(['Cover', 'Dig', 'Water'])
+    expect(notebook.steps(beans()[0]!).map(each => each.entity.data.name).sort()).toEqual(['Cover', 'Dig', 'Water'])
+  })
+
+  it.each([false, true])('takes a step along as it was ticked off after the refusal (after a reload: %s)', async (reloads) => {
+    await changedBetween(original => notebook.setDone(notebook.steps(original).find(each => each.entity.data.name === 'Dig')!, true), reloads, 3)
+    expect(stored()).toEqual(['Dig|Garden tasks|Sow the broad beans', 'Sow the broad beans|Garden tasks|', 'Water|Garden tasks|Sow the broad beans'])
+    expect([isDone(step('Dig')), isDone(step('Water'))]).toEqual([true, false])
+  })
+
+  it.each([false, true])('moves the to-do as it was changed after the refusal (after a reload: %s)', async (reloads) => {
+    await changedBetween(original => notebook.change(original, { description: 'Two rows', starred: true }), reloads, 3)
+    expect(beans()).toHaveLength(1)
+    expect(beans()[0]!.entity.data).toMatchObject({ description: 'Two rows', starred: true })
+    expect(notebook.steps(beans()[0]!)).toHaveLength(2)
   })
 })

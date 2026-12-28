@@ -653,26 +653,24 @@ export class Notebook {
       this.ownLists.add(list)
       this.synced.retry(list)
     }
-    const original = this.changedSinceMove(item)
-    if (original === undefined) this.synced.retry(item.key)
-    else this.moveAgain(item, original)
+    const original = this.originalOf(item)
+    if (original === undefined) {
+      this.synced.retry(item.key)
+    }
+    else {
+      // As the to-do and its steps are now: the copy is older than what the person or another app did since. Nothing of
+      // the move was stored, as this copy goes first.
+      this.synced.dismiss(item.key)
+      this.move(original, item.container)
+    }
     this.rebuild()
   }
 
-  /**
-   * The to-do that a refused copy was to replace, when it got a step since. The copy does not have that step, and the
-   * rest of the move would remove the to-do and leave the step with nothing to belong to.
-   */
-  private changedSinceMove(copy: Item): Item | undefined {
+  /** The to-do that a refused copy was to replace, when it is still there. A step's copy has none: its to-do is stored. */
+  private originalOf(copy: Item): Item | undefined {
+    if (isStep(copy)) return undefined
     const removed = new Set((copy.failure?.notSent ?? []).filter(each => each.kind === 'delete').map(each => this.shown(each.key)))
-    const original = this.state.items.find(each => removed.has(each.key) && !isStep(each))
-    return original !== undefined && this.steps(original).some(step => !removed.has(step.key)) ? original : undefined
-  }
-
-  /** Moves the to-do as it is now, in place of the refused move. */
-  private moveAgain(copy: Item, original: Item): void {
-    this.synced.dismiss(copy.key)
-    this.move(original, copy.container)
+    return this.state.items.find(each => removed.has(each.key) && !isStep(each))
   }
 
   /** Drops a change the server refused, or keeps the other app's version of a conflict. */
