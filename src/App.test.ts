@@ -976,6 +976,7 @@ describe('Shared with other apps', () => {
     await until(() => board.find('.problem').exists(), 'the message')
     expect(board.get('.problem').text()).toContain('Hypersona has not taken this to-do yet.')
     expect(board.findAll('.steps li')).toHaveLength(0)
+    expect((board.get('.add-step input').element as HTMLInputElement).value).toBe('A step')
     expect([...server.op.storage.resources.values()].some(resource => resource.body.includes('A step'))).toBe(false)
 
     await row(board, 'Not allowed').findAll('.row-button')[1]!.trigger('click')
@@ -983,6 +984,7 @@ describe('Shared with other apps', () => {
     await board.get('.add-step input').setValue('A step')
     await board.get('.add-step').trigger('submit')
     await until(() => [...server.op.storage.resources.values()].some(resource => resource.body.includes('A step')), 'the step stored')
+    expect((board.get('.add-step input').element as HTMLInputElement).value).toBe('')
     const again = open()
     await until(() => names(again).includes('Not allowed'), 'the to-do after a reload')
     await row(again, 'Not allowed').get('.row-main').trigger('click')

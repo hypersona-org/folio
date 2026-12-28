@@ -221,11 +221,14 @@ function grow(field: HTMLTextAreaElement) {
 }
 const vGrow = { mounted: grow, updated: grow }
 
-function addStep() {
+/** The words stay in the field when the step is not added, as for a to-do Hypersona has not taken yet. */
+async function addStep() {
   const next = step.value.trim()
   if (next === '') return
-  step.value = ''
+  const { item, steps: { length } } = props
   emit('step', next)
+  await nextTick()
+  if (props.item.key === item.key && props.steps.length > length) step.value = ''
 }
 
 /** Bold, italic and bullets work on what is selected in the note, as in any editor. */
