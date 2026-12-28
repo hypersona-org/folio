@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.3.0](https://github.com/hypersona-org/folio/compare/v1.2.1...v1.3.0) (2026-12-28)
+
+
+### Features
+
+* **docs:** keep a page's title, icon and cover in its front matter too ([#66](https://github.com/hypersona-org/folio/issues/66)) ([18781e8](https://github.com/hypersona-org/folio/commit/18781e8cf5c7b0fa9d5364883c70cb38b90f2311))
+* **sharing:** share a list, page or deck from Folio ([#69](https://github.com/hypersona-org/folio/issues/69)) ([6212a77](https://github.com/hypersona-org/folio/commit/6212a7727fa222406bcfbc638c78bfa0d5bd1ffd))
+* show the small Hypersona mark on the signed-out page ([#68](https://github.com/hypersona-org/folio/issues/68)) ([94285e4](https://github.com/hypersona-org/folio/commit/94285e40c028e7bbbf261c2d945b56f45c484123))
+
+
+### Bug Fixes
+
+* **deps:** move to @hypersona-org/sdk 0.17.0, so the Connect button shows the small mark ([#70](https://github.com/hypersona-org/folio/issues/70)) ([7716197](https://github.com/hypersona-org/folio/commit/771619707c8314e5d5a20f5eb8f5f1f332f61114))
+* **tasks:** finish a refused move on Try again, with what changed since ([#72](https://github.com/hypersona-org/folio/issues/72)) ([25cb621](https://github.com/hypersona-org/folio/commit/25cb6217ddf3d877ab58910baaa7479f1cace078))
+* **tasks:** try a refused new list again with the to-do in it ([#71](https://github.com/hypersona-org/folio/issues/71)) ([20e4f92](https://github.com/hypersona-org/folio/commit/20e4f92579f5fa16d3996d5f03c4c4734b5c2286))
+
 ## [1.2.1](https://github.com/hypersona-org/folio/compare/v1.2.0...v1.2.1) (2026-12-26)
 
 
