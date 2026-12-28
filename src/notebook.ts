@@ -653,8 +653,26 @@ export class Notebook {
       this.ownLists.add(list)
       this.synced.retry(list)
     }
-    this.synced.retry(item.key)
+    const original = this.changedSinceMove(item)
+    if (original === undefined) this.synced.retry(item.key)
+    else this.moveAgain(item, original)
     this.rebuild()
+  }
+
+  /**
+   * The to-do that a refused copy was to replace, when it got a step since. The copy does not have that step, and the
+   * rest of the move would remove the to-do and leave the step with nothing to belong to.
+   */
+  private changedSinceMove(copy: Item): Item | undefined {
+    const removed = new Set((copy.failure?.notSent ?? []).filter(each => each.kind === 'delete').map(each => this.shown(each.key)))
+    const original = this.state.items.find(each => removed.has(each.key) && !isStep(each))
+    return original !== undefined && this.steps(original).some(step => !removed.has(step.key)) ? original : undefined
+  }
+
+  /** Moves the to-do as it is now, in place of the refused move. */
+  private moveAgain(copy: Item, original: Item): void {
+    this.synced.dismiss(copy.key)
+    this.move(original, copy.container)
   }
 
   /** Drops a change the server refused, or keeps the other app's version of a conflict. */

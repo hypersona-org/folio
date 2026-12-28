@@ -54,3 +54,91 @@ describe('a to-do in a new list, both refused', () => {
     await triedAgain()
   })
 })
+
+describe('a to-do with steps, moved to another list while Hypersona refuses writes', () => {
+  let server: Server
+  let notebook: Notebook
+
+  async function open(): Promise<Notebook> {
+    const client = createClient({ base: BASE, persona: PERSONA, fetch: server.fetch, auth: { token: () => ACCESS_TOKEN } })
+    const opened = Notebook.open(client, server.remember, { sync: server.sync })
+    await opened.opened
+    return opened
+  }
+
+  const beans = () => notebook.state.items.filter(each => each.entity.data.name === 'Sow the broad beans')
+  const list = () => notebook.state.lists[0]!
+  const isStored = (name: string) => () => notebook.state.items.some(each => each.entity.data.name === name && each.entity.resource !== undefined)
+  /** Every stored to-do, as its name, the title of its list and the name of the to-do it is a step of. */
+  const stored = () => {
+    const { resources } = server.op.storage
+    const todos = [...resources].flatMap(([address, { kind, body, parent }]) => {
+      if (kind !== 'data') return []
+      const { name, stepOf } = JSON.parse(body) as { name: string, stepOf?: string }
+      return [{ address, name, stepOf, parent }]
+    })
+    const nameOf = (address: string | undefined) => address === undefined ? '' : todos.find(each => each.address === address)?.name ?? `gone: ${address}`
+    return todos.map(({ name, stepOf, parent }) => [name, parent === list().address ? 'Garden tasks' : '', nameOf(stepOf)].join('|')).sort()
+  }
+
+  beforeEach(async () => {
+    server = new Server()
+    notebook = await open()
+    notebook.addList('Garden tasks')
+    notebook.add('Sow the broad beans', undefined)
+    await until(isStored('Sow the broad beans'), 'a stored to-do')
+    for (const step of ['Dig', 'Water']) {
+      notebook.addStep(beans()[0]!, step)
+      await until(isStored(step), 'a stored step')
+    }
+    await until(() => list()?.address !== undefined, 'a stored list')
+  })
+
+  afterEach(() => notebook.close())
+
+  async function triedAgain() {
+    server.hold = undefined
+    server.refuseWrites = undefined
+    notebook.retry(notebook.state.items.find(each => each.mark === 'failed')!)
+    await until(() => notebook.state.items.every(each => each.mark === undefined) && stored().length === 3 && stored().every(each => each.includes('Garden tasks')), 'the move')
+    expect(stored()).toEqual(['Dig|Garden tasks|Sow the broad beans', 'Sow the broad beans|Garden tasks|', 'Water|Garden tasks|Sow the broad beans'])
+    expect(notebook.steps(beans()[0]!).map(step => step.entity.data.name).sort()).toEqual(['Dig', 'Water'])
+  }
+
+  it.each([[0, false], [0, true], [1, false], [1, true], [2, false], [2, true]])('is there once after Try again, with %i copies stored first (after a reload: %s)', async (before, reloads) => {
+    let made = 0
+    server.hold = (_, init) => {
+      if (init.method === 'POST' && made++ === before) server.refuseWrites = 403
+      return undefined
+    }
+    notebook.move(beans()[0]!, list().container)
+    await until(() => notebook.state.items.some(each => each.mark === 'failed'), 'the refusal')
+    if (reloads) {
+      await new Promise(resolve => setTimeout(resolve, 400))
+      notebook.close()
+      notebook = await open()
+      await until(() => notebook.state.items.some(each => each.mark === 'failed'), 'the refusal after a reload')
+    }
+    await triedAgain()
+  })
+  it.each([false, true])('takes a step along that was added after the refusal (after a reload: %s)', async (reloads) => {
+    server.refuseWrites = 403
+    notebook.move(beans()[0]!, list().container)
+    await until(() => notebook.state.items.some(each => each.mark === 'failed'), 'the refusal')
+    server.refuseWrites = undefined
+    notebook.addStep(beans().find(each => each.mark === undefined)!, 'Cover')
+    await until(isStored('Cover'), 'the new step')
+    if (reloads) {
+      await new Promise(resolve => setTimeout(resolve, 400))
+      notebook.close()
+      notebook = await open()
+      await until(() => notebook.state.items.some(each => each.mark === 'failed'), 'the refusal after a reload')
+    }
+    notebook.retry(notebook.state.items.find(each => each.mark === 'failed')!)
+    await until(() => stored().length === 4 && stored().every(each => each.includes('Garden tasks')), 'the move')
+    await until(() => notebook.pending() === 0, 'everything stored')
+    expect(stored()).toEqual(['Cover|Garden tasks|Sow the broad beans', 'Dig|Garden tasks|Sow the broad beans', 'Sow the broad beans|Garden tasks|', 'Water|Garden tasks|Sow the broad beans'])
+    expect(beans().map(each => each.mark)).toEqual([undefined])
+    expect(notebook.steps(beans()[0]!).map(step => step.entity.data.name).sort()).toEqual(['Cover', 'Dig', 'Water'])
+  })
+})
