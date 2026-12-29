@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.2](https://github.com/hypersona-org/folio/compare/v1.3.1...v1.3.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* finish Connect again when a late read comes back refused ([#75](https://github.com/hypersona-org/folio/issues/75)) ([18261e6](https://github.com/hypersona-org/folio/commit/18261e662a25ca0262a58b09c294ad848773bbbb))
+
 ## [1.3.1](https://github.com/hypersona-org/folio/compare/v1.3.0...v1.3.1) (2026-12-29)
 
 
