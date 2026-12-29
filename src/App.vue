@@ -231,10 +231,11 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', shownAgain))
 /**
  * True when what a part reports is about a connection that already ended here: the person disconnected (the part is
  * gone, and its last reads may still come back refused) or Connect is under way. Ending the session then would drop the
- * pending request, and Hypersona's answer would find "No authorization is in progress".
+ * pending request, and Hypersona's answer would find "No authorization is in progress". Between the press and the trip
+ * (`busy`) it would make Connect itself fail.
  */
 function pastConnection(): boolean {
-  return leaving || phase.value === 'welcome'
+  return busy.value || leaving || phase.value === 'welcome'
 }
 
 /**
