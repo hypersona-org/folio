@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { DragDropProvider } from '@dnd-kit/vue'
+import { OAuthSession } from '@hypersona-org/sdk'
 import App from './App.vue'
 import NoteEditor from './components/NoteEditor.vue'
 import { HOME } from './notebook'
@@ -36,6 +37,21 @@ async function connected(refreshMs = 0): Promise<VueWrapper> {
   const board = open(refreshMs)
   await until(() => board.find('.board:not(.skeleton)').exists(), 'the to-dos')
   return board
+}
+
+/** Holds requests until it opens. */
+function gate() {
+  let open!: () => void
+  let used = false
+  const opened = new Promise<void>(resolve => open = resolve)
+  return {
+    open,
+    used: () => used,
+    wait: () => {
+      used = true
+      return opened
+    },
+  }
 }
 
 async function add(board: VueWrapper, name: string) {
@@ -1051,6 +1067,32 @@ describe('Losing and ending the connection', () => {
     await app!.setProps({ go: (href: string) => sent = href })
     await board.get('.lost-card .connect').trigger('click')
     await until(() => sent !== '')
+    expect(sent).toMatch(/^https?:/)
+  })
+
+  it('does not end the connection again when a read comes back refused while Connect again is under way', async () => {
+    let sent = ''
+    const board = await connected()
+    await app!.setProps({ go: (href: string) => sent = href })
+    // One read of the board takes longer than the others, and Hypersona takes a moment to answer Connect.
+    const gates = { read: gate(), connect: gate() }
+    server.hold = (url) => {
+      if (!url.startsWith(`${BASE}/p/`)) return board.find('.lost-card').exists() ? gates.connect.wait() : undefined
+      return gates.read.used() ? undefined : gates.read.wait()
+    }
+    server.expired = true
+    document.dispatchEvent(new Event('visibilitychange'))
+    await until(() => gates.read.used(), 'a read on its way')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await until(() => board.find('.lost-card').exists(), 'the lost access card')
+    const ended = vi.spyOn(OAuthSession.prototype, 'disconnect')
+    await board.get('.lost-card .connect').trigger('click')
+    await until(() => gates.connect.used(), 'Connect on its way')
+    gates.read.open()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(ended).not.toHaveBeenCalled()
+    gates.connect.open()
+    await until(() => sent !== '', 'the trip to Hypersona')
     expect(sent).toMatch(/^https?:/)
   })
 
