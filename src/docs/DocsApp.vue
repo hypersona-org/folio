@@ -32,6 +32,8 @@ import Icon from '@/components/Icon.vue'
 import { partHref, useSuite } from '@/suite/suite'
 import type { LibraryOptions, Opened, Page, Person } from './library'
 import { Library, LostAccess } from './library'
+import type { Clash } from './merge'
+import { merge, withOthers } from './merge'
 import { HOME, IMAGE } from './vocab'
 import type { Suggestion } from './suggestions'
 import { lineChanges, lineTodos } from './todolines'
@@ -65,6 +67,8 @@ suite.onDisconnect(() => library.forget())
 /** Bumped to make the editor start over, when another page opens or the page is read again. */
 const generation = ref(0)
 const editor = ref<InstanceType<typeof Editor>>()
+/** The editor that shows the open page. Until the new one is made, `editor` is still the one of the page before. */
+const editorOfPage = () => editor.value?.$props.turn === generation.value ? editor.value : undefined
 const note = ref<string>()
 const busy = ref(false)
 const popover = shallowRef<{ suggestion: Suggestion, at: DOMRect }>()
@@ -225,8 +229,8 @@ function failed(error: unknown, what: string) {
   console.error(error)
 }
 
-/** The Markdown the editor shows: as opened, or as last typed. */
-let shown: string | undefined
+/** The page's text as it was stored, or handed over to be stored, when the editor last had all of it. */
+let known: string | undefined
 
 /**
  * Puts the caret in the next editor once it is made: for a new page, and for a page shown again (as stored, or as
@@ -238,7 +242,7 @@ function show(p: Page) {
   caretNext ||= editor.value?.hasFocus() === true
   const read = library.read(p)
   opened.value = read
-  shown = read.markdown
+  known = read.markdown
   reconciled = read.markdown
   lineIds.value = lineTodos(read.markdown, isTodo)
   generation.value++
@@ -250,6 +254,7 @@ function open(p: Page) {
   recent.touch(p.key)
   saveNow()
   phonePane.value = 'main'
+  others.value = []
   popover.value = undefined
   menuOpen.value = false
   confirming.value = false
@@ -271,7 +276,6 @@ let reconciled: string | undefined
 /** Saves a little after the person stops typing. Opening a page never saves. */
 function changed(markdown: string) {
   pending = markdown
-  shown = markdown
   typing.value = true
   wrote.value = true
   if (timer !== undefined) clearTimeout(timer)
@@ -279,6 +283,9 @@ function changed(markdown: string) {
 }
 
 function saveNow() {
+  // What was typed a moment ago, and what another app stored meanwhile, go along.
+  editorOfPage()?.flush()
+  if (pending !== undefined) catchUp()
   if (timer !== undefined) clearTimeout(timer)
   timer = undefined
   typing.value = false
@@ -290,41 +297,106 @@ function saveNow() {
     reconcile(current.page, markdown)
     library.save(current.page, markdown)
     reconciled = markdown
+    known = markdown
   }
   catch (error) {
     failed(error, 'save the page')
   }
 }
 
-// The pages change when a write is stored, when another app changes them, or when the page gets its address.
-watch(() => state.pages, (pages) => {
+/** What another app wrote in the blocks where the person's own text stayed, until the person adds it or closes the note. */
+const others = ref<Clash[]>([])
+
+/**
+ * Brings what another app stored into the open page, block by block, and keeps what the person wrote (THU-1434).
+ * `base` is the text both started from.
+ */
+function bringIn(p: Page, base: string | undefined, mine: string, stored: string) {
+  const page = editorOfPage()!
+  const theirs = page.normal(stored)
+  const merged = merge(base === undefined ? undefined : page.normal(base), mine, theirs)
+  // The person's own ticks and names go to the to-dos first: those the other app wrote never do.
+  if (pending !== undefined || mine !== page.normal(known ?? '')) reconcile(p, mine)
+  page.become(merged.text, true)
+  known = stored
+  reconciled = merged.text
+  lineIds.value = lineTodos(merged.text, isTodo)
+  offer(merged.clashes)
+  if (merged.text === theirs) pending = undefined
+  else changed(merged.text)
+}
+
+function offer(clashes: Clash[]) {
+  if (clashes.length === 0) return
+  others.value = [...others.value, ...clashes]
+  note.value = 'This page changed in another app while you were writing. Where you both changed the same text, yours is on the page.'
+}
+
+/** Puts what the other app wrote in the same places after the person's own text. Undo takes it away again. */
+function addOthers() {
+  const now = editorOfPage()?.text()
+  if (now !== undefined) editorOfPage()!.become(withOthers(now, others.value), false)
+  closeNote()
+}
+
+function closeNote() {
+  note.value = undefined
+  others.value = []
+}
+
+/** Follows what is stored: another app changed the page, a write clashed with one, or the page got its address. */
+function catchUp() {
   const current = opened.value
   if (current === undefined) return
-  const now = pages.find(p => p.key === current.page.key)
+  const now = state.pages.find(p => p.key === current.page.key)
   if (now === undefined) {
     opened.value = undefined
     return
   }
-  // Another app changed the text: show what is stored, unless the person is typing.
-  if (pending === undefined && library.read(now).markdown !== shown) {
-    show(now)
+  const stored = library.read(now).markdown
+  // The editor is still being made, so nothing is written in it yet. `editorReady` comes back here.
+  const page = editorOfPage()
+  const mine = page?.text()
+  if (page === undefined || mine === undefined) {
+    if (stored !== known) show(now)
+    else if (now !== current.page) opened.value = { ...current, page: now }
     return
   }
   if (now !== current.page) opened.value = { ...current, page: now }
-})
+  if (library.clashing(now)) return
+  const status = library.status(now)
+  if (status === 'conflict') {
+    const clash = library.clash(now)
+    library.keepStored(now)
+    if (clash === undefined) {
+      note.value = 'This page changed in another app. Folio read it again.'
+      if (stored !== known) bringIn(now, known, mine, stored)
+      return
+    }
+    // A page opened after the clash shows what is stored: what this device had goes back into it.
+    if (stored === known) {
+      const back = merge(clash.base === undefined ? undefined : page.normal(clash.base), page.normal(clash.mine), mine)
+      page.become(back.text, true)
+      if (back.text !== mine) changed(back.text)
+      offer(back.clashes)
+      return
+    }
+    bringIn(now, clash.base, mine, stored)
+    return
+  }
+  // The write was refused: what the person wrote stays on the page, though it is not stored.
+  if (status === 'failed') {
+    known = stored
+    return
+  }
+  if (stored !== known) bringIn(now, known, mine, stored)
+}
 
-// A change made elsewhere at the same time as this one: Folio keeps the stored page and shows it.
+// The pages change when a write is stored, when another app changes them, or when the page gets its address.
+watch([() => state.pages, saved], catchUp)
 watch(saved, (status) => {
   const current = opened.value
-  if (current === undefined) return
-  if (status === 'conflict') {
-    library.keepStored(current.page)
-    pending = undefined
-    note.value = 'This page changed in another app. Folio read it again.'
-    const now = state.pages.find(p => p.key === current.page.key)
-    if (now) show(now)
-  }
-  if (status === 'failed') note.value = `Could not save the page: ${library.failure(current.page) ?? 'the server refused it'}.`
+  if (current !== undefined && status === 'failed') note.value = `Could not save the page: ${library.failure(current.page) ?? 'the server refused it'}.`
 })
 
 /** A short note at the bottom with one action, as Folio Tasks shows a move (round v56). */
@@ -432,6 +504,7 @@ async function startAdding(what: { kind: 'page', folder: string } | { kind: 'fol
 
 /** A new editor is made: give it the caret when the page asked for it. */
 function editorReady() {
+  catchUp()
   if (!caretNext) return
   caretNext = false
   editor.value?.focus()
@@ -884,7 +957,9 @@ watch(() => state.suggestions, (list) => {
       </header>
 
       <p v-if="note" class="note" role="alert">
-        {{ note }} <Button type="button" variant="link" size="xs" class="h-auto p-0 text-(--f-agent)" @click="note = undefined">Close</Button>
+        {{ note }}
+        <Button v-if="others.length > 0" type="button" variant="link" size="xs" class="add-other mr-3 h-auto p-0 text-(--f-agent)" @click="addOthers">Add the other text</Button>
+        <Button type="button" variant="link" size="xs" class="h-auto p-0 text-(--f-agent)" @click="closeNote">Close</Button>
       </p>
 
       <div v-if="!state.loaded" class="state" data-state="loading">
@@ -966,6 +1041,7 @@ watch(() => state.suggestions, (list) => {
           </dl>
           <Editor
             :key="generation"
+            :turn="generation"
             ref="editor"
             :markdown="opened!.markdown"
             :suggestions="state.suggestions"

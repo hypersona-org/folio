@@ -57,12 +57,15 @@ async function openGarden(refreshEvery = 0, refused: string[] = [], before?: (st
 
 /** While true, a to-do create is refused as Hypersona refuses a grant without create on the kind: 403. */
 let refuseTodoCreates = false
+/** Set to a page's address to have its text refused for good, as when it is not allowed. */
+let refusePage: string | undefined
 /** The to-do creates refused so far. */
 let refusedCreates = 0
 /** Set to hold a request back before the stand-in answers it, as a slow network would. */
 let holdRequest: ((request: Request) => Promise<void> | undefined) | undefined
 afterEach(() => {
   refuseTodoCreates = false
+  refusePage = undefined
   refusedCreates = 0
   holdRequest = undefined
 })
@@ -71,6 +74,9 @@ function refusingTodoCreates(fetchImpl: typeof fetch): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init)
     await holdRequest?.(request.clone())
+    if (request.method === 'PUT' && request.url === refusePage) {
+      return new Response(JSON.stringify({ title: 'Forbidden' }), { status: 403, headers: { 'Content-Type': 'application/problem+json' } })
+    }
     if (refuseTodoCreates && request.method === 'POST' && (await request.clone().text()).includes('actionStatus')) {
       refusedCreates++
       return new Response(JSON.stringify({ title: 'Forbidden' }), { status: 403, headers: { 'Content-Type': 'application/problem+json' } })
@@ -542,6 +548,199 @@ describe('Folio Docs', () => {
     for (let i = 0; i < 40 && !wrapper!.find('.ProseMirror').text().includes('April'); i++) await settle()
     expect(wrapper!.find('.ProseMirror').text()).toContain('The shed roof waits until April.')
     expect(writes(server)).toEqual([])
+  })
+
+  describe('a page that changes in another app while the person writes in it (THU-1434)', { timeout: 30000 }, () => {
+    const PAGE = '# Beds\n\nThe shed roof waits.\n\nBuy string.\n\nCall Jonas.\n\nAll of it before March.\n'
+    const start = (refreshEvery = 0) => openGarden(refreshEvery, [], ({ server, plan }) => { server.resources.get(plan)!.body = PAGE })
+    const view = () => wrapper!.findComponent(Editor).vm.view()!
+    const text = () => wrapper!.find('.ProseMirror').text()
+    /** Puts the caret right after these words in the page. */
+    function caretAfter(words: string) {
+      let at = -1
+      view().state.doc.descendants((node, pos) => {
+        const found = node.isText ? node.text!.indexOf(words) : -1
+        if (found >= 0) at = pos + found + words.length
+      })
+      expect(at, words).toBeGreaterThan(0)
+      view().dispatch(view().state.tr.setSelection(TextSelection.create(view().state.doc, at)))
+    }
+    const type = (words: string) => view().dispatch(view().state.tr.insertText(words))
+    const beforeCaret = () => view().state.selection.$from.parent.textContent.slice(0, view().state.selection.$from.parentOffset)
+    async function until(done: () => boolean) {
+      for (let i = 0; i < 100 && !done(); i++) await settle()
+      expect(done()).toBe(true)
+    }
+
+    it('keeps the words typed before a save that finds the page changed, and what the other app wrote', async () => {
+      const { server, plan } = await start()
+      server.change(plan, { body: PAGE.replace('Call Jonas.', 'Call Jonas on Friday.') })
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => server.body(plan).includes('twelve canes'))
+      expect(server.body(plan)).toContain('Buy string and twelve canes.')
+      expect(server.body(plan)).toContain('Call Jonas on Friday.')
+      expect(text()).toContain('Buy string and twelve canes.')
+      expect(text()).toContain('Call Jonas on Friday.')
+      expect(beforeCaret()).toBe('Buy string and twelve canes')
+      expect(wrapper!.find('.note').exists()).toBe(false)
+    })
+
+    it('never writes over what another app stored while the person was typing', async () => {
+      const { server, plan } = await start(30)
+      caretAfter('Buy string')
+      type(' and')
+      await settle()
+      server.change(plan, { body: PAGE.replace('The shed roof waits.', 'The shed roof is done.') })
+      // Typed on, so the page is not saved before the other change is here.
+      for (let i = 0; i < 8; i++) {
+        type(' x')
+        await settle()
+      }
+      await until(() => server.body(plan).includes('x x x'))
+      expect(server.body(plan)).toContain('The shed roof is done.')
+    })
+
+    it.each([
+      ['above', 'The shed roof waits.', 'A new first line.\n\nThe shed roof waits until April.'],
+      ['below', 'Call Jonas.', 'Call Jonas and Anna.\n\nWater the beans.'],
+      ['inside', 'Buy string.', 'Buy string. And canes.'],
+    ])('keeps the caret, the editor and Undo when another app changes the page %s the block with the caret', async (_where, from, to) => {
+      const { server, plan } = await start(30)
+      const editor = view()
+      caretAfter('Buy')
+      type(' green')
+      await until(() => server.body(plan).includes('Buy green string'))
+      const stored = server.body(plan)
+      server.change(plan, { body: stored.replace(from.replace('Buy', 'Buy green'), to.replace('Buy', 'Buy green')) })
+      const last = to.split('\n').at(-1)!.replace('Buy', 'Buy green')
+      await until(() => text().includes(last))
+      expect(view()).toBe(editor)
+      expect(beforeCaret()).toBe('Buy green')
+      wrapper!.findComponent(Editor).vm.undo()
+      expect(text()).not.toContain('Buy green')
+      expect(text()).toContain(last.replace('Buy green', 'Buy'))
+    })
+
+    it('keeps the person\'s text where both changed the same block, and offers the other', async () => {
+      const { server, plan } = await start()
+      server.change(plan, { body: PAGE.replace('Buy string.', 'Buy wire.') })
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => server.body(plan).includes('twelve canes'))
+      expect(text()).not.toContain('Buy wire.')
+      expect(wrapper!.find('.note').text()).toContain('changed in another app')
+      await wrapper!.find('.note .add-other').trigger('click')
+      expect(wrapper!.find('.note').exists()).toBe(false)
+      await until(() => server.body(plan).includes('Buy wire.'))
+      expect(server.body(plan)).toContain('Buy string and twelve canes.\n\nBuy wire.\n\nCall Jonas.')
+    })
+
+    it('keeps what was written offline when the page changed elsewhere meanwhile', async () => {
+      const { server, plan } = await start()
+      server.offline = true
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => wrapper!.find('.save-state').text() === 'Saved on this device')
+      server.change(plan, { body: PAGE.replace('Call Jonas.', 'Call Jonas on Friday.') })
+      server.offline = false
+      network.notifyOnline()
+      await until(() => server.body(plan).includes('twelve canes'))
+      expect(server.body(plan)).toContain('Call Jonas on Friday.')
+      expect(text()).toContain('twelve canes')
+    })
+
+    it('keeps what was typed on while the save that clashes was under way', async () => {
+      const { server, plan } = await start()
+      server.change(plan, { body: PAGE.replace('Call Jonas.', 'Call Jonas on Friday.') })
+      let release: (() => void) | undefined
+      holdRequest = request => request.method === 'PUT' && request.url === plan && release === undefined
+        ? new Promise<void>((resolve) => { release = resolve })
+        : undefined
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => release !== undefined)
+      type(' of bamboo')
+      await until(() => text().includes('bamboo') && wrapper!.find('.save-state').text() === 'Saving…')
+      release!()
+      await until(() => server.body(plan).includes('bamboo'))
+      expect(server.body(plan).split('\n---\n')[1]).toBe(PAGE.replace('Buy string.', 'Buy string and twelve canes of bamboo.').replace('Call Jonas.', 'Call Jonas on Friday.'))
+      expect(wrapper!.find('.note').exists()).toBe(false)
+    })
+
+    it('keeps everything when several saves waited for the connection and the first one clashes', async () => {
+      const { server, plan } = await start()
+      server.offline = true
+      const waited = () => wrapper!.find('.save-state').text() === 'Saved on this device'
+      for (const [after, words] of [['Buy string', ' and canes'], ['# Beds'.slice(2), ' and paths'], ['shed roof', ' and gutter']] as const) {
+        caretAfter(after)
+        type(words)
+        await until(() => !waited())
+        await until(waited)
+      }
+      server.change(plan, { body: PAGE.replace('Call Jonas.', 'Call Jonas on Friday.') })
+      server.offline = false
+      network.notifyOnline()
+      await until(() => server.body(plan).includes('on Friday') && server.body(plan).includes('gutter'))
+      expect(server.body(plan).split('\n---\n')[1]).toBe('# Beds and paths\n\nThe shed roof and gutter waits.\n\nBuy string and canes.\n\nCall Jonas on Friday.\n\nAll of it before March.\n')
+    })
+
+    it('puts back what was written offline when the page was closed before the clash showed', async () => {
+      const { server, plan } = await start()
+      server.offline = true
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => wrapper!.find('.save-state').text() === 'Saved on this device')
+      const shed = [...server.resources].find(([, r]) => String(r.body).startsWith('# Shed checklist'))![0]
+      const [here, other] = [true, false].map(current => wrapper!.findAll('.page-link').find(link => link.classes('current') === current)!)
+      await other!.trigger('click')
+      server.change(plan, { body: PAGE.replace('Call Jonas.', 'Call Jonas on Friday.') })
+      server.offline = false
+      network.notifyOnline()
+      for (let i = 0; i < 20; i++) await settle()
+      await here!.trigger('click')
+      await until(() => server.body(plan).includes('twelve canes'))
+      expect(server.body(plan)).toContain('Call Jonas on Friday.')
+      expect(text()).toContain('Buy string and twelve canes.')
+      expect(server.body(plan)).not.toContain('Measure the roof')
+      expect(server.body(shed)).toBe('# Shed checklist\n\n- [ ] Measure the roof\n')
+    })
+
+    it('leaves the words on the page when Hypersona refuses to store them', async () => {
+      const { server, plan } = await start()
+      refusePage = plan
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => wrapper!.find('.note').exists())
+      for (let i = 0; i < 5; i++) await settle()
+      expect(wrapper!.find('.note').text()).toContain('Could not save the page')
+      expect(text()).toContain('Buy string and twelve canes.')
+      refusePage = undefined
+      type(' of bamboo')
+      await until(() => server.body(plan).includes('Buy string and twelve canes of bamboo.'))
+    })
+
+    it('ticks no to-do because the other app ticked its line, also when the person wrote meanwhile', async () => {
+      const { server, plan, todo } = await openGarden(30, [], ({ server, plan }) => {
+        const first = [...server.resources].find(([, r]) => r.kind === 'file' && String(r.body).includes('PotentialActionStatus'))![0]
+        server.resources.get(plan)!.body = `${PAGE}\n- [ ] [Order it](${first}#todo)\n`
+      }).then(story => ({ ...story, todo: [...story.server.resources].find(([, r]) => r.kind === 'file' && String(r.body).includes('PotentialActionStatus'))![0] }))
+      const before = server.body(todo)
+      caretAfter('Buy string')
+      type(' and')
+      server.change(plan, { body: server.body(plan).replace('- [ ]', '- [x]') })
+      await until(() => server.body(plan).includes('Buy string and.'))
+      expect(server.body(todo)).toBe(before)
+    })
+
+    it('keeps the last words when the person opens another page at once', async () => {
+      const { server, plan } = await start()
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      const other = wrapper!.findAll('.page-link').find(link => !link.classes('current'))!
+      await other.trigger('click')
+      await until(() => server.body(plan).includes('twelve canes'))
+    })
   })
 
   it('keeps a change on this device while offline and stores it when the connection is back', async () => {
