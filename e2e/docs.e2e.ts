@@ -1,32 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { openPlan } from './docs-page'
 
 // THU-1434: another app or an agent writes in the page the person is typing in. The page runs on the synthetic garden
 // story of src/docs/test, without a Hypersona; the test plays the other app on it.
-interface Preview {
-  server: { body: (iri: string) => string, change: (iri: string, to: { body: string }) => void }
-  plan: string
-}
-
 test('typing goes on in place while another app changes the page, and a clash shows where the person is', async ({ page }) => {
   test.setTimeout(60_000)
-  await page.route('**/docs-test?long', route => route.fulfill({
-    contentType: 'text/html',
-    body: '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div><script type="module" src="/src/docs/test/preview.ts"></script></html>',
-  }))
-  // A dev server that starts cold reloads the page once while it prepares the libraries, so the page is opened twice.
-  await page.goto('/docs-test?long', { waitUntil: 'networkidle' })
-  await expect(page.locator('.ProseMirror')).toBeVisible({ timeout: 20_000 })
-  await page.goto('about:blank')
-  await page.goto('/docs-test?long', { waitUntil: 'networkidle' })
-  const stored = () => page.evaluate(() => {
-    const { server, plan } = window as unknown as Preview
-    return server.body(plan)
-  })
-  const change = (from: string, to: string) => page.evaluate(([from, to]) => {
-    const { server, plan } = window as unknown as Preview
-    server.change(plan, { body: server.body(plan).replace(from!, to!) })
-  }, [from, to])
-
+  const { stored, change } = await openPlan(page, 'long')
   const line = page.locator('.ProseMirror p', { hasText: 'Line 14 of' })
   await line.click()
   await page.keyboard.press('End')
@@ -55,4 +34,65 @@ test('typing goes on in place while another app changes the page, and a clash sh
   expect(Math.abs(await top() - before)).toBeLessThanOrEqual(1)
   await add.click()
   await expect.poll(stored).toContain('typed on mine\n\nLine 14 says something else.\n\nLine 15')
+})
+
+for (const [size, viewport] of [['phone', undefined], ['desktop', { width: 1440, height: 900 }]] as const) {
+  test(`the line typed on stays above the bars at the bottom (${size})`, async ({ page }) => {
+    test.setTimeout(60_000)
+    if (viewport !== undefined) await page.setViewportSize(viewport)
+    await openPlan(page, 'long')
+    await page.locator('.ProseMirror p', { hasText: 'Line 24 of' }).click()
+    await page.keyboard.press('End')
+    for (let i = 1; i <= 14; i++) {
+      await page.keyboard.press('Enter')
+      await page.keyboard.type(`More ${i}`)
+      const typed = await page.locator('.ProseMirror p', { hasText: `More ${i}` }).boundingBox()
+      const bars = await page.locator('.review-bar:visible, .format-bar.phone:visible').evaluateAll(all => all.map(bar => bar.getBoundingClientRect().top))
+      expect(bars.length).toBeGreaterThan(0)
+      expect(typed!.y + typed!.height, `line ${i}`).toBeLessThanOrEqual(Math.min(...bars))
+    }
+  })
+}
+
+test('what stands at the right of the to-do lines ends on one line', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openPlan(page, 'lines')
+  const ends = await page.locator('.ProseMirror .todo-meta').evaluateAll(all => all.map(meta =>
+    Math.round([...meta.children].filter(part => !part.matches('button')).at(-1)!.getBoundingClientRect().right)))
+  const listed = await page.locator('.linked-todo .todo-list').evaluateAll(all => all.map(list => Math.round(list.getBoundingClientRect().right)))
+  expect(ends.length).toBe(4)
+  expect(listed.length).toBeGreaterThan(0)
+  expect(new Set([...ends, ...listed]).size).toBe(1)
+})
+
+test('a linked list opens in the same tab, and the words typed just before are still there on the way back', async ({ page, context }) => {
+  test.setTimeout(60_000)
+  await context.route('http://tasks.test/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Folio Tasks</h1>' }))
+  await openPlan(page, 'long')
+  await page.locator('.ProseMirror p', { hasText: 'Line 1 of' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Typed just now')
+  await page.locator('.linked-list').first().click()
+  await expect(page.getByRole('heading', { name: 'Folio Tasks' })).toBeVisible()
+  expect(context.pages()).toHaveLength(1)
+  await page.goBack()
+  await expect(page.locator('.ProseMirror')).toContainText('Typed just now')
+})
+
+test('the note about an added to-do stands above the formatting row of a phone', async ({ page }) => {
+  test.setTimeout(60_000)
+  await openPlan(page, 'lines')
+  await page.locator('.ProseMirror p', { hasText: 'Clear the gutter' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Buy twine')
+  await page.keyboard.press('Enter')
+  const note = page.locator('.docs-toast')
+  await expect(note).toContainText('Added')
+  const [bottom, top] = await Promise.all([
+    note.evaluate(el => el.getBoundingClientRect().bottom),
+    page.locator('.format-bar.phone').evaluate(el => el.getBoundingClientRect().top),
+  ])
+  expect(bottom).toBeLessThanOrEqual(top)
 })

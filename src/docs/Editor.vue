@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Editor, defaultValueCtx, editorViewCtx, parserCtx, remarkStringifyOptionsCtx, rootCtx, schemaCtx, serializerCtx } from '@milkdown/kit/core'
+import { Editor, defaultValueCtx, editorViewCtx, editorViewOptionsCtx, parserCtx, remarkStringifyOptionsCtx, rootCtx, schemaCtx, serializerCtx } from '@milkdown/kit/core'
 import {
   commonmark, createCodeBlockCommand, imageSchema, insertHrCommand, toggleEmphasisCommand, toggleInlineCodeCommand, toggleLinkCommand,
   toggleStrongCommand, turnIntoTextCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInHeadingCommand,
@@ -38,6 +38,12 @@ import type { Tracked } from './track'
 import { readable, track } from './track'
 import type { BlockKind, Format, Formatting } from './format'
 import { slashQuery } from './format'
+
+/**
+ * The free room the line with the caret keeps when the page scrolls along with the typing: over the review bar and the
+ * phone's row of formatting keys at the bottom, and under the phone's bar and the note at the top.
+ */
+const ROOM = { top: 64, right: 0, bottom: 110, left: 0 }
 
 const props = defineProps<{
   markdown: string
@@ -595,6 +601,7 @@ onMounted(async () => {
     .config((ctx) => {
       ctx.set(rootCtx, root.value!)
       ctx.set(defaultValueCtx, props.markdown)
+      ctx.update(editorViewOptionsCtx, options => ({ ...options, scrollThreshold: ROOM, scrollMargin: ROOM }))
       // A divider is written `---`, as people type it.
       ctx.update(remarkStringifyOptionsCtx, options => ({ ...options, rule: '-' as const }))
       ctx.update(tableBlockConfig.key, config => ({ ...config, renderButton: type => TABLE_ICONS[type] }))

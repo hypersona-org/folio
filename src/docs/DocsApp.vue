@@ -32,7 +32,8 @@ import Icon from '@/components/Icon.vue'
 import { partHref, useSuite } from '@/suite/suite'
 import type { LibraryOptions, Opened, Page, Person } from './library'
 import { Library, LostAccess } from './library'
-import type { Clash, Offer } from './merge'
+import { leftWords } from './left'
+import type { Merged, Offer } from './merge'
 import { joined, merge, withOthers } from './merge'
 import { HOME, IMAGE } from './vocab'
 import type { Suggestion } from './suggestions'
@@ -62,7 +63,12 @@ const library = new Library(props.client, {
   ...(props.sync === undefined ? {} : { sync: props.sync }),
 })
 const state = library.state
-suite.onDisconnect(() => library.forget())
+const left = leftWords(props.persona.id)
+suite.onDisconnect(() => {
+  lastSaved = undefined
+  left.forget()
+  return library.forget()
+})
 
 /** Bumped to make the editor start over, when another page opens or the page is read again. */
 const generation = ref(0)
@@ -301,6 +307,9 @@ function saveNow() {
     reconcile(current.page, markdown)
     library.save(current.page, markdown)
     reconciled = markdown
+    const now = Date.now()
+    const goesOn = lastSaved?.page === nameOf(current.page) && now - lastSaved.at < KEPT_AFTER
+    lastSaved = { page: nameOf(current.page), base: goesOn ? lastSaved!.base : known ?? '', mine: markdown, at: now }
     known = markdown
   }
   catch (error) {
@@ -308,20 +317,58 @@ function saveNow() {
   }
 }
 
+/** How long the device may need to keep a change, in ms: well over what it took in a browser, some 200. */
+const KEPT_AFTER = 2000
+/** The change handed over last, with the text from before the changes that may not be kept yet. */
+let lastSaved: { page: string, base: string, mine: string, at: number } | undefined
+const nameOf = (p: Page) => p.resource ?? p.key
+
+// The tab goes to another page, such as a linked list, or is closed: what was typed a moment ago is left in a note, as
+// the device's copy needs more time than there is.
+useEventListener(window, 'pagehide', () => {
+  saveNow()
+  if (lastSaved !== undefined && Date.now() - lastSaved.at < KEPT_AFTER) left.leave(lastSaved.page, lastSaved)
+})
+// The browser shows the tab as it was: nothing was lost, and the words are still in the page.
+useEventListener(window, 'pageshow', (event) => {
+  if (event.persisted && lastSaved !== undefined) left.take(lastSaved.page)
+})
+// A phone can end an app that is out of sight without saying so.
+useEventListener(document, 'visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveNow()
+})
+
+/** Puts back the words that were typed just before the page was left. What was stored since stays where they differ. */
+function bringBack() {
+  const current = opened.value
+  const page = editorOfPage()
+  const now = page?.text()
+  if (current === undefined || page === undefined || now === undefined) return
+  const words = left.take(nameOf(current.page))
+  if (words === undefined) return
+  const back = merge(page.normal(words.base), now, page.normal(words.mine))
+  if (back.text !== now) {
+    page.become(back.text, true)
+    changed(back.text)
+  }
+  offer(current.page, back, 'This page changed after you left it. What you typed last is not on it.')
+}
+
 /** Hypersona's reason for not storing the open page, until a later save is stored. */
 const refusal = ref<string>()
 
 /**
  * For each page what another app wrote in the blocks where the person's own text stayed, until the person adds it or
- * closes the note. It waits with its page while another one is open.
+ * closes the note, and what the note says of it. It waits with its page while another one is open.
  */
-const offers = reactive(new Map<string, Offer>())
+const offers = reactive(new Map<string, Offer & { why: string[] }>())
+const CHANGED = 'This page changed in another app while you were writing. Where you both changed the same text, yours is on the page.'
 const offered = computed(() => opened.value === undefined ? undefined : offers.get(opened.value.page.key))
 /** All the note says about the open page. */
 const notes = computed(() => [
   refusal.value,
   note.value,
-  offered.value && 'This page changed in another app while you were writing. Where you both changed the same text, yours is on the page.',
+  ...(offered.value?.why ?? []),
 ].filter(Boolean).join(' '))
 
 /**
@@ -344,8 +391,10 @@ function bringIn(p: Page, base: string | undefined, mine: string, stored: string
   else changed(merged.text)
 }
 
-function offer(p: Page, { text, clashes }: { text: string, clashes: Clash[] }) {
-  if (clashes.length > 0) offers.set(p.key, joined(offers.get(p.key), { page: text, clashes }))
+function offer(p: Page, { text, clashes }: Merged, why = CHANGED) {
+  if (clashes.length === 0) return
+  const earlier = offers.get(p.key)
+  offers.set(p.key, { ...joined(earlier, { page: text, clashes }), why: [...new Set([...(earlier?.why ?? []), why])] })
 }
 
 /** Puts what the other app wrote below the person's own text, also when that was typed on since. Undo takes it away. */
@@ -528,6 +577,7 @@ async function startAdding(what: { kind: 'page', folder: string } | { kind: 'fol
 /** A new editor is made: give it the caret when the page asked for it. */
 function editorReady() {
   catchUp()
+  bringBack()
   if (!caretNext) return
   caretNext = false
   editor.value?.focus()
@@ -908,13 +958,13 @@ watch(() => state.suggestions, (list) => {
               :aria-current="page?.key === p.key ? 'page' : undefined"
               @click="open(p)"
             >
-              <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
+              <span v-if="p.details.icon" class="nav-emoji" aria-hidden="true">{{ p.details.icon }}</span><Icon v-else name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
             </button>
           </li>
         </template>
         <li v-for="p in loose" :key="p.key">
           <button type="button" class="folio-nav page-link" :class="{ current: page?.key === p.key }" @click="open(p)">
-            <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
+            <span v-if="p.details.icon" class="nav-emoji" aria-hidden="true">{{ p.details.icon }}</span><Icon v-else name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
           </button>
         </li>
       </ul>
@@ -925,7 +975,7 @@ watch(() => state.suggestions, (list) => {
         <ul class="folio-pages docs-pages">
           <li v-for="p in elsewhere" :key="p.key">
             <button type="button" class="folio-nav page-link" :class="{ current: page?.key === p.key }" @click="open(p)">
-              <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
+              <span v-if="p.details.icon" class="nav-emoji" aria-hidden="true">{{ p.details.icon }}</span><Icon v-else name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
             </button>
           </li>
         </ul>
@@ -1050,7 +1100,7 @@ watch(() => state.suggestions, (list) => {
             <template v-if="taskLists.length > 0 && state.linksRead">
               <dt><span class="prop-icon tasks" aria-hidden="true" />Tasks</dt>
               <dd class="linked-lists">
-                <a v-for="list in taskLists" :key="list.title" class="linked-list" :href="tasksHref(list.container)" target="_blank" rel="noopener">
+                <a v-for="list in taskLists" :key="list.title" class="linked-list" :href="tasksHref(list.container)">
                   <span class="list-glyph" aria-hidden="true" />{{ list.title }}<span class="linked-count">· {{ list.count }} linked</span>
                 </a>
               </dd>
@@ -1058,7 +1108,7 @@ watch(() => state.suggestions, (list) => {
             <template v-if="sorted.deck">
               <dt><span class="prop-icon deck" aria-hidden="true" />Deck</dt>
               <dd>
-                <a class="linked-deck" :href="slidesHref(sorted.deck.id)" target="_blank" rel="noopener"><span class="deck-glyph" aria-hidden="true" />{{ sorted.deck.title }}</a>
+                <a class="linked-deck" :href="slidesHref(sorted.deck.id)"><span class="deck-glyph" aria-hidden="true" />{{ sorted.deck.title }}</a>
               </dd>
             </template>
           </dl>
@@ -1090,7 +1140,7 @@ watch(() => state.suggestions, (list) => {
           />
           <ul v-if="linkedTodos.length > 0" class="linked-todos" aria-label="Linked to-dos">
             <li v-for="todo in linkedTodos" :key="todo.id">
-              <a class="linked-todo" :class="{ done: todo.done }" :href="tasksHref(todo.list)" target="_blank" rel="noopener">
+              <a class="linked-todo" :class="{ done: todo.done }" :href="tasksHref(todo.list)">
                 <span class="todo-circle" :aria-label="todo.done ? 'Done' : 'Not done'" role="img" />
                 <span class="todo-name">{{ todo.name }}</span>
                 <span v-if="todo.due && !todo.done" class="due-tag" :class="dueTag(todo.due).tone">{{ dueTag(todo.due).label }}</span>
@@ -1189,7 +1239,7 @@ watch(() => state.suggestions, (list) => {
       <p class="line-menu-label">
         In Folio Tasks · {{ lineMenuTodo && state.linksRead ? listTitle(lineMenuTodo, listTitles) : 'Inbox' }}
       </p>
-      <a class="line-menu-item" role="menuitem" :href="tasksHref(lineMenuTodo?.list)" target="_blank" rel="noopener" @click="lineMenu = undefined">
+      <a class="line-menu-item" role="menuitem" :href="tasksHref(lineMenuTodo?.list)" @click="lineMenu = undefined">
         <span class="line-menu-glyph" aria-hidden="true"><BarIcon name="open" :size="15" /></span>Open in Folio Tasks
       </a>
       <button v-if="dueDraft === undefined" type="button" class="line-menu-item" role="menuitem" @click="dueDraft = lineMenuTodo?.due?.slice(0, 10) ?? ''">
@@ -1206,9 +1256,9 @@ watch(() => state.suggestions, (list) => {
         The to-do stays in Folio Tasks.
       </p>
     </div>
-    <p v-if="toast" class="switch-note move-note docs-toast" :class="{ raised: showReview }" role="status">
+    <p v-if="toast" class="switch-note move-note docs-toast" :class="{ raised: showReview || (phone && formatting !== undefined) }" role="status">
       <span>{{ toast.text }}</span>
-      <a v-if="toast.href" :href="toast.href" target="_blank" rel="noopener" class="toast-action" @click="toast = undefined">{{ toast.action }}</a>
+      <a v-if="toast.href" :href="toast.href" class="toast-action" @click="toast = undefined">{{ toast.action }}</a>
       <button v-else type="button" class="toast-action" @click="toast.run?.(); toast = undefined">
         {{ toast.action }}
       </button>
