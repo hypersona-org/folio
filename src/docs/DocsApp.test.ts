@@ -718,6 +718,72 @@ describe('Folio Docs', () => {
       refusePage = undefined
       type(' of bamboo')
       await until(() => server.body(plan).includes('Buy string and twelve canes of bamboo.'))
+      await until(() => !wrapper!.find('.note').exists())
+    })
+
+    it.each([['before', true], ['together with', false]])('stores what another app wrote after a refused save, when it came %s the next words', async (_when, first) => {
+      const { server, plan } = await start(30)
+      refusePage = plan
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => wrapper!.find('.note').exists())
+      server.change(plan, { body: server.body(plan).replace('Call Jonas.', 'By noon: call Jonas.') })
+      if (first) await until(() => text().includes('By noon'))
+      refusePage = undefined
+      type(' of bamboo')
+      await until(() => server.body(plan).includes('of bamboo') && !wrapper!.find('.note').exists())
+      expect(server.body(plan).split('\n---\n').at(-1)).toBe(PAGE.replace('Buy string.', 'Buy string and twelve canes of bamboo.').replace('Call Jonas.', 'By noon: call Jonas.'))
+    })
+
+    it.each([['a space', () => type(' and '), 'canes', 'Buy string. and canes'], ['a line break', () => {
+      const { state, dispatch } = view()
+      dispatch(state.tr.replaceSelectionWith(state.schema.nodes.hardbreak!.create()))
+    }, 'And canes', 'Buy string.\\\nAnd canes']])('keeps %s at the caret when another app changes another line', async (_what, end, more, line) => {
+      const { server, plan } = await start(30)
+      caretAfter('Buy string.')
+      end()
+      for (const day of ['Friday', 'Monday', 'Tuesday']) {
+        server.change(plan, { body: server.body(plan).replace(/Call Jonas.*/, `Call Jonas on ${day}.`) })
+        await until(() => text().includes(day))
+      }
+      type(more)
+      await until(() => server.body(plan).includes('anes'))
+      expect(server.body(plan)).toContain(`\n\n${line}\n\nCall Jonas on Tuesday.`)
+    })
+
+    it('puts the other text under its line when the person typed on in it, and only its newest version', async () => {
+      const { server, plan } = await start(30)
+      caretAfter('Buy string')
+      type(' a')
+      for (const theirs of ['Buy wire and.', 'Buy wire and two rolls.', 'Buy wire and two rolls of tape.']) {
+        server.change(plan, { body: server.body(plan).replace(/Buy .*/, theirs) })
+        for (let i = 0; i < 6; i++) {
+          type(' x')
+          await settle()
+        }
+        for (let i = 0; i < 20; i++) await settle()
+      }
+      type(' end')
+      await wrapper!.find('.note .add-other').trigger('click')
+      await until(() => / end\.\n/.test(server.body(plan)) && server.body(plan).includes('tape'))
+      expect(server.body(plan).split('\n---\n').at(-1)).toMatch(/\n\nBuy string a( x)+ end\.\n\nBuy wire and two rolls of tape\.\n\nCall Jonas\./)
+      expect(server.body(plan)).not.toContain('Buy wire and.')
+    })
+
+    it('keeps the other text with its page while another page is open', async () => {
+      const { server, plan } = await start()
+      server.change(plan, { body: PAGE.replace('Buy string.', 'Buy wire.') })
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => wrapper!.find('.add-other').exists())
+      const [here, other] = [true, false].map(current => wrapper!.findAll('.page-link').find(link => link.classes('current') === current)!)
+      await other!.trigger('click')
+      for (let i = 0; i < 5; i++) await settle()
+      expect(wrapper!.find('.note').exists()).toBe(false)
+      await here!.trigger('click')
+      await until(() => wrapper!.find('.add-other').exists() && wrapper!.findComponent(Editor).vm.view() !== undefined)
+      await wrapper!.find('.note .add-other').trigger('click')
+      await until(() => server.body(plan).includes('Buy string and twelve canes.\n\nBuy wire.'))
     })
 
     it('ticks no to-do because the other app ticked its line, also when the person wrote meanwhile', async () => {

@@ -17,8 +17,10 @@ interface Block {
 
 /** A block both sides changed: this device's stays in the page, after which the other can be put. */
 export interface Clash {
-  /** The block in the page the other version belongs after. Empty for the start of the page. */
-  after: string
+  /** The place in the merged page of the block the other version belongs after, or -1 for the start of the page. */
+  after: number
+  /** True when that block is only the one above: this device took the block itself out. */
+  gone: boolean
   /** What the other app wrote there. */
   theirs: string
 }
@@ -117,20 +119,27 @@ function align(rows: number, columns: number, score: (i: number, j: number) => n
 
 /** How much two blocks have in common, from 0 to 1, by their words: the same block, changed, has many. */
 function likeness(one: string, other: string): number {
-  const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
-  const mine = words(one)
-  const left = new Map<string, number>()
-  for (const word of mine) left.set(word, (left.get(word) ?? 0) + 1)
-  const theirs = words(other)
+  return alike(wordsOf(one), wordsOf(other))
+}
+
+/** The words of a block, each with how often it is there. */
+interface Words {
+  counts: Map<string, number>
+  total: number
+}
+
+function wordsOf(text: string): Words {
+  const counts = new Map<string, number>()
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1)
+  return { counts, total: words.length }
+}
+
+function alike(one: Words, other: Words): number {
+  const [few, many] = one.counts.size < other.counts.size ? [one, other] : [other, one]
   let shared = 0
-  for (const word of theirs) {
-    const count = left.get(word) ?? 0
-    if (count > 0) {
-      shared++
-      left.set(word, count - 1)
-    }
-  }
-  return mine.length + theirs.length === 0 ? 0 : 2 * shared / (mine.length + theirs.length)
+  for (const [word, count] of few.counts) shared += Math.min(count, many.counts.get(word) ?? 0)
+  return one.total + other.total === 0 ? 0 : 2 * shared / (one.total + other.total)
 }
 
 /** Blocks that share at least this much are one block that was changed. */
@@ -156,9 +165,12 @@ function sideOf(base: Block[], blocks: Block[]): Side {
     // Between two blocks that stayed: which of the old blocks became which of the new ones.
     const olds = base.slice(from, next)
     const news = blocks.slice(to, end)
+    // Counted once for each block: a page an assistant rewrote compares every block with every other.
+    const oldWords = olds.map(block => wordsOf(block.text))
+    const newWords = news.map(block => wordsOf(block.text))
     const score = (i: number, j: number) => {
-      const alike = likeness(olds[i]!.text, news[j]!.text)
-      return alike >= ALIKE ? alike : 0
+      const share = alike(oldWords[i]!, newWords[j]!)
+      return share >= ALIKE ? share : 0
     }
     // One block that became one other is that block, however different it is now.
     const pairs = olds.length === 1 && news.length === 1 ? [[0, 0]] as [number, number][] : align(olds.length, news.length, score)
@@ -190,15 +202,15 @@ export function merge(base: string | undefined, mine: string, theirs: string): M
   const there = sideOf(from, others)
   const out: Block[] = []
   const clashes: Clash[] = []
-  const clash = (block: Block) => clashes.push({ after: out.at(-1)?.text ?? '', theirs: block.text })
+  const clash = (block: Block, gone = false) => clashes.push({ after: out.length - 1, gone, theirs: block.text })
 
   const both = (slot: number) => {
     const own = here.added[slot]!
     const other = there.added[slot]!
     // Both added a block that says nearly the same: that is one block, and this device's stays.
     const pairs = new Map(align(own.length, other.length, (i, j) => {
-      const alike = likeness(own[i]!.text, other[j]!.text)
-      return own[i]!.text === other[j]!.text ? 2 : alike >= 0.5 ? alike : 0
+      const share = likeness(own[i]!.text, other[j]!.text)
+      return own[i]!.text === other[j]!.text ? 2 : share >= 0.5 ? share : 0
     }))
     let at = 0
     own.forEach((block, i) => {
@@ -221,19 +233,48 @@ export function merge(base: string | undefined, mine: string, theirs: string): M
     const changedThere = other?.text !== was.text
     const stays = changed ? own : other
     if (stays !== undefined) out.push(stays)
-    if (changed && changedThere && other !== undefined && other.text !== own?.text) clash(other)
+    if (changed && changedThere && other !== undefined && other.text !== own?.text) clash(other, own === undefined)
     both(at + 1)
   })
   return { text: written(out), clashes }
 }
 
-/** The page with the other app's version of each clash put after the block that stayed, or at the end without it. */
-export function withOthers(markdown: string, clashes: Clash[]): string {
+/** What another app wrote in a page, with the page the places of the clashes are counted in. */
+export interface Offer {
+  page: string
+  clashes: Clash[]
+}
+
+/** The same clashes, with their places in the page as it is now: the person wrote on, or another change came in. */
+function follow({ page, clashes }: Offer, blocks: Block[]): Clash[] {
+  const side = sideOf(blocksOf(page), blocks)
+  return clashes.map((clash) => {
+    let at = clash.after
+    // Its block was taken out since: it belongs after the nearest one above that is still there.
+    while (at >= 0 && side.now[at] === undefined) at--
+    return { ...clash, after: at < 0 ? -1 : blocks.indexOf(side.now[at]!), gone: clash.gone || at !== clash.after }
+  })
+}
+
+/**
+ * One offer of an earlier one and what came in now. Of one block the newest version of the other app's text is enough,
+ * so an earlier version goes when the later one grew from it. One that grew from the person's text goes beside it.
+ */
+export function joined(earlier: Offer | undefined, later: Offer): Offer {
+  if (earlier === undefined) return later
+  const blocks = blocksOf(later.page)
+  const replaced = (old: Clash) => later.clashes.some((next) => {
+    if (next.after !== old.after || next.gone !== old.gone) return false
+    const own = old.gone ? 0 : likeness(next.theirs, blocks[old.after]?.text ?? '')
+    return likeness(next.theirs, old.theirs) > own
+  })
+  return { page: later.page, clashes: [...follow(earlier, blocks).filter(old => !replaced(old)), ...later.clashes] }
+}
+
+/** The page as it is now with the other app's version of each clash put below the block that stayed. */
+export function withOthers(markdown: string, offer: Offer): string {
   const blocks = blocksOf(markdown)
-  for (const { after, theirs } of clashes) {
-    const found = after === '' ? -1 : blocks.findIndex(block => block.text === after)
-    const place = after === '' ? 0 : found < 0 ? blocks.length : found + 1
-    blocks.splice(place, 0, { text: theirs, gap: 0 })
-  }
-  return written(blocks)
+  const clashes = follow(offer, blocks)
+  const put = (after: number) => clashes.filter(clash => clash.after === after).map(({ theirs }) => ({ text: theirs, gap: 0 }))
+  return written([...put(-1), ...blocks.flatMap((block, at) => [block, ...put(at)])])
 }

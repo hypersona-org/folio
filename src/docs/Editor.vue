@@ -22,12 +22,12 @@ import { history, undoCommand } from '@milkdown/kit/plugin/history'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/kit/utils'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
-import type { EditorState } from '@milkdown/kit/prose/state'
+import type { EditorState, Transaction } from '@milkdown/kit/prose/state'
 import type { Mapping } from '@milkdown/kit/prose/transform'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { DOMSerializer } from '@milkdown/kit/prose/model'
-import type { Node } from '@milkdown/kit/prose/model'
+import type { Node, ResolvedPos } from '@milkdown/kit/prose/model'
 import { selectionHas, selectionLink } from './caret'
 import type { Person } from './library'
 import type { LinkedTodo } from './links'
@@ -969,6 +969,7 @@ function become(markdown: string, outside: boolean): void {
   const next = writing ? parsed.copy(parsed.content.addToEnd(last)) : parsed
   const tr = state.tr
   for (const { fromA, toA, fromB, toB } of [...computeDocDiff(state.doc, next)].reverse()) tr.replace(fromA, toA, next.slice(fromB, toB))
+  if (outside) keepEnd(state.selection.$head, tr)
   if (!tr.docChanged) return
   if (!outside) {
     v.dispatch(tr)
@@ -977,6 +978,32 @@ function become(markdown: string, outside: boolean): void {
   const stay = holdPlace(v)
   v.dispatch(tr.setMeta(syncing, true).setMeta('addToHistory', false))
   stay(tr.mapping)
+}
+
+/**
+ * Puts back the spaces and line breaks at the end of the block with the caret. Markdown has none there, so a change
+ * from elsewhere between two words would take out the space the person just typed.
+ */
+function keepEnd($caret: ResolvedPos, tr: Transaction): void {
+  const block = $caret.parent
+  if (!block.isTextblock) return
+  let size = 0
+  for (let i = block.childCount - 1; i >= 0; i--) {
+    const node = block.child(i)
+    const spaces = node.isText ? /\s*$/.exec(node.text!)![0].length : node.type.name === 'hardbreak' ? node.nodeSize : 0
+    size += spaces
+    if (spaces < node.nodeSize) break
+  }
+  if (size === 0) return
+  const end = block.slice(block.content.size - size).content
+  const $end = tr.doc.resolve(tr.mapping.map($caret.end(), -1))
+  if ($end.parent.type !== block.type) return
+  const now = $end.parent.content
+  if (now.size >= size && now.cut(now.size - size).eq(end)) return
+  const caret = $caret.parentOffset - (block.content.size - size)
+  const at = $end.end()
+  tr.insert(at, end)
+  if (caret >= 0 && tr.selection.empty) tr.setSelection(TextSelection.create(tr.doc, at + caret))
 }
 
 /**

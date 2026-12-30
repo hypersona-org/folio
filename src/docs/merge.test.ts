@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocksOf, merge, withOthers } from './merge'
+import { blocksOf, joined, merge, withOthers } from './merge'
 
 const page = (...blocks: string[]) => `${blocks.join('\n\n')}\n`
 const BASE = page('# Beds', 'The shed roof waits.', 'Buy string.', 'Call Jonas.')
@@ -47,8 +47,8 @@ describe('merging two versions of a page', () => {
   it('keeps this device\'s block where both changed it, and answers the other', () => {
     const mine = BASE.replace('Buy string.', 'Buy string and canes.')
     const merged = merge(BASE, mine, BASE.replace('Buy string.', 'Buy wire.'))
-    expect(merged).toEqual({ text: mine, clashes: [{ after: 'Buy string and canes.', theirs: 'Buy wire.' }] })
-    expect(withOthers(merged.text, merged.clashes)).toBe(page('# Beds', 'The shed roof waits.', 'Buy string and canes.', 'Buy wire.', 'Call Jonas.'))
+    expect(merged).toEqual({ text: mine, clashes: [{ after: 2, gone: false, theirs: 'Buy wire.' }] })
+    expect(withOthers(merged.text, { page: merged.text, clashes: merged.clashes })).toBe(page('# Beds', 'The shed roof waits.', 'Buy string and canes.', 'Buy wire.', 'Call Jonas.'))
   })
 
   it('takes no clash for the same change on both sides', () => {
@@ -59,15 +59,33 @@ describe('merging two versions of a page', () => {
   it('offers what the other side made of a block that was taken out here, and keeps a block changed here that was taken out there', () => {
     const without = page('# Beds', 'The shed roof waits.', 'Call Jonas.')
     const changed = BASE.replace('Buy string.', 'Buy string and canes.')
-    expect(merge(BASE, without, changed)).toEqual({ text: without, clashes: [{ after: 'The shed roof waits.', theirs: 'Buy string and canes.' }] })
+    expect(merge(BASE, without, changed)).toEqual({ text: without, clashes: [{ after: 1, gone: true, theirs: 'Buy string and canes.' }] })
     expect(merge(BASE, changed, without)).toEqual({ text: changed, clashes: [] })
     expect(merge(BASE, without, BASE).text).toBe(without)
   })
 
-  it('puts the other version at the end once the block it belongs to is gone, and at the start for the start', () => {
-    expect(withOthers('A.\n', [{ after: 'Gone.', theirs: 'B.' }])).toBe('A.\n\nB.\n')
-    expect(withOthers('A.\n', [{ after: '', theirs: 'B.' }])).toBe('B.\n\nA.\n')
+  it('puts the other version under its block when the person typed on in it, moved on, or took it out', () => {
+    const offer = { page: page('One.', 'Buy string.', 'Three.'), clashes: [{ after: 1, gone: false, theirs: 'Buy wire.' }] }
+    expect(withOthers(page('One.', 'Buy string and canes of bamboo.', 'Three.'), offer)).toBe(page('One.', 'Buy string and canes of bamboo.', 'Buy wire.', 'Three.'))
+    expect(withOthers(page('New.', 'One.', 'Buy string.', 'Three.'), offer)).toBe(page('New.', 'One.', 'Buy string.', 'Buy wire.', 'Three.'))
+    expect(withOthers(page('One.', 'Three.'), offer)).toBe(page('One.', 'Buy wire.', 'Three.'))
+    expect(withOthers('A.\n', { page: 'A.\n', clashes: [{ after: -1, gone: true, theirs: 'B.' }] })).toBe('B.\n\nA.\n')
   })
+
+  it('offers of one block only the newest version, and keeps one that grew from the person\'s own text beside it', () => {
+    const at = (theirs: string, text = 'Buy string and canes.') => ({ page: page('One.', text), clashes: [{ after: 1, gone: false, theirs }] })
+    const texts = (offer: { clashes: { theirs: string }[] }) => offer.clashes.map(clash => clash.theirs)
+    expect(joined(undefined, at('Buy wire.'))).toEqual(at('Buy wire.'))
+    expect(texts(joined(at('Buy wire and.'), at('Buy wire and tape.', 'Buy string and canes of bamboo.')))).toEqual(['Buy wire and tape.'])
+    expect(texts(joined(at('Buy wire at the market.'), at('Buy string and canes and pegs.')))).toEqual(['Buy wire at the market.', 'Buy string and canes and pegs.'])
+  })
+
+  it('merges a long page that was rewritten as a whole in well under a second', () => {
+    const long = (who: string) => page(...Array.from({ length: 400 }, (_, i) => `${who} line ${i} says what has to be done in bed ${i % 17} before the frost comes.`))
+    const began = performance.now()
+    merge(long('The first'), long('My own'), long('Another'))
+    expect(performance.now() - began).toBeLessThan(3000)
+  }, 10000)
 
   it('keeps both sides when the text they started from is not known', () => {
     const mine = BASE.replace('Buy string.', 'Buy string and canes.')

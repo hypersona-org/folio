@@ -32,8 +32,8 @@ import Icon from '@/components/Icon.vue'
 import { partHref, useSuite } from '@/suite/suite'
 import type { LibraryOptions, Opened, Page, Person } from './library'
 import { Library, LostAccess } from './library'
-import type { Clash } from './merge'
-import { merge, withOthers } from './merge'
+import type { Clash, Offer } from './merge'
+import { joined, merge, withOthers } from './merge'
 import { HOME, IMAGE } from './vocab'
 import type { Suggestion } from './suggestions'
 import { lineChanges, lineTodos } from './todolines'
@@ -231,6 +231,8 @@ function failed(error: unknown, what: string) {
 
 /** The page's text as it was stored, or handed over to be stored, when the editor last had all of it. */
 let known: string | undefined
+/** The text Hypersona last had for sure. A refused save falls back on it, so another app's change shows against it. */
+let settled: string | undefined
 
 /**
  * Puts the caret in the next editor once it is made: for a new page, and for a page shown again (as stored, or as
@@ -243,6 +245,7 @@ function show(p: Page) {
   const read = library.read(p)
   opened.value = read
   known = read.markdown
+  settled = ['saving', 'waiting'].includes(library.status(p)) ? undefined : read.markdown
   reconciled = read.markdown
   lineIds.value = lineTodos(read.markdown, isTodo)
   generation.value++
@@ -254,7 +257,8 @@ function open(p: Page) {
   recent.touch(p.key)
   saveNow()
   phonePane.value = 'main'
-  others.value = []
+  note.value = undefined
+  refusal.value = undefined
   popover.value = undefined
   menuOpen.value = false
   confirming.value = false
@@ -304,8 +308,21 @@ function saveNow() {
   }
 }
 
-/** What another app wrote in the blocks where the person's own text stayed, until the person adds it or closes the note. */
-const others = ref<Clash[]>([])
+/** Hypersona's reason for not storing the open page, until a later save is stored. */
+const refusal = ref<string>()
+
+/**
+ * For each page what another app wrote in the blocks where the person's own text stayed, until the person adds it or
+ * closes the note. It waits with its page while another one is open.
+ */
+const offers = reactive(new Map<string, Offer>())
+const offered = computed(() => opened.value === undefined ? undefined : offers.get(opened.value.page.key))
+/** All the note says about the open page. */
+const notes = computed(() => [
+  refusal.value,
+  note.value,
+  offered.value && 'This page changed in another app while you were writing. Where you both changed the same text, yours is on the page.',
+].filter(Boolean).join(' '))
 
 /**
  * Brings what another app stored into the open page, block by block, and keeps what the person wrote (THU-1434).
@@ -319,29 +336,29 @@ function bringIn(p: Page, base: string | undefined, mine: string, stored: string
   if (pending !== undefined || mine !== page.normal(known ?? '')) reconcile(p, mine)
   page.become(merged.text, true)
   known = stored
+  settled = stored
   reconciled = merged.text
   lineIds.value = lineTodos(merged.text, isTodo)
-  offer(merged.clashes)
+  offer(p, merged)
   if (merged.text === theirs) pending = undefined
   else changed(merged.text)
 }
 
-function offer(clashes: Clash[]) {
-  if (clashes.length === 0) return
-  others.value = [...others.value, ...clashes]
-  note.value = 'This page changed in another app while you were writing. Where you both changed the same text, yours is on the page.'
+function offer(p: Page, { text, clashes }: { text: string, clashes: Clash[] }) {
+  if (clashes.length > 0) offers.set(p.key, joined(offers.get(p.key), { page: text, clashes }))
 }
 
-/** Puts what the other app wrote in the same places after the person's own text. Undo takes it away again. */
+/** Puts what the other app wrote below the person's own text, also when that was typed on since. Undo takes it away. */
 function addOthers() {
   const now = editorOfPage()?.text()
-  if (now !== undefined) editorOfPage()!.become(withOthers(now, others.value), false)
+  if (now !== undefined && offered.value !== undefined) editorOfPage()!.become(withOthers(now, offered.value), false)
   closeNote()
 }
 
 function closeNote() {
   note.value = undefined
-  others.value = []
+  refusal.value = undefined
+  if (opened.value !== undefined) offers.delete(opened.value.page.key)
 }
 
 /** Follows what is stored: another app changed the page, a write clashed with one, or the page got its address. */
@@ -378,25 +395,29 @@ function catchUp() {
       const back = merge(clash.base === undefined ? undefined : page.normal(clash.base), page.normal(clash.mine), mine)
       page.become(back.text, true)
       if (back.text !== mine) changed(back.text)
-      offer(back.clashes)
+      offer(now, back)
       return
     }
     bringIn(now, clash.base, mine, stored)
     return
   }
-  // The write was refused: what the person wrote stays on the page, though it is not stored.
-  if (status === 'failed') {
+  // The write was refused: what the person wrote stays on the page, though it is not stored. What another app wrote
+  // since comes in all the same, or the next save would write over it.
+  if (status === 'failed' && (settled === undefined || stored === settled)) {
     known = stored
+    settled = stored
     return
   }
-  if (stored !== known) bringIn(now, known, mine, stored)
+  if (stored !== known) bringIn(now, status === 'failed' ? settled : known, mine, stored)
+  else if (status === 'saved') settled = stored
 }
 
 // The pages change when a write is stored, when another app changes them, or when the page gets its address.
 watch([() => state.pages, saved], catchUp)
 watch(saved, (status) => {
   const current = opened.value
-  if (current !== undefined && status === 'failed') note.value = `Could not save the page: ${library.failure(current.page) ?? 'the server refused it'}.`
+  if (current !== undefined && status === 'failed') refusal.value = `Could not save the page: ${library.failure(current.page) ?? 'the server refused it'}.`
+  else if (status === 'saved') refusal.value = undefined
 })
 
 /** A short note at the bottom with one action, as Folio Tasks shows a move (round v56). */
@@ -956,9 +977,9 @@ watch(() => state.suggestions, (list) => {
         </span>
       </header>
 
-      <p v-if="note" class="note" role="alert">
-        {{ note }}
-        <Button v-if="others.length > 0" type="button" variant="link" size="xs" class="add-other mr-3 h-auto p-0 text-(--f-agent)" @click="addOthers">Add the other text</Button>
+      <p v-if="notes" class="note" role="alert">
+        {{ notes }}
+        <Button v-if="offered" type="button" variant="link" size="xs" class="add-other mr-3 h-auto p-0 text-(--f-agent)" @click="addOthers">Add the other text</Button>
         <Button type="button" variant="link" size="xs" class="h-auto p-0 text-(--f-agent)" @click="closeNote">Close</Button>
       </p>
 
