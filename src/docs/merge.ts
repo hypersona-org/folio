@@ -260,12 +260,22 @@ function follow({ page, clashes }: Offer, blocks: Block[]): Clash[] {
 
 /**
  * One offer of an earlier one and what came in now. Of one block the newest version of the other app's text is enough:
- * an earlier version goes when the later one was made from it. Every other one stays, also at the same place.
+ * an earlier version goes when the later one was made from it, or stands at the same place and holds all its words.
+ * Every other one stays, also at the same place.
  */
 export function joined(earlier: Offer | undefined, later: Offer): Offer {
   if (earlier === undefined) return later
-  const made = new Set(later.clashes.map(clash => clash.was))
-  return { page: later.page, clashes: [...follow(earlier, blocksOf(later.page)).filter(old => !made.has(old.theirs)), ...later.clashes] }
+  const passed = (old: Clash) => later.clashes.some(clash => clash.was === old.theirs || (clash.after === old.after && clash.gone === old.gone && holds(clash.theirs, old.theirs)))
+  return { page: later.page, clashes: [...follow(earlier, blocksOf(later.page)).filter(old => !passed(old)), ...later.clashes] }
+}
+
+/** Whether every word of the shorter text is in the longer one, in the same order: leaving the shorter one out loses nothing. */
+function holds(longer: string, shorter: string): boolean {
+  const pieces = (text: string) => text.split(/\s+/).map(piece => piece.replace(/[.,;:!?]$/, ''))
+  const rest = pieces(shorter)
+  let at = 0
+  for (const piece of pieces(longer)) if (piece === rest[at]) at++
+  return at === rest.length
 }
 
 /** The page as it is now with the other app's version of each clash put below the block that stayed. */

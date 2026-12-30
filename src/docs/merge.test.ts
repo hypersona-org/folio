@@ -80,6 +80,15 @@ describe('merging two versions of a page', () => {
     expect(texts(joined(at('Buy wire at the market.', 'Buy string.'), at('Buy wire and pegs.', 'Buy string and canes.')))).toEqual(['Buy wire at the market.', 'Buy wire and pegs.'])
   })
 
+  it('leaves an earlier version out when the later one at the same place holds all its words', () => {
+    const at = (theirs: string, was: string, after = 1) => ({ page: page('One.', 'Buy string and canes.'), clashes: [{ after, gone: false, theirs, was }] })
+    const kept = (earlier: string, later: string, after = 1) => joined(at(earlier, 'Buy string.'), at(later, 'Buy string and canes.', after)).clashes.map(clash => clash.theirs)
+    expect(kept('Buy wire and.', 'Buy wire and two rolls of tape.')).toEqual(['Buy wire and two rolls of tape.'])
+    expect(kept('Buy wire and tape.', 'Buy tape and wire.')).toEqual(['Buy wire and tape.', 'Buy tape and wire.'])
+    expect(kept('Buy 5 rolls.', 'Buy 50 rolls.')).toEqual(['Buy 5 rolls.', 'Buy 50 rolls.'])
+    expect(kept('Buy wire.', 'Buy wire and tape.', 0)).toEqual(['Buy wire.', 'Buy wire and tape.'])
+  })
+
   it('offers both when two blocks below each other were taken out here and changed elsewhere, one after the other', () => {
     const base = page('The shed roof waits.', 'Buy string.', 'Call Jonas.', 'All of it before March.')
     const mine = page('The shed roof waits.', 'All of it before March.')
