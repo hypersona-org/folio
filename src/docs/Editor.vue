@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Editor, defaultValueCtx, editorViewCtx, parserCtx, remarkStringifyOptionsCtx, rootCtx, schemaCtx } from '@milkdown/kit/core'
+import { Editor, defaultValueCtx, editorViewCtx, parserCtx, remarkStringifyOptionsCtx, rootCtx, schemaCtx, serializerCtx } from '@milkdown/kit/core'
 import {
   commonmark, createCodeBlockCommand, imageSchema, insertHrCommand, toggleEmphasisCommand, toggleInlineCodeCommand, toggleLinkCommand,
   toggleStrongCommand, turnIntoTextCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInHeadingCommand,
@@ -11,6 +11,7 @@ import { tableBlock, tableBlockConfig } from '@milkdown/kit/component/table-bloc
 import { clipboard } from '@milkdown/kit/plugin/clipboard'
 import { cursor } from '@milkdown/kit/plugin/cursor'
 import { BlockProvider, block, blockSpec } from '@milkdown/kit/plugin/block'
+import { computeDocDiff } from '@milkdown/kit/prose'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import { CellSelection } from '@milkdown/kit/prose/tables'
 import { wrapIn } from '@milkdown/kit/prose/commands'
@@ -21,11 +22,12 @@ import { history, undoCommand } from '@milkdown/kit/plugin/history'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/kit/utils'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
-import type { EditorState } from '@milkdown/kit/prose/state'
+import type { EditorState, Transaction } from '@milkdown/kit/prose/state'
+import type { Mapping } from '@milkdown/kit/prose/transform'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { DOMSerializer } from '@milkdown/kit/prose/model'
-import type { Node } from '@milkdown/kit/prose/model'
+import type { Node, ResolvedPos } from '@milkdown/kit/prose/model'
 import { selectionHas, selectionLink } from './caret'
 import type { Person } from './library'
 import type { LinkedTodo } from './links'
@@ -39,6 +41,8 @@ import { slashQuery } from './format'
 
 const props = defineProps<{
   markdown: string
+  /** Which showing of a page this editor is for: the app tells it from the one of the page before. */
+  turn?: number
   suggestions: Suggestion[]
   people: Person[]
   /** The suggestion whose popover is open, drawn a little stronger. */
@@ -933,13 +937,107 @@ function hasFocus(): boolean {
   return view()?.hasFocus() === true
 }
 
+/** The page as it is now, also what was typed a moment ago and `change` has not told yet. */
+function text(): string | undefined {
+  return editor?.action(getMarkdown())
+}
+
+/** This Markdown the way the editor writes it, so two versions of a page can be compared. */
+function normal(markdown: string): string {
+  return editor === undefined ? markdown : editor.action(ctx => ctx.get(serializerCtx)(ctx.get(parserCtx)(markdown)))
+}
+
+/** Tells what was typed now, without the short wait after the last key. */
+function flush(): void {
+  editor?.action(ctx => ctx.get(listenerCtx).flush())
+}
+
+/**
+ * Makes the page say this, and changes only what differs: the caret, the selection and the place on the screen stay
+ * (THU-1434). `outside`: another app wrote it, so Undo does not take it back and `change` does not tell it.
+ */
+function become(markdown: string, outside: boolean): void {
+  const v = view()
+  if (v === undefined) return
+  // What still waits to be told is the page without this change: told after it, it would take the change away again.
+  if (outside) flush()
+  const { state } = v
+  const parsed = editor!.action(ctx => ctx.get(parserCtx)(markdown)) as Node
+  // An empty line at the end, where the person is about to write, is not in the Markdown.
+  const last = state.doc.lastChild
+  const writing = last !== null && last.type.name === 'paragraph' && last.content.size === 0 && parsed.lastChild?.content.size !== 0
+  const next = writing ? parsed.copy(parsed.content.addToEnd(last)) : parsed
+  const tr = state.tr
+  for (const { fromA, toA, fromB, toB } of [...computeDocDiff(state.doc, next)].reverse()) tr.replace(fromA, toA, next.slice(fromB, toB))
+  if (outside) keepEnd(state.selection.$head, tr)
+  if (!tr.docChanged) return
+  if (!outside) {
+    v.dispatch(tr)
+    return
+  }
+  const stay = holdPlace(v)
+  v.dispatch(tr.setMeta(syncing, true).setMeta('addToHistory', false))
+  stay(tr.mapping)
+}
+
+/**
+ * Puts back the spaces and line breaks at the end of the block with the caret. Markdown has none there, so a change
+ * from elsewhere between two words would take out the space the person just typed.
+ */
+function keepEnd($caret: ResolvedPos, tr: Transaction): void {
+  const block = $caret.parent
+  if (!block.isTextblock) return
+  let size = 0
+  for (let i = block.childCount - 1; i >= 0; i--) {
+    const node = block.child(i)
+    const spaces = node.isText ? node.text!.length - node.text!.trimEnd().length : node.type.name === 'hardbreak' ? node.nodeSize : 0
+    size += spaces
+    if (spaces < node.nodeSize) break
+  }
+  if (size === 0) return
+  const end = block.slice(block.content.size - size).content
+  const $end = tr.doc.resolve(tr.mapping.map($caret.end(), -1))
+  if ($end.parent.type !== block.type) return
+  const now = $end.parent.content
+  if (now.size >= size && now.cut(now.size - size).eq(end)) return
+  const caret = $caret.parentOffset - (block.content.size - size)
+  const at = $end.end()
+  tr.insert(at, end)
+  if (caret >= 0 && tr.selection.empty) tr.setSelection(TextSelection.create(tr.doc, at + caret))
+}
+
+/**
+ * Notes where the block with the caret is on the screen, or without a caret the first block in view. The answer
+ * scrolls the page so that block is there again after the change: what another app puts above it pushes nothing away
+ * under the person's eyes. The block is found by its place in the page, as its element can hold another block then.
+ */
+function holdPlace(v: EditorView): (mapping: Mapping) => void {
+  const boxOf = (pos: number) => {
+    const dom = v.nodeDOM(pos)
+    return dom instanceof HTMLElement ? dom.getBoundingClientRect() : undefined
+  }
+  const starts: number[] = []
+  v.state.doc.forEach((_, offset) => starts.push(offset))
+  const { from } = v.state.selection
+  const held = v.hasFocus() ? starts.filter(pos => pos <= from).at(-1) : starts.find(pos => (boxOf(pos)?.bottom ?? 0) > 0)
+  const before = held === undefined ? undefined : boxOf(held)?.top
+  let box = v.dom.parentElement
+  while (box !== null && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+  const scroller = box ?? document.scrollingElement
+  return (mapping) => {
+    const after = held === undefined ? undefined : boxOf(mapping.map(held))?.top
+    if (before === undefined || after === undefined || scroller === null || scroller.scrollTop === 0) return
+    scroller.scrollTop += after - before
+  }
+}
+
 /** Takes back the person's last change, as Cmd or Ctrl Z does. */
 function undo(): void {
   editor?.action(callCommand(undoCommand.key))
   view()?.focus()
 }
 
-defineExpose({ insertBlock, setCallout, linkLine, forgetLine, syncTodos, removeTodoLine, undo, view, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
+defineExpose({ insertBlock, setCallout, linkLine, forgetLine, syncTodos, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
 </script>
 
 <template>

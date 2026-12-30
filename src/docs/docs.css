@@ -39,7 +39,8 @@
 .save-state { color: var(--f-faint); font: 400 12px/17px var(--f2-ui, 'Inter Variable', sans-serif); margin: 0; min-width: 52px; text-align: right; }
 .more { position: relative; }
 .more-menu { position: absolute; z-index: 30; right: 0; top: 30px; background: #fff; border: 1px solid var(--f-line); border-radius: 8px; box-shadow: 0 8px 24px rgb(15 15 15 / 0.1); padding: 4px; min-width: 160px; display: flex; flex-direction: column; }
-.docs > .note { display: block; flex: none; min-height: 0; margin: 12px 24px 0; padding: 10px 14px; background: var(--f-yellow-bg); border-radius: 8px; }
+/* The note stays in view: who writes further down the page reads it too. */
+.docs > .note { position: sticky; top: 12px; z-index: 5; display: block; flex: none; min-height: 0; margin: 12px 24px 0; padding: 10px 14px; background: var(--f-yellow-bg); border-radius: 8px; }
 /* Loading and empty, as Slides shows them: centred, the display face for the heading, the ink button. */
 .docs .state { margin: 80px auto; max-width: 420px; padding: 0 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; font-size: 14px; color: var(--f-muted); }
 .docs .state h2 { margin: 0; font: 800 28px/32px 'Bricolage Grotesque Variable', 'Bricolage Grotesque', sans-serif; color: var(--f-text); }
@@ -281,6 +282,7 @@ a.format-key { text-decoration: none; font-size: 13px; }
   .docs-phone-bar { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 52px; padding: 0 8px; background: var(--f2-bg, #fff); }
   .docs-phone-back { justify-self: start; max-width: 100%; height: 44px; padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--f-muted); font: 500 15px/20px var(--f2-ui, 'Inter Variable', sans-serif); }
   .docs-phone-bar .save-state { min-width: 0; text-align: center; }
+  .docs > .note { top: 60px; }
   .docs-phone-end { justify-self: end; display: flex; align-items: center; }
   .docs-phone-end .more .icon-button { width: 44px; height: 44px; }
   .docs-phone-end .more-menu { top: 44px; min-width: 190px; }

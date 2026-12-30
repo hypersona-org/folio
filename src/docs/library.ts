@@ -144,10 +144,24 @@ export class Library {
    * key a row has now to that first key. The SDK takes either key.
    */
   private readonly firstKeys = new Map<string, string>()
+  /** The file each page grew from on this device, for a page whose text another app changed at the same time. */
+  private readonly grewFrom = new Map<string, string>()
+  /** The file each page was last written as on this device. */
+  private readonly written = new Map<string, string>()
 
   constructor(client: Client, options: LibraryOptions = {}) {
     const shared = { onAuthRequired: () => options.onLost?.(), ...options.sync }
-    this.pages = openFileSync(client, documentKind, { container: HOME, folders: true, ...shared } as SyncOptions<Body>)
+    this.pages = openFileSync(client, documentKind, {
+      container: HOME,
+      folders: true,
+      ...shared,
+      // Notes what both sides started from and leaves the question open: the page merges the two (THU-1434). Of several
+      // changes of one page, the first started from the oldest text, which is what the other app had too.
+      onConflict: ({ key, property, base }) => {
+        if (property === 'body' && !this.grewFrom.has(key)) this.grewFrom.set(key, String(base ?? ''))
+        return undefined
+      },
+    } as SyncOptions<Body>)
     this.suggestions = openSync(client, suggestionShape, { anywhere: true, ...shared } as SyncOptions<StoredSuggestion>)
     this.people = openSync(client, personShape, { anywhere: true, ...shared } as SyncOptions<StoredPerson>)
     // To-dos are read as Folio Tasks reads them: the home folder Hypersona has for them, the lists in it, and to-dos
@@ -252,22 +266,52 @@ export class Library {
     return failure === undefined ? undefined : failure.detail ?? `HTTP ${failure.status ?? ''}`.trim()
   }
 
+  /**
+   * This device's text of a page that another app changed at the same time, and the text both started from, which is
+   * not known when the page was closed since. Undefined when the two did not both change the text.
+   */
+  clash(page: Page): { base?: string, mine: string } | undefined {
+    const key = this.pages.currentKey(page.key)
+    const mine = this.pages.conflict(key)?.mine.body
+    if (typeof mine !== 'string') return undefined
+    const base = this.grewFrom.get(key)
+    return { mine: markdownOf(mine), ...(base === undefined ? {} : { base: markdownOf(base) }) }
+  }
+
+  /**
+   * True while a change of this page's text turned out to clash and the page does not show yet what is stored: a later
+   * change of it still waits, or the SDK has marked the clash and takes this device's text out of the row next.
+   */
+  clashing(page: Page): boolean {
+    const key = this.pages.currentKey(page.key)
+    if (this.pages.status(key) !== 'conflict') return this.grewFrom.has(key)
+    const mine = this.pages.conflict(key)?.mine.body
+    const shows = this.row(page)?.data.body
+    return mine !== undefined && (shows === mine || shows === this.written.get(key))
+  }
+
   /** Keeps what is stored after a change made elsewhere at the same time, and drops this device's copy of it. */
   keepStored(page: Page): void {
+    this.grewFrom.delete(this.pages.currentKey(page.key))
     this.pages.dismiss(page.key)
   }
 
   /** Changes the page's Markdown on this device at once; the SDK stores it in the background. */
   save(page: Page, markdown: string): void {
     const row = this.row(page)
-    this.pages.update(page.key, { body: withFront(row?.data.body ?? '', frontOf(row), markdown) })
+    this.write(page, { body: withFront(row?.data.body ?? '', frontOf(row), markdown) })
   }
 
   /** Changes page fields in the metadata and in the file's front matter at once. */
   private setFields(page: Page, change: Partial<Pick<PageFields, 'title' | 'image' | 'icon'>>): void {
     const row = this.row(page)
     const fields = { ...frontOf(row), ...change }
-    this.pages.update(page.key, { ...change, body: withFront(row?.data.body ?? '', fields) })
+    this.write(page, { ...change, body: withFront(row?.data.body ?? '', fields) })
+  }
+
+  private write(page: Page, change: Partial<PageFields> & { body: string }): void {
+    this.written.set(this.pages.currentKey(page.key), change.body)
+    this.pages.update(page.key, change)
   }
 
   /**
@@ -452,6 +496,7 @@ export class Library {
       .map(folder => ({ container: this.shown(folder.key), title: folder.title || 'Untitled folder' }))
       .sort(byTitle(folder => folder.title))
     this.state.pages = (this.pages.rows.toArray as Row<Body>[]).map(row => this.pageOf(row)).sort(byTitle(page => page.title))
+    for (const key of this.grewFrom.keys()) if (this.pages.status(key) === 'synced') this.grewFrom.delete(key)
     this.state.saves = Object.fromEntries(this.state.pages.map(page => [page.key, this.status(page)]))
     this.state.people = (this.people.rows.toArray as Row<StoredPerson>[])
       .map(row => ({ id: row.key, resource: row.resource ?? row.key, name: row.data.name }))

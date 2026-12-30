@@ -12,12 +12,19 @@ import { garden } from './garden'
 import { docsHarness } from './mount'
 
 // Development only: shows Folio Docs on the synthetic garden story, without a server or a sign-in. With `?lines` the
-// beds are to-do lines that are Folio Tasks to-dos, and one line an agent wrote, as round v56 draws them.
+// beds are to-do lines that are Folio Tasks to-dos, and one line an agent wrote, as round v56 draws them. With `?long`
+// the page goes on for 24 more lines.
 const { server, plan, todos } = garden()
 if (new URLSearchParams(window.location.search).has('lines')) {
   const names = ['Order seed potatoes', 'Plant the garlic', 'Dig over bed 2']
   const lines = names.map((name, i) => `- [${i === 2 ? 'x' : ' '}] [${name}](${todos[i]})`).join('\n')
   server.change(plan, { body: `${server.body(plan)}\n${lines}\n- [ ] Clear the gutter on the shed\n` })
 }
+if (new URLSearchParams(window.location.search).has('long')) {
+  const lines = Array.from({ length: 24 }, (_, i) => `Line ${i + 1} of the notes.`)
+  server.change(plan, { body: `${server.body(plan)}\n${lines.join('\n\n')}\n` })
+}
+// The browser tests (e2e/docs.e2e.ts) play another app that writes in the page.
+Object.assign(window, { server, plan })
 window.location.hash = encodeURIComponent(plan)
 createApp(docsHarness(server.fetch).Harness).mount('#app')
