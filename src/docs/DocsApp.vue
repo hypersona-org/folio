@@ -404,6 +404,8 @@ function catchUp() {
   // The write was refused: what the person wrote stays on the page, though it is not stored. What another app wrote
   // since comes in all the same, or the next save would write over it.
   if (status === 'failed' && (settled === undefined || stored === settled)) {
+    // Shown again before the refusal: what is stored still is the refused text. What Hypersona has comes in next.
+    if (settled === undefined && stored === known) return
     known = stored
     settled = stored
     return

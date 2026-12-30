@@ -23,6 +23,8 @@ export interface Clash {
   gone: boolean
   /** What the other app wrote there. */
   theirs: string
+  /** What stood there before the other app changed it. Not known for a block that both added. */
+  was?: string
 }
 
 export interface Merged {
@@ -202,7 +204,7 @@ export function merge(base: string | undefined, mine: string, theirs: string): M
   const there = sideOf(from, others)
   const out: Block[] = []
   const clashes: Clash[] = []
-  const clash = (block: Block, gone = false) => clashes.push({ after: out.length - 1, gone, theirs: block.text })
+  const clash = (block: Block, gone = false, was?: string) => clashes.push({ after: out.length - 1, gone, theirs: block.text, ...(was !== undefined && { was }) })
 
   const both = (slot: number) => {
     const own = here.added[slot]!
@@ -233,7 +235,7 @@ export function merge(base: string | undefined, mine: string, theirs: string): M
     const changedThere = other?.text !== was.text
     const stays = changed ? own : other
     if (stays !== undefined) out.push(stays)
-    if (changed && changedThere && other !== undefined && other.text !== own?.text) clash(other, own === undefined)
+    if (changed && changedThere && other !== undefined && other.text !== own?.text) clash(other, own === undefined, was.text)
     both(at + 1)
   })
   return { text: written(out), clashes }
@@ -257,18 +259,13 @@ function follow({ page, clashes }: Offer, blocks: Block[]): Clash[] {
 }
 
 /**
- * One offer of an earlier one and what came in now. Of one block the newest version of the other app's text is enough,
- * so an earlier version goes when the later one grew from it. One that grew from the person's text goes beside it.
+ * One offer of an earlier one and what came in now. Of one block the newest version of the other app's text is enough:
+ * an earlier version goes when the later one was made from it. Every other one stays, also at the same place.
  */
 export function joined(earlier: Offer | undefined, later: Offer): Offer {
   if (earlier === undefined) return later
-  const blocks = blocksOf(later.page)
-  const replaced = (old: Clash) => later.clashes.some((next) => {
-    if (next.after !== old.after || next.gone !== old.gone) return false
-    const own = old.gone ? 0 : likeness(next.theirs, blocks[old.after]?.text ?? '')
-    return likeness(next.theirs, old.theirs) > own
-  })
-  return { page: later.page, clashes: [...follow(earlier, blocks).filter(old => !replaced(old)), ...later.clashes] }
+  const made = new Set(later.clashes.map(clash => clash.was))
+  return { page: later.page, clashes: [...follow(earlier, blocksOf(later.page)).filter(old => !made.has(old.theirs)), ...later.clashes] }
 }
 
 /** The page as it is now with the other app's version of each clash put below the block that stayed. */

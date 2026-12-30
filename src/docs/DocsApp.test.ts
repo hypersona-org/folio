@@ -43,16 +43,28 @@ async function settle() {
 const leaderElection = { requestLeadership: async () => true, releaseLeadership: () => undefined, isLeader: () => true, onLeadershipChange: () => () => undefined }
 
 let network: Network
+let device: { store: MemoryStore, outbox: MemoryStore }
 
 async function openGarden(refreshEvery = 0, refused: string[] = [], before?: (story: ReturnType<typeof garden>) => void): Promise<ReturnType<typeof garden>> {
   const story = garden()
   before?.(story)
   window.location.hash = encodeURIComponent(story.plan)
   network = new Network()
-  const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery }
+  device = { store: new MemoryStore(), outbox: new MemoryStore() }
+  const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery }
   wrapper = mount(docsHarness(refusingTodoCreates(refusing(story.server.fetch, refused)), sync).Harness, { attachTo: document.body })
   for (let i = 0; i < 100 && wrapper.find('.tc-del').exists() === false; i++) await settle()
   return story
+}
+
+/** Closes the app and opens it again on the same device. */
+async function openAgain(fetchImpl: typeof fetch, page: string) {
+  wrapper!.unmount()
+  await settle()
+  window.location.hash = encodeURIComponent(page)
+  const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery: 30 }
+  wrapper = mount(docsHarness(refusingTodoCreates(fetchImpl), sync).Harness, { attachTo: document.body })
+  for (let i = 0; i < 100 && !wrapper.find('.tc-del').exists(); i++) await settle()
 }
 
 /** While true, a to-do create is refused as Hypersona refuses a grant without create on the kind: 403. */
@@ -719,6 +731,32 @@ describe('Folio Docs', () => {
       type(' of bamboo')
       await until(() => server.body(plan).includes('Buy string and twelve canes of bamboo.'))
       await until(() => !wrapper!.find('.note').exists())
+    })
+
+    it.each(['another page and back', 'closed and opened'])('leaves words typed offline on the page when they are refused after %s', async (how) => {
+      const { server, plan } = await start(30)
+      const [here, other] = [true, false].map(current => wrapper!.findAll('.page-link').find(link => link.classes('current') === current)!)
+      network.online = false
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => wrapper!.find('.save-state').text() === 'Saved on this device')
+      if (how === 'closed and opened') await openAgain(server.fetch, plan)
+      else {
+        await other!.trigger('click')
+        await settle()
+        await here!.trigger('click')
+      }
+      await until(() => wrapper!.find('.ProseMirror').exists() && text().includes('twelve canes'))
+      refusePage = plan
+      network.online = true
+      network.notifyOnline()
+      await until(() => wrapper!.find('.note').exists())
+      for (let i = 0; i < 20; i++) await settle()
+      expect(text()).toContain('Buy string and twelve canes.')
+      refusePage = undefined
+      caretAfter('twelve canes')
+      type(' of bamboo')
+      await until(() => server.body(plan).includes('Buy string and twelve canes of bamboo.'))
     })
 
     it.each([['before', true], ['together with', false]])('stores what another app wrote after a refused save, when it came %s the next words', async (_when, first) => {

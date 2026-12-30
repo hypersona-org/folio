@@ -990,7 +990,7 @@ function keepEnd($caret: ResolvedPos, tr: Transaction): void {
   let size = 0
   for (let i = block.childCount - 1; i >= 0; i--) {
     const node = block.child(i)
-    const spaces = node.isText ? /\s*$/.exec(node.text!)![0].length : node.type.name === 'hardbreak' ? node.nodeSize : 0
+    const spaces = node.isText ? node.text!.length - node.text!.trimEnd().length : node.type.name === 'hardbreak' ? node.nodeSize : 0
     size += spaces
     if (spaces < node.nodeSize) break
   }

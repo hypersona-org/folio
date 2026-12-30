@@ -47,7 +47,7 @@ describe('merging two versions of a page', () => {
   it('keeps this device\'s block where both changed it, and answers the other', () => {
     const mine = BASE.replace('Buy string.', 'Buy string and canes.')
     const merged = merge(BASE, mine, BASE.replace('Buy string.', 'Buy wire.'))
-    expect(merged).toEqual({ text: mine, clashes: [{ after: 2, gone: false, theirs: 'Buy wire.' }] })
+    expect(merged).toEqual({ text: mine, clashes: [{ after: 2, gone: false, theirs: 'Buy wire.', was: 'Buy string.' }] })
     expect(withOthers(merged.text, { page: merged.text, clashes: merged.clashes })).toBe(page('# Beds', 'The shed roof waits.', 'Buy string and canes.', 'Buy wire.', 'Call Jonas.'))
   })
 
@@ -59,7 +59,7 @@ describe('merging two versions of a page', () => {
   it('offers what the other side made of a block that was taken out here, and keeps a block changed here that was taken out there', () => {
     const without = page('# Beds', 'The shed roof waits.', 'Call Jonas.')
     const changed = BASE.replace('Buy string.', 'Buy string and canes.')
-    expect(merge(BASE, without, changed)).toEqual({ text: without, clashes: [{ after: 1, gone: true, theirs: 'Buy string and canes.' }] })
+    expect(merge(BASE, without, changed)).toEqual({ text: without, clashes: [{ after: 1, gone: true, theirs: 'Buy string and canes.', was: 'Buy string.' }] })
     expect(merge(BASE, changed, without)).toEqual({ text: changed, clashes: [] })
     expect(merge(BASE, without, BASE).text).toBe(without)
   })
@@ -72,12 +72,23 @@ describe('merging two versions of a page', () => {
     expect(withOthers('A.\n', { page: 'A.\n', clashes: [{ after: -1, gone: true, theirs: 'B.' }] })).toBe('B.\n\nA.\n')
   })
 
-  it('offers of one block only the newest version, and keeps one that grew from the person\'s own text beside it', () => {
-    const at = (theirs: string, text = 'Buy string and canes.') => ({ page: page('One.', text), clashes: [{ after: 1, gone: false, theirs }] })
+  it('offers of one block only the newest version, and keeps one that was not made from it', () => {
+    const at = (theirs: string, was: string, after = 1) => ({ page: page('One.', 'Buy string and canes.'), clashes: [{ after, gone: false, theirs, was }] })
     const texts = (offer: { clashes: { theirs: string }[] }) => offer.clashes.map(clash => clash.theirs)
-    expect(joined(undefined, at('Buy wire.'))).toEqual(at('Buy wire.'))
-    expect(texts(joined(at('Buy wire and.'), at('Buy wire and tape.', 'Buy string and canes of bamboo.')))).toEqual(['Buy wire and tape.'])
-    expect(texts(joined(at('Buy wire at the market.'), at('Buy string and canes and pegs.')))).toEqual(['Buy wire at the market.', 'Buy string and canes and pegs.'])
+    expect(joined(undefined, at('Buy wire.', 'Buy string.'))).toEqual(at('Buy wire.', 'Buy string.'))
+    expect(texts(joined(at('Buy wire and.', 'Buy string.'), at('Tape, three rolls.', 'Buy wire and.')))).toEqual(['Tape, three rolls.'])
+    expect(texts(joined(at('Buy wire at the market.', 'Buy string.'), at('Buy wire and pegs.', 'Buy string and canes.')))).toEqual(['Buy wire at the market.', 'Buy wire and pegs.'])
+  })
+
+  it('offers both when two blocks below each other were taken out here and changed elsewhere, one after the other', () => {
+    const base = page('The shed roof waits.', 'Buy string.', 'Call Jonas.', 'All of it before March.')
+    const mine = page('The shed roof waits.', 'All of it before March.')
+    const first = base.replace('Buy string.', 'Buy string and the green wire.')
+    const second = first.replace('Call Jonas.', 'Call Jonas and the shop.')
+    const one = merge(base, mine, first)
+    const two = merge(first, one.text, second)
+    const offer = joined({ page: one.text, clashes: one.clashes }, { page: two.text, clashes: two.clashes })
+    expect(withOthers(two.text, offer)).toBe(second)
   })
 
   it('merges a long page that was rewritten as a whole in well under a second', () => {
