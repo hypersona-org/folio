@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.3](https://github.com/hypersona-org/folio/compare/v1.3.2...v1.3.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** move to @hypersona-org/sdk 0.18.2, so connecting again works the first time ([#82](https://github.com/hypersona-org/folio/issues/82)) ([c0811cc](https://github.com/hypersona-org/folio/commit/c0811cc3b5f66b99954734566f42858844c0fcfc))
+
 ## [1.3.2](https://github.com/hypersona-org/folio/compare/v1.3.1...v1.3.2) (2026-12-29)
 
 
