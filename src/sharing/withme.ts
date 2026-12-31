@@ -160,7 +160,7 @@ const ACTION = 'https://schema.org/Action'
 /** Data in a listing that names no class of its own, so only reading it tells whether it is a to-do. */
 function untyped(member: Member): boolean {
   const format = member.format?.split(';')[0]?.trim()
-  return (format === 'application/ld+json' || format === 'text/turtle') && member.type.every(type => kindName(type) === undefined)
+  return (format === 'application/ld+json' || format === 'text/turtle') && member.type.every(type => !type.includes(':') || type.startsWith('http://www.w3.org/ns/ldp#') || type.startsWith('https://www.w3.org/ns/lws#'))
 }
 
 /** A refusal that means the share, or Folio's right to see it, has ended. */

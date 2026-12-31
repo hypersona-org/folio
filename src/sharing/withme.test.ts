@@ -356,21 +356,25 @@ describe('a collection shared whole', () => {
     const fixture = garden()
     const png = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
     const pictures = fixture.server.folder(fixture.server.root, 'Pictures')
-    for (let i = 0; i < 12; i++) fixture.server.resources.get(fixture.server.file(pictures, png, 'image/png'))!.classes = [`${DOCS}SlideImage`]
+    for (let i = 0; i < 12; i++) fixture.server.resources.get(fixture.server.file(pictures, png, 'image/png'))!.classes = ['https://hypersona.org/ns/docs#SlideImage', 'https://hypersona.org/ns/files#Image']
     const named = fixture.server.folder(fixture.server.root, 'Named')
     fixture.server.resources.get(fixture.server.file(named, '{}', 'application/ld+json'))!.classes = ['https://schema.org/Action']
+    // Data with a class of its own that is not a to-do is not read either.
+    const notes = fixture.server.folder(fixture.server.root, 'Notes')
+    fixture.server.resources.get(fixture.server.file(notes, '{}', 'application/ld+json'))!.classes = ['https://hypersona.org/ns/notes#Note']
     const asked: string[] = []
     const shared = new SharedWithYou(sources(fixture.server, async () => ({ permission: true, shared: [{ storage: STORAGE, things: [
       { scope: 'collection', collection: pictures },
       { scope: 'collection', collection: named },
+      { scope: 'collection', collection: notes },
     ] }] }), { visitOf: () => visiting(async (input, init) => {
       asked.push(`${init?.method ?? 'GET'} ${String(input instanceof Request ? input.url : input)}`)
       return fixture.server.fetch(input, init)
     }) }))
     await shared.refresh()
     expect(shared.entries.map(entry => [entry.key, entry.kind])).toEqual([[named, 'list']])
-    expect(asked.filter(line => !line.includes(pictures) && !line.includes(named))).toEqual([])
-    expect(asked.filter(line => line.startsWith('GET'))).toHaveLength(2)
+    expect(asked.filter(line => !line.includes(pictures) && !line.includes(named) && !line.includes(notes))).toEqual([])
+    expect(asked.filter(line => line.startsWith('GET'))).toHaveLength(3)
   })
 
   it('asks nothing more of the other storage after forget() during the list read', async () => {
