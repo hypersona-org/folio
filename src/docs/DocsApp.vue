@@ -321,7 +321,7 @@ function saveNow() {
     known = markdown
     // The words that were put back are the page's to keep from here on, or the person changed them.
     const name = putBack.get(current.page.key)
-    if (name !== undefined) dropping = setTimeout(() => left.drop(name), KEPT_AFTER)
+    if (name !== undefined) dropping = setTimeout(() => deviceHas(name), KEPT_AFTER)
   }
   catch (error) {
     failed(error, 'save the page')
@@ -349,8 +349,10 @@ useEventListener(window, 'pagehide', () => {
   if (handed === undefined || handed.texts.length === 1) return leaveUnsaved()
   const { page: { key }, texts } = handed
   const p = state.pages.find(each => each.key === key) ?? handed.page
-  if (library.status(p) === 'saved') left.drop(nameOf(p))
-  else left.leave(nameOf(p), { from: texts.slice(0, -1).map(each => each.text), mine: texts.at(-1)!.text })
+  if (library.status(p) === 'saved') return left.drop(nameOf(p))
+  // The person can have opened another page since. The note they left the page with says what Hypersona had.
+  const stored = opened.value?.page.key === key ? settled : noteOf(p)?.[1].stored
+  left.leave(nameOf(p), { from: texts.slice(0, -1).map(each => each.text), mine: texts.at(-1)!.text, stored })
 })
 // The browser shows the tab as it was: nothing was lost, and the words are still in the page.
 useEventListener(window, 'pageshow', (event) => {
@@ -368,11 +370,13 @@ function leaveUnsaved() {
   if (current === undefined || mine === undefined || library.status(current.page) === 'saved') return
   // The tab went away with the same words in a note that does not count on the device having them.
   if (left.all().some(([name, words]) => name === nameOf(current.page) && words.unsaved !== true && words.mine === mine)) return
-  left.leave(nameOf(current.page), { from: settled === undefined ? [] : [settled], mine, unsaved: true })
+  left.leave(nameOf(current.page), { from: [], mine, stored: settled, unsaved: true })
 }
 
 /** The page a note is of: by its address, or by the key it had before it was stored. */
 const pageLeft = (name: string) => state.pages.find(p => p.resource === name || p.key === name || p.key === library.keyOf(name))
+/** The note of a page, with its name. */
+const noteOf = (p: Page) => left.all().find(([name]) => pageLeft(name)?.key === p.key)
 
 /**
  * Drops the notes of pages that have their words. `first`: this is the device's own copy as it was, before anything
@@ -392,6 +396,18 @@ function dropKept(first: boolean) {
       else left.leave(name, { ...words, unsaved: true })
     }
   }
+}
+/**
+ * The device has had the time to keep the words that were put back, so their note goes, unless their save can still be
+ * refused, or was: then it stays until they are stored, with what the page says by now when it is still open.
+ */
+function deviceHas(name: string) {
+  const p = pageLeft(name)
+  const words = p === undefined ? undefined : noteOf(p)?.[1]
+  if (p === undefined || words === undefined || library.status(p) === 'saved') return left.drop(name)
+  if (words.unsaved) return
+  left.leave(name, { ...words, unsaved: true })
+  if (opened.value?.page.key === p.key) leaveUnsaved()
 }
 watch(() => state.pages, () => { if (state.loaded) dropKept(false) })
 // Another tab was closed and left a note, while this one may have its words already.
@@ -417,14 +433,16 @@ function bringBack() {
   const page = editorOfPage()
   const now = page?.text()
   if (current === undefined || page === undefined || now === undefined) return
-  const [name, words] = left.all().find(([name]) => pageLeft(name)?.key === current.page.key) ?? []
+  const [name, words] = noteOf(current.page) ?? []
   if (name === undefined || words === undefined) return
-  if (words.unsaved) {
-    // Still under way: the page shows them, and when they are refused it has to know what was stored before them.
-    if (library.status(current.page) === 'failed') bringRefused(current.page, words, now)
-    else settled ??= words.from[0]
+  if (library.status(current.page) === 'failed') {
+    if (!words.unsaved) left.leave(name, { ...words, unsaved: true })
+    bringRefused(current.page, words, now)
     return
   }
+  // A save is still under way: when it is refused, the page has to know what was stored before these words.
+  settled ??= words.stored
+  if (words.unsaved) return
   if (putBack.has(current.page.key)) return
   const from = words.from.map(text => page.normal(text))
   const mine = page.normal(words.mine)
@@ -444,7 +462,7 @@ function bringBack() {
  */
 function bringRefused(p: Page, words: Words, now: string) {
   const page = editorOfPage()!
-  const back = merge(words.from[0] === undefined ? undefined : page.normal(words.from[0]), page.normal(words.mine), now)
+  const back = merge(words.stored === undefined ? undefined : page.normal(words.stored), page.normal(words.mine), now)
   offer(p, back)
   if (back.text === now) return
   page.become(back.text, true)

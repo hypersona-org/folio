@@ -45,19 +45,23 @@ const start = () => {
 }
 const notes = () => Object.values(JSON.parse(window.localStorage.getItem(leftKey(PERSONA)) ?? '{}') as Record<string, Words>)
 
+/** Hypersona's answer to a save the person may not make. */
+const forbidden = () => new Response(JSON.stringify({ title: 'Forbidden' }), { status: 403, headers: { 'Content-Type': 'application/problem+json' } })
+
+/** One browser tab with Docs open. `hold` keeps a request waiting, or answers it instead of the server. */
 class Tab {
   readonly wrapper: VueWrapper
   private readonly device: Device
   private gone = false
 
-  constructor(server: StandIn, page: string, device: Device = { store: new MemoryStore(), outbox: new MemoryStore() }, hold?: (request: Request) => Promise<void> | undefined) {
+  constructor(server: StandIn, page: string, device: Device = { store: new MemoryStore(), outbox: new MemoryStore() }, hold?: (request: Request) => Promise<void> | Response | undefined) {
     this.device = device
     window.location.hash = encodeURIComponent(page)
     const fetchImpl: typeof fetch = async (input, init) => {
       const request = new Request(input, init)
-      await hold?.(request.clone())
+      const refused = await hold?.(request.clone())
       if (this.gone) await new Promise(() => undefined)
-      return server.fetch(request)
+      return refused ?? server.fetch(request)
     }
     const sync = { ...device, leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 30 }
     this.wrapper = mount(docsHarness(fetchImpl, sync).Harness, { attachTo: document.body })
@@ -119,7 +123,8 @@ class Tab {
   }
 }
 
-describe('the last words of a page', () => {
+// These wait longer than the device needs to keep a change, more than once.
+describe('the last words of a page', { timeout: 20_000 }, () => {
   it('stay gone when they were stored and taken out on another device, whichever page opens first', async () => {
     const { server, plan, other } = start()
     const first = await Tab.open(server, plan)
@@ -181,6 +186,56 @@ describe('the last words of a page', () => {
     if (again.note() !== undefined) await again.wrapper.find('.add-other').trigger('click')
     expect(again.text()).toContain('Buy string and some canes.')
     expect(again.text()).not.toContain('Friday')
+  })
+
+  it.each([['that page', true], ['another page', false]] as const)('are all there when the save is refused after Docs opened again on %s', async (_, same) => {
+    const { server, plan, other } = start()
+    const first = await Tab.open(server, plan, undefined, request => request.method === 'PUT' ? new Promise(() => undefined) : undefined)
+    // The device has the first words, but not the last ones, and Hypersona has none of them.
+    first.after('Buy string')
+    first.type(' and canes')
+    await settle(3000)
+    first.after('Call Jonas')
+    first.type(' on Friday')
+    const device = first.leave()
+    expect(notes()).toEqual([{
+      from: [TEXT.replace('string', 'string and canes')],
+      mine: TEXT.replace('string', 'string and canes').replace('Jonas', 'Jonas on Friday'),
+      stored: TEXT,
+    }])
+    const again = await Tab.open(server, same ? plan : other, device, request => request.method === 'PUT' ? forbidden() : undefined)
+    await settle(1200)
+    if (!same) await again.goTo('Garden plan')
+    await vi.waitFor(() => expect(again.note()).toContain('Could not save the page'), { timeout: 4000 })
+    expect(again.text()).toBe(TEXT.replace('string', 'string and canes').replace('Jonas', 'Jonas on Friday'))
+  })
+
+  it('leave a note with what Hypersona had when another page was opened just before the tab went', async () => {
+    const { server, plan } = start()
+    const first = await Tab.open(server, plan, undefined, request => request.method === 'PUT' ? new Promise(() => undefined) : undefined)
+    first.after('Buy string')
+    first.type(' and canes')
+    await settle(3000)
+    first.after('Call Jonas')
+    first.type(' on Friday')
+    await first.goTo('Shed checklist')
+    first.leave()
+    expect(notes()).toMatchObject([{ from: [TEXT.replace('string', 'string and canes')], stored: TEXT }])
+  })
+
+  it('stay in the note after they were put back and refused, also when another page is opened at once', async () => {
+    const { server, plan } = start()
+    const first = await Tab.open(server, plan, undefined, request => request.method === 'PUT' ? new Promise(() => undefined) : undefined)
+    first.after('Buy string')
+    first.type(' and canes')
+    const again = await Tab.open(server, plan, first.leave(), request => request.method === 'PUT' ? forbidden() : undefined)
+    await vi.waitFor(() => expect(again.note()).toContain('Could not save the page'), { timeout: 4000 })
+    await again.goTo('Shed checklist')
+    // Longer than the device needs to keep a change.
+    await settle(2500)
+    expect(notes()).toMatchObject([{ mine: TEXT.replace('string', 'string and canes'), stored: TEXT, unsaved: true }])
+    await again.goTo('Garden plan')
+    expect(again.text()).toContain('Buy string and canes.')
   })
 
   it('come back on a page made just before, which keeps its place once it is stored', async () => {

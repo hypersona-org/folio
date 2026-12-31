@@ -8,11 +8,13 @@
  */
 export interface Words {
   /**
-   * What the page said before these words: first the text that was surely kept, then those that may have been. Empty when
-   * it is not known, for words that waited since before the app was opened.
+   * What the device's copy said before these words: first the text it surely had, then those it may have had. Empty for
+   * words the device has.
    */
   from: string[]
   mine: string
+  /** What Hypersona surely had before these words, which can be older than `from`. Left out when it is not known. */
+  stored?: string
   /** True for words the device has, whose save is under way or refused: they count only when it turns out refused. */
   unsaved?: true
 }
