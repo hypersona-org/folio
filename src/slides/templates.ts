@@ -27,7 +27,7 @@ export const LAYOUTS: readonly Layout[] = [
   { key: 'closing', name: 'Closing', note: 'Thanks and next steps', markdown: '<!-- _class: closing -->\n\n# Thank you\n\nQuestions, and what happens next' },
 ]
 
-export type ThemeKey = 'paper' | 'night' | 'studio'
+export type ThemeKey = 'paper' | 'night' | 'studio' | 'glaze' | 'clay'
 
 export interface DeckTheme {
   key: ThemeKey
@@ -39,6 +39,8 @@ export const DECK_THEMES: readonly DeckTheme[] = [
   { key: 'paper', name: 'Paper', note: 'Warm paper, dark cover' },
   { key: 'night', name: 'Night', note: 'Dark slides, gold accent' },
   { key: 'studio', name: 'Studio', note: 'White slides, blue cover' },
+  { key: 'glaze', name: 'Glaze', note: 'Deep green, gold accent' },
+  { key: 'clay', name: 'Clay', note: 'Warm clay, yellow accent' },
 ]
 
 /** The theme a deck uses. `folio`, the name decks had before there were themes, is Paper. */

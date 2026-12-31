@@ -31,12 +31,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function present(props: { start?: number, alone?: boolean, blocked?: boolean } = {}) {
+function present(props: { start?: number, alone?: boolean, secondWindow?: boolean, blocked?: boolean } = {}) {
   const windows = opensWindows(props.blocked)
   wrapper = mount(PresenterView, {
     props: {
       css: '', drawn: ['one', 'two', 'three'], slides, title: 'Deck', media: new Map(), start: props.start ?? 0,
-      audience: props.alone ? undefined : openAudience('Deck'), alone: props.alone ?? false,
+      audience: props.alone ? undefined : openAudience('Deck'), alone: props.alone ?? false, secondWindow: props.secondWindow ?? false,
     },
     attachTo: document.body,
     // The test DOM loads no frames: the stub shows which slide it was given.
@@ -179,6 +179,15 @@ describe('the presenter view', () => {
     const { w, open } = present({ alone: true })
     expect(open).not.toHaveBeenCalled()
     expect(w.find('.audience').exists()).toBe(false)
-    expect(w.findAll('button').map(b => b.text() || b.attributes('aria-label'))).toEqual(['End', 'A', 'A', 'Previous slide', 'Next slide'])
+    expect(w.findAll('button').map(b => b.text() || b.attributes('aria-label'))).toEqual(['Slides', 'End', 'A', 'A', 'Previous slide', 'Next slide'])
+  })
+
+  it('starts without a window on a computer, and opens one when it is asked for', async () => {
+    const { w, open } = present({ alone: true, secondWindow: true })
+    expect(open).not.toHaveBeenCalled()
+    await w.findAll('button').find(b => b.text() === 'Second window')!.trigger('click')
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(w.find('.audience').text()).toBe('Audience window open')
+    expect(w.findAll('button').map(b => b.text())).not.toContain('Slides')
   })
 })

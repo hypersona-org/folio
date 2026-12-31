@@ -23,8 +23,10 @@ const props = defineProps<{
   /** The window the click on "Presenter view" opened. Undefined when the browser blocked it, and on a phone. */
   audience?: Audience
   alone?: boolean
+  /** Alone, and the person can still open the window for the big screen: not on a phone. */
+  secondWindow?: boolean
 }>()
-const emit = defineEmits<{ close: [at: number] }>()
+const emit = defineEmits<{ close: [at: number], slides: [at: number] }>()
 
 const root = ref<HTMLElement>()
 const wanted = ref(props.start)
@@ -53,7 +55,11 @@ useIntervalFn(() => {
 }, 500)
 useEventListener(window, 'pagehide', () => audience.value?.close())
 
+/** A second window was asked for, so the view says how it is. */
+const asked = ref(!props.alone)
+
 function openAgain() {
+  asked.value = true
   audience.value = openAudience(props.title)
 }
 
@@ -133,7 +139,7 @@ onBeforeUnmount(() => {
         <p class="title">
           {{ title }}
         </p>
-        <p v-if="!alone" class="audience" :class="{ closed: audience === undefined }" role="status">
+        <p v-if="asked" class="audience" :class="{ closed: audience === undefined }" role="status">
           <span class="light" />
           <template v-if="audience === undefined">
             The audience window is closed
@@ -145,6 +151,12 @@ onBeforeUnmount(() => {
             Audience window open
           </template>
         </p>
+        <button v-if="!asked && secondWindow" type="button" class="button" @click="openAgain">
+          Second window
+        </button>
+        <button v-if="!asked" type="button" class="button" @click="emit('slides', at)">
+          Slides
+        </button>
         <button type="button" class="button" @click="emit('close', at)">
           End
         </button>
@@ -179,7 +191,7 @@ onBeforeUnmount(() => {
         <p class="clock" role="timer">
           {{ clock }}
         </p>
-        <div v-if="!alone" class="timer">
+        <div v-if="!alone || secondWindow" class="timer">
           <button type="button" class="button" @click="pauseOrGoOn">
             {{ since === undefined ? 'Go on' : 'Pause' }}
           </button>
@@ -270,7 +282,7 @@ onBeforeUnmount(() => {
   grid-area: top;
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 12px;
 }
 
 .presenter .title {

@@ -66,7 +66,43 @@ describe('Presenting', () => {
     const w = present(0)
     await w.find('button[aria-label="Next slide"]').trigger('click')
     expect(where(w)).toContain('2 / 3')
-    await w.findAll('button').find(b => b.text() === 'End')!.trigger('click')
+    await w.find('button[aria-label="End"]').trigger('click')
     expect(w.emitted('close')).toEqual([[1]])
+  })
+
+  const key = async (w: VueWrapper, name: string) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: name }))
+    await w.vm.$nextTick()
+  }
+
+  it('goes to a slide by its number and Enter', async () => {
+    const w = present(0)
+    await key(w, '3')
+    await key(w, 'Enter')
+    expect(where(w)).toBe('3 / 3')
+    await key(w, 'ArrowLeft')
+    await key(w, '9')
+    await key(w, 'Enter')
+    expect(where(w)).toBe('3 / 3')
+  })
+
+  it('makes the screen black, and the next press brings the same slide back', async () => {
+    const w = present(1)
+    await key(w, 'b')
+    expect(w.find('.black').exists()).toBe(true)
+    await w.trigger('click')
+    expect(w.find('.black').exists()).toBe(false)
+    expect(where(w)).toBe('2 / 3')
+  })
+
+  it('puts the bar away when nothing moves, and shows it again when something does', async () => {
+    vi.useFakeTimers()
+    const w = present()
+    expect(w.classes()).not.toContain('still')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(w.classes()).toContain('still')
+    await w.trigger('pointermove')
+    expect(w.classes()).not.toContain('still')
+    vi.useRealTimers()
   })
 })

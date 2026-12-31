@@ -159,9 +159,9 @@ const SIDE: InjectionKey<SideList> = Symbol('side')
 
 /**
  * Gives the Folio shell of this part the pages and the count. The part calls `start` when its own things show. Where
- * this copy of Folio does not run Docs, no page could be opened, and nothing is read.
+ * this copy of Folio does not run Docs, no page could be opened, and nothing is read. The part may use the pages too.
  */
-export function useSideList(client: Client, options: SideOptions = {}): { start: () => void } {
+export function useSideList(client: Client, options: SideOptions = {}): { start: () => void, state?: SideState, things?: Things } {
   const suite = useSuite()
   if (partHref(suite.config, 'docs', suite.persona) === undefined) return { start: () => undefined }
   const side = new SideList(client, options)

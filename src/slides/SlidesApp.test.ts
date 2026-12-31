@@ -36,6 +36,8 @@ afterEach(() => {
   wrapper?.unmount()
   vi.useRealTimers()
   window.localStorage.removeItem(HELD)
+  window.localStorage.removeItem('folio.slides.view')
+  window.history.replaceState(null, '', window.location.pathname)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -65,12 +67,14 @@ async function settle() {
   }
 }
 
+/** The test DOM draws no frames: words on a slide are typed in SlideStage.test.ts, and drawn in render.test.ts. */
+const SlideFrame = { name: 'SlideFrame', props: ['slide'], methods: { doc: () => undefined, box: () => undefined, draw: () => undefined }, template: '<span class="frame" />' }
+
 /**
- * Mounts Slides on `fake`. On a desktop a deck opens in the Markdown view, with the slide beside the editor (round
- * v129); most tests here check the Slides view, with its rail, so `open` switches to it unless `view` says
- * otherwise. A phone opens on the Slides view anyway.
+ * Mounts Slides on `fake` and opens its first deck from the page with every deck, unless `at` says to stay there. The
+ * deck shows on its own, or beside its Markdown.
  */
-async function open(fake: SlidesFake, view: 'slides' | 'markdown' = 'slides') {
+async function open(fake: SlidesFake, at: 'slides' | 'markdown' | 'place' = 'slides') {
   const client = createClient({ base: BASE, persona: PERSONA, fetch: fake.serve })
   const config: Config = { issuer: BASE, part: 'slides', parts: {} }
   const persona = { id: PERSONA, storage: `${BASE}/p/${PERSONA}/storage`, name: 'Personal' }
@@ -89,20 +93,23 @@ async function open(fake: SlidesFake, view: 'slides' | 'markdown' = 'slides') {
       sync: { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 },
     },
     attachTo: document.body,
-    // The test DOM loads no frames; the slide inside one is tested in render.test.ts.
-    global: { stubs: { SlideFrame: true }, provide: { [SUITE as symbol]: suite } },
+    global: { stubs: { SlideFrame }, provide: { [SUITE as symbol]: suite } },
   })
   await settle()
-  if (view === 'slides') await showView(wrapper, 'Slides')
+  if (at === 'place' || !wrapper.find('.pile').exists()) return wrapper
+  await wrapper.find('.pile').trigger('click')
+  await settle()
+  if (at === 'markdown') await showView(wrapper, 'Markdown')
   return wrapper
 }
 
-/** Picks a view in the desktop toolbar's Slides / Markdown switch, as a click does. */
+/** A button by its name for a screen reader, or its words. */
+const button = (w: VueWrapper, name: string) => w.findAll('button').find(b => (b.attributes('aria-label') ?? b.text()) === name)!
+
+/** Shows the deck beside its Markdown, or on its own, with the button of the bar. */
 async function showView(w: VueWrapper, name: 'Slides' | 'Markdown') {
-  const tab = w.findAll('.toolbar [role="tab"]').find(t => t.text() === name)
-  if (tab === undefined) return
-  await tab.trigger('mousedown', { button: 0 })
-  await tab.trigger('click')
+  const markdown = button(w, 'Markdown')
+  if ((markdown.attributes('aria-pressed') === 'true') !== (name === 'Markdown')) await markdown.trigger('click')
   await settle()
 }
 
@@ -162,27 +169,59 @@ describe('Folio Slides', () => {
     expect(titles(app)).toEqual(['Allotment season 2027', 'Three beds this season', 'What it costs'])
   })
 
-  it('makes a first deck when there is none, as a Deck in a Slides folder', async () => {
+  it('shows every deck first, and names the open one in the address', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    const app = await open(fake, 'place')
+    expect(app.find('.shelf h1').text()).toBe('Slides')
+    expect(app.findAll('.pile-foot b').map(b => b.text())).toEqual(['Allotment season 2027'])
+    expect(app.find('.pile-foot small').text()).toBe('2 slides')
+    expect(app.find('.rail').exists()).toBe(false)
+    await app.find('.pile').trigger('click')
+    await settle()
+    expect(titles(app)).toHaveLength(2)
+    expect(window.location.hash).toBe(`#${encodeURIComponent(iri)}`)
+    await app.find('.folio-apps button.current').trigger('click')
+    await settle()
+    expect(app.find('.shelf').exists()).toBe(true)
+    expect(window.location.hash).toBe('')
+  })
+
+  it('opens a blank deck at once, and stores it with its first words, as a Deck in a Slides folder', async () => {
     const fake = new SlidesFake()
     const app = await open(fake)
-    expect(app.text()).toContain('No decks yet')
-    expect(app.text()).not.toContain('Untitled deck')
-    await app.find('.state .primary').trigger('click')
-    await app.find('.new-deck').trigger('submit')
+    await button(app, 'New slides').trigger('click')
+    await settle()
+    const decks = () => [...fake.resources.values()].filter(r => r.conformsTo.includes(KINDS.deck))
+    await vm(app).settle()
+    expect(app.findAll('.rail .thumb')).toHaveLength(1)
+    expect(decks()).toHaveLength(0)
+    app.findComponent({ name: 'SlideStage' }).vm.$emit('write', '---\nmarp: true\n---\n\n# Orchard plan\n')
     await vm(app).settle()
     await settle()
-    const deck = [...fake.resources.entries()].find(([, r]) => r.conformsTo.includes(KINDS.deck))
-    expect(deck).toBeDefined()
-    expect(fake.metadataOf(deck![1].parent!)).toContain('"Slides"')
-    await showView(app, 'Slides')
-    expect(titles(app)[0]).toBe('Untitled deck')
+    expect(decks()).toHaveLength(1)
+    expect(decks()[0]!.body).toContain('# Orchard plan')
+    expect(fake.metadataOf(decks()[0]!.parent!)).toContain('"Slides"')
+    expect(app.find('.deck-name').text()).toBe('Orchard plan')
     // Stored, the deck is keyed by its address; it stays the open deck, marked in the list.
-    expect(app.findAll('.folio-nav[aria-current="page"]').map(b => b.text())).toContain('Untitled deck')
+    expect(app.findAll('.folio-nav[aria-current="page"]').map(b => b.text())).toContain('Orchard plan')
+    expect(window.location.hash).not.toBe('')
+  })
+
+  it('leaves nothing behind when a blank deck is left untouched', async () => {
+    const fake = new SlidesFake()
+    const app = await open(fake)
+    await app.find('.folio-new').trigger('click')
+    await settle()
+    await app.find('.folio-apps button.current').trigger('click')
+    await vm(app).settle()
+    expect(app.find('.shelf').exists()).toBe(true)
+    expect([...fake.resources.values()].some(r => r.conformsTo.includes(KINDS.deck))).toBe(false)
   })
 
   // THU-675: the browser went offline while the first read of the decks was still on its way, and "Folio could not
   // read your decks" took the place of the deck the person had just made.
-  it('keeps a deck made while the first read is on its way open when that read fails', async () => {
+  it('keeps a deck begun while the first read is on its way open when that read fails', async () => {
     const fake = new SlidesFake()
     let goOffline: () => void = () => undefined
     const offline = new Promise<void>(resolve => { goOffline = resolve })
@@ -193,13 +232,11 @@ describe('Folio Slides', () => {
     const app = await open(fake)
     expect(app.text()).toContain('Opening your decks')
     await app.find('.folio-new').trigger('click')
-    await app.find('.new-field').setValue('Orchard plan')
-    await app.find('.new-deck').trigger('submit')
+    app.findComponent({ name: 'SlideStage' }).vm.$emit('write', '# Orchard plan\n')
     await settle()
     goOffline()
     await settle()
     expect(app.text()).not.toContain('could not read your decks')
-    await showView(app, 'Slides')
     expect(titles(app)[0]).toBe('Orchard plan')
     expect(app.find('.deck-name').text()).toBe('Orchard plan')
   })
@@ -216,7 +253,7 @@ describe('Folio Slides', () => {
   it('makes a deck from a starter, in a theme, with the name typed (Figma v67)', async () => {
     const fake = new SlidesFake()
     const app = await open(fake)
-    await app.find('.state .primary').trigger('click')
+    await button(app, 'From an example').trigger('click')
     await app.find('.new-field').setValue('Allotment season 2028')
     await app.find('[role="radio"][aria-label^="Night"]').trigger('click')
     await app.find('[role="radio"][aria-label^="Weekly review"]').trigger('click')
@@ -226,7 +263,6 @@ describe('Folio Slides', () => {
     const deck = [...fake.resources.values()].find(r => r.conformsTo.includes(KINDS.deck))!
     expect(deck.body).toContain('theme: night')
     expect(deck.body).toContain('footer: Allotment season 2028')
-    await showView(app, 'Slides')
     expect(titles(app)).toEqual(['Allotment season 2028', 'This week', 'Blocked', 'Next week'])
     expect(app.find('.folio-pages').text()).toContain('Allotment season 2028')
   })
@@ -266,14 +302,16 @@ describe('Folio Slides', () => {
       const app = await open(fake)
       await remove(app)
       expect(app.find('.move-note').text()).toContain('Deleted “Allotment season 2027”')
-      expect(app.text()).toContain('No decks yet')
+      expect(app.find('.shelf').exists()).toBe(true)
+      expect(app.findAll('.pile')).toHaveLength(0)
       expect(fake.resources.has(iri)).toBe(true)
       await vi.advanceTimersByTimeAsync(6000)
       await vm(app).settle()
       await settle()
       expect(app.find('.move-note').exists()).toBe(false)
       expect(fake.resources.has(iri)).toBe(false)
-      expect(app.text()).toContain('No decks yet')
+      expect(app.find('.shelf').exists()).toBe(true)
+      expect(app.findAll('.pile')).toHaveLength(0)
     })
 
     it('brings the deck back on Undo, with its address and what was typed last', async () => {
@@ -298,7 +336,8 @@ describe('Folio Slides', () => {
       const app = await open(fake)
       await vm(app).settle()
       await settle()
-      expect(app.text()).toContain('No decks yet')
+      expect(app.find('.shelf').exists()).toBe(true)
+      expect(app.findAll('.pile')).toHaveLength(0)
       expect(fake.resources.has(iri)).toBe(false)
     })
   })
@@ -343,7 +382,7 @@ describe('Folio Slides', () => {
     const fake = new SlidesFake()
     const iri = fake.agentWrites(fake.root, AGENT_DECK)
     const app = await open(fake)
-    await app.find('.segmented [role="tab"]:last-child').trigger('mousedown')
+    await showView(app, 'Markdown')
     const editor = app.findComponent({ name: 'MarkdownEditor' })
     editor.vm.$emit('update:modelValue', AGENT_DECK.replace('title: Allotment season 2027', 'title: Allotment plan 2027'))
     await vm(app).settle()
@@ -359,16 +398,17 @@ describe('Folio Slides', () => {
     expect(asks.find(ask => ask.datatypes.some(kind => kind.endsWith('#Suggestion')))?.actions).toEqual(['read', 'delete'])
   })
 
-  it('opens a deck in the Markdown view on a desktop, with the slide beside the editor and no rail or panel (Figma v129)', async () => {
+  it('shows a deck beside its Markdown, without rail or panel (Figma v129), and remembers that on this device', async () => {
     const fake = new SlidesFake()
     fake.agentWrites(fake.root, AGENT_DECK)
     const app = await open(fake, 'markdown')
-    expect(app.find('.toolbar [role="tab"][data-state="active"]').text()).toBe('Markdown')
+    expect(button(app, 'Markdown').attributes('aria-pressed')).toBe('true')
     expect(app.find('.split .editor').exists()).toBe(true)
     expect(app.find('.split-preview .slide-card').exists()).toBe(true)
     expect(app.find('.split-pager').text()).toContain('Slide 1 of 2')
     expect(app.find('.rail').exists()).toBe(false)
     expect(app.find('.panel').exists()).toBe(false)
+    expect(window.localStorage.getItem('folio.slides.view')).toBe('markdown')
     await showView(app, 'Slides')
     expect(app.find('.rail').exists()).toBe(true)
     expect(app.find('.split').exists()).toBe(false)
@@ -474,60 +514,147 @@ describe('Folio Slides', () => {
     expect(fake.resources.get(iri)!.body).not.toContain('Start with the garlic')
   })
 
-  describe('the ways to present', () => {
-    async function pick(app: VueWrapper, name: string) {
-      await app.find('button[aria-label="Choose how to show it"]').trigger('click')
-      await settle()
-      const item = [...document.querySelectorAll<HTMLElement>('.present-menu [role="menuitem"]')].find(each => each.textContent.startsWith(name))
-      item!.click()
+  describe('whole slides', () => {
+    const THREE = '---\nmarp: true\n---\n\n# One\n\n---\n\n## Two\n\n---\n\n## Three\n'
+
+    async function three() {
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, THREE)
+      const app = await open(fake)
+      return { app, body: async () => { await vm(app).settle(); return fake.resources.get(iri)!.body as string } }
+    }
+
+    it('moves a slide with a drag and with Alt and an arrow key', async () => {
+      const { app, body } = await three()
+      await app.findAll('.rail .thumb')[2]!.trigger('dragstart')
+      await app.findAll('.rail li')[0]!.trigger('drop')
+      expect(titles(app)).toEqual(['Three', 'One', 'Two'])
+      await app.findAll('.rail .thumb')[0]!.trigger('keydown', { key: 'ArrowDown', altKey: true })
+      expect(titles(app)).toEqual(['One', 'Three', 'Two'])
+      expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
+      expect(await body()).toBe('---\nmarp: true\n---\n\n# One\n\n---\n\n## Three\n\n---\n\n## Two\n')
+    })
+
+    it('copies a slide, deletes one, and brings it back with Undo', async () => {
+      const { app, body } = await three()
+      await button(app, 'The same slide again').trigger('click')
+      expect(titles(app)).toEqual(['One', 'One', 'Two', 'Three'])
+      await button(app, 'Delete this slide').trigger('click')
+      expect(titles(app)).toEqual(['One', 'Two', 'Three'])
+      await app.findAll('.rail .thumb')[2]!.trigger('keydown', { key: 'Delete' })
+      expect(titles(app)).toEqual(['One', 'Two'])
+      expect(app.find('.move-note').text()).toContain('Deleted slide 3')
+      await app.find('.move-note button').trigger('click')
+      expect(app.find('.move-note').exists()).toBe(false)
+      expect(await body()).toBe(THREE)
+    })
+
+    it('ends the offer to undo when the deck changed since', async () => {
+      const { app } = await three()
+      await button(app, 'Delete this slide').trigger('click')
+      await app.find('textarea#speaker-notes').setValue('Say hello.')
+      expect(app.find('.move-note').exists()).toBe(false)
+    })
+
+    it('gives a slide another layout and the deck another look', async () => {
+      const { app, body } = await three()
+      await app.findAll('.rail .thumb')[1]!.trigger('click')
+      await button(app, 'Layout: Title and points').trigger('click')
+      expect(app.find('[role="dialog"][aria-label="Layout of this slide"]').exists()).toBe(true)
+      await app.find('.layout[aria-label^="Section"]').trigger('click')
+      await button(app, 'Glaze').trigger('click')
+      expect(button(app, 'Layout: Section').exists()).toBe(true)
+      expect(button(app, 'Glaze').attributes('aria-pressed')).toBe('true')
+      expect(await body()).toContain('<!-- _class: part -->\n\n## Two\n')
+      expect(await body()).toContain('theme: glaze')
+    })
+
+    it('adds a slide after the open one', async () => {
+      const { app } = await three()
+      await app.find('.rail .add').trigger('click')
+      await app.find('.blank').trigger('click')
+      expect(titles(app)).toEqual(['One', 'New slide', 'Two', 'Three'])
+    })
+  })
+
+  it('says why a slide with a suggestion on it cannot be typed on yet', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    fake.agentSuggests(iri, SHED)
+    const app = await open(fake)
+    await app.findAll('.rail .thumb')[1]!.trigger('click')
+    await app.find('.stage-box').trigger('click')
+    expect(app.find('.slides-notice').text()).toContain('Accept or reject the suggestion first')
+  })
+
+  describe('presenting', () => {
+    const key = async (name: string) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: name }))
       await settle()
     }
 
-    it('opens the presenter view at this slide with a window for the audience, and comes back at the slide it ended on', async () => {
+    it('shows the slides alone, and starts from the page with every deck too', async () => {
+      const { open: opens } = opensWindows()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake, 'place')
+      await button(app, 'Present Allotment season 2027').trigger('click')
+      expect(app.find('[role="dialog"].present').exists()).toBe(true)
+      await key('Escape')
+      await button(app, 'Present').trigger('click')
+      expect(app.find('[role="dialog"].present').exists()).toBe(true)
+      expect(opens).not.toHaveBeenCalled()
+    })
+
+    it('opens the notes with a second window for the audience, and comes back at the slide it ended on', async () => {
       const { opened } = opensWindows()
       const fake = new SlidesFake()
       fake.agentWrites(fake.root, AGENT_DECK)
       const app = await open(fake)
-      await pick(app, 'Presenter view')
+      await button(app, 'Present').trigger('click')
+      await app.findAll('.present .control').find(b => b.text() === 'Second window')!.trigger('click')
+      await settle()
       expect(opened).toHaveLength(1)
       expect(opened[0]!.document.title).toBe('Allotment season 2027')
+      expect(app.find('[role="dialog"].present').exists()).toBe(false)
       expect(app.find('.presenter .moves p').text()).toBe('Slide 1 of 2')
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
-      await settle()
+      await key('ArrowRight')
       expect(app.find('.presenter .words').text()).toBe('Start with the garlic.')
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-      await settle()
+      await key('Escape')
       expect(app.find('.presenter').exists()).toBe(false)
       expect(opened[0]!.closed).toBe(true)
       expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
     })
 
-    it('presents full screen from the menu and from the button, without another window', async () => {
-      const { open: opens } = opensWindows()
+    it('goes from the slides to the notes and back, at the same slide', async () => {
+      const { opened } = opensWindows()
       const fake = new SlidesFake()
       fake.agentWrites(fake.root, AGENT_DECK)
       const app = await open(fake)
-      await pick(app, 'Full screen')
-      expect(app.find('[role="dialog"].present').exists()).toBe(true)
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await button(app, 'Present').trigger('click')
+      await key('ArrowRight')
+      await key('s')
+      expect(app.find('.presenter .moves p').text()).toBe('Slide 2 of 2')
+      expect(opened).toHaveLength(0)
+      await app.findAll('.presenter button').find(b => b.text() === 'Slides')!.trigger('click')
       await settle()
-      await app.find('.toolbar button.present').trigger('click')
-      expect(app.find('[role="dialog"].present').exists()).toBe(true)
-      expect(opens).not.toHaveBeenCalled()
+      expect(app.find('.present .count').text()).toBe('2 / 2')
     })
   })
 
   describe('on a phone', () => {
-    it('opens the presenter view from the menu, without another window', async () => {
+    it('opens the notes from the slides, without another window', async () => {
       onPhone()
       const { open: opens } = opensWindows()
       const fake = new SlidesFake()
       fake.agentWrites(fake.root, AGENT_DECK)
       const app = await open(fake)
-      await app.find('.slides-phone-more').trigger('click')
-      await app.findAll('.menu [role="menuitem"]').find(each => each.text() === 'Presenter view')!.trigger('click')
+      await button(app, 'Present').trigger('click')
+      expect(app.find('.present').text()).not.toContain('Second window')
+      await app.findAll('.present .control').find(b => b.text() === 'Notes')!.trigger('click')
       await settle()
       expect(app.find('.presenter').classes()).toContain('alone')
+      expect(app.find('.presenter').text()).not.toContain('Second window')
       expect(opens).not.toHaveBeenCalled()
     })
 
@@ -543,48 +670,34 @@ describe('Folio Slides', () => {
       expect(document.querySelector('.share-panel h2')?.textContent).toMatch(/^Share /)
     })
 
-    it('shows one row of controls at the bottom and the slides as a strip, without the desktop toolbar or panel', async () => {
+    it('shows one row of controls, the slide, its notes and the slides as a strip', async () => {
       onPhone()
       const fake = new SlidesFake()
       fake.agentWrites(fake.root, AGENT_DECK)
       const app = await open(fake)
-      expect(app.find('.phone-bottom').text()).toContain('Present')
-      expect(app.find('.toolbar').exists()).toBe(false)
+      expect(app.find('.desk-bar').text()).toBe('Present')
       expect(app.find('.panel').exists()).toBe(false)
-      expect(app.find('.rail.strip').exists()).toBe(true)
-      expect(app.find('.pager-main').text()).toBe('Slide 1 of 2')
-      await app.find('.pager-step[aria-label="Next slide"]').trigger('click')
-      expect(app.find('.pager-main').text()).toBe('Slide 2 of 2')
+      expect(app.findAll('.rail.strip .thumb')).toHaveLength(2)
+      const slide = app.find('.slide-card')
+      await slide.trigger('touchstart', { touches: [{ clientX: 300, clientY: 200 }] })
+      await slide.trigger('touchend', { changedTouches: [{ clientX: 100, clientY: 210 }] })
+      expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
     })
 
-    it('opens on the decks, with the first deck open behind them', async () => {
-      // Slides showed the deck pane first: before the decks were read it was empty.
+    it('opens on every deck, and goes back there from a deck', async () => {
       onPhone()
       const fake = new SlidesFake()
       fake.agentWrites(fake.root, AGENT_DECK)
-      const app = await open(fake)
-      expect(app.find('.folio').classes()).toContain('phone-side')
-      expect(app.find('.folio-pages .folio-nav.current').exists()).toBe(true)
-      await app.find('.folio-pages .folio-nav.current').trigger('click')
+      const app = await open(fake, 'place')
       expect(app.find('.folio').classes()).toContain('phone-main')
+      expect(app.find('.shelf').exists()).toBe(true)
+      expect(app.find('.slides-phone-bar').exists()).toBe(false)
+      await app.find('.pile').trigger('click')
       await app.find('.slides-phone-back').trigger('click')
-      expect(app.find('.folio').classes()).toContain('phone-side')
-    })
-
-    it('shows the new-deck sheet from the deck list, and goes back to the list when it closes', async () => {
-      // The sheet sits in the deck pane: from the list on a phone, New deck seemed to do nothing.
-      onPhone()
-      const fake = new SlidesFake()
-      fake.agentWrites(fake.root, AGENT_DECK)
-      const app = await open(fake)
-      expect(app.find('.folio').classes()).toContain('phone-side')
-      await app.find('.folio-pages .folio-new').trigger('click')
-      expect(app.find('.folio').classes()).toContain('phone-main')
-      expect(app.findComponent({ name: 'NewDeckDialog' }).exists()).toBe(true)
-      app.findComponent({ name: 'NewDeckDialog' }).vm.$emit('close')
-      await settle()
-      expect(app.findComponent({ name: 'NewDeckDialog' }).exists()).toBe(false)
-      expect(app.find('.folio').classes()).toContain('phone-side')
+      expect(app.find('.shelf').exists()).toBe(true)
+      await app.find('.pile').trigger('click')
+      await app.findAll('.folio-tab').find(tab => tab.text() === 'Slides')!.trigger('click')
+      expect(app.find('.shelf').exists()).toBe(true)
     })
 
     it('opens the deck a link names, such as one from Folio Docs', async () => {
@@ -593,8 +706,9 @@ describe('Folio Slides', () => {
       const iri = fake.agentWrites(fake.root, AGENT_DECK)
       window.location.hash = encodeURIComponent(iri)
       try {
-        const app = await open(fake)
-        expect(app.find('.folio').classes()).toContain('phone-main')
+        const app = await open(fake, 'place')
+        expect(app.find('.shelf').exists()).toBe(false)
+        expect(titles(app)).toHaveLength(2)
       }
       finally {
         window.location.hash = ''
@@ -627,8 +741,7 @@ describe('Folio Slides', () => {
       const fake = new SlidesFake()
       fake.agentWrites(fake.root, AGENT_DECK)
       const app = await open(fake)
-      await app.find('.phone-bottom .segmented [role="tab"]:last-child').trigger('mousedown')
-      await settle()
+      await showView(app, 'Markdown')
       app.findComponent({ name: 'MarkdownEditor' }).vm.$emit('focus', true)
       await settle()
       const bar = app.find('.keys-bar')
@@ -655,7 +768,7 @@ describe('Folio Slides', () => {
       await vm(app).settle()
       await settle()
       expect(titles(app)).toEqual(['Allotment season 2027', 'New slide', 'Three beds this season'])
-      expect(app.find('.pager-main').text()).toBe('Slide 2 of 3')
+      expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
       expect(fake.resources.get(iri)!.body).toContain('# Allotment season 2027\n\n---\n\n## New slide\n')
     })
 
@@ -669,7 +782,7 @@ describe('Folio Slides', () => {
       await vm(app).settle()
       await settle()
       expect(titles(app)).toEqual(['Allotment season 2027', '72%', 'Three beds this season'])
-      expect(app.find('.pager-main').text()).toBe('Slide 2 of 3')
+      expect(app.findAll('.rail .thumb')[1]!.attributes('aria-current')).toBe('true')
       expect(fake.resources.get(iri)!.body).toContain('<!-- _class: number -->\n\n# 72%')
     })
 
@@ -678,7 +791,7 @@ describe('Folio Slides', () => {
       const fake = new SlidesFake()
       const iri = fake.agentWrites(fake.root, AGENT_DECK)
       const app = await open(fake)
-      await app.find('.phone-insert').trigger('click')
+      await button(app, 'Add a picture or a file').trigger('click')
       // A JPEG with an Exif block that names a place, as a phone camera writes one.
       const exif = [0x45, 0x78, 0x69, 0x66, 0, 0, 0x4D, 0x4D, 0, 42, 0, 0, 0, 8, 0, 0, ...new TextEncoder().encode('GPS Brussels')]
       const photo = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE1, 0, exif.length + 2, ...exif, 0xFF, 0xDA, 0, 4, 1, 2, 0xFF, 0xD9])
@@ -701,7 +814,7 @@ describe('Folio Slides', () => {
       const fake = new SlidesFake()
       fake.agentWrites(fake.root, AGENT_DECK)
       const app = await open(fake)
-      await app.find('.phone-insert').trigger('click')
+      await button(app, 'Add a picture or a file').trigger('click')
       await app.findAll('.insert-row')[0]!.trigger('click')
       await settle()
       const uploadTab = app.findAll('.tab').find(t => t.text().includes('Upload'))!
@@ -728,7 +841,7 @@ describe('Folio Slides', () => {
       const fake = new SlidesFake()
       fake.agentWrites(fake.root, AGENT_DECK)
       const app = await open(fake)
-      await app.find('.phone-insert').trigger('click')
+      await button(app, 'Add a picture or a file').trigger('click')
       const rows = app.findAll('.insert-row')
       expect(rows.map(r => r.find('.insert-name').text())).toEqual(['Image', 'Video', 'File', 'Link or embed', 'Take a photo'])
       await rows[3]!.trigger('click')
