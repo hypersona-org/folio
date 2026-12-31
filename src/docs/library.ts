@@ -192,14 +192,18 @@ export class Library {
 
   /**
    * Waits until the pages, people and suggestions can be shown: from this device, or else from the server. The to-dos
-   * and decks pages link to fill in afterwards (`linksRead`).
+   * and decks pages link to fill in afterwards (`linksRead`). `kept` is called as soon as the pages are there: as this
+   * device kept them, when it did, before anything newer is read.
    */
-  async open(): Promise<void> {
+  async open(kept?: () => void): Promise<void> {
     // The linked reads get their handlers first: when a required read fails, for example because the person left the
     // page while it loaded, their failures are not left unhandled (iPhone Safari reports those as page errors).
     const links = Promise.all(this.linked().map(synced => optional(synced.ready).catch(() => undefined)))
     try {
-      await Promise.all(this.required().map(synced => synced.ready))
+      await Promise.all([this.pages.ready.then(() => {
+        this.rebuild()
+        kept?.()
+      }), ...this.required().map(synced => synced.ready)])
     }
     catch (error) {
       throw error instanceof LwsError && error.status === 401 ? new LostAccess('The connection to Hypersona has ended') : error
@@ -440,6 +444,11 @@ export class Library {
     await Promise.all([this.pages.flush(), this.suggestions.flush(), this.todos.flush()])
   }
 
+  /** True while a change is not stored yet. */
+  waiting(): boolean {
+    return this.all().some(synced => synced.pending() > 0 || (synced.rows.toArray as Row<unknown>[]).some(row => synced.status(row.key) === 'saving'))
+  }
+
   /** Removes the copies on this device and the changes still waiting, as when the person disconnects. */
   async forget(): Promise<void> {
     this.close()
@@ -488,6 +497,9 @@ export class Library {
 
   private rebuild(): void {
     const byTitle = <T>(title: (item: T) => string) => (a: T, b: T) => title(a).localeCompare(title(b))
+    // A page or folder made here before the app was opened again, and not stored yet, keeps its key all the same.
+    for (const row of this.pages.rows.toArray as Row<Body>[]) if (row.resource === undefined) this.own.add(row.key)
+    for (const folder of this.pages.folders.toArray as SyncedFolder[]) if (folder.container === undefined) this.own.add(folder.key)
     for (const key of this.own) {
       const now = this.pages.currentKey(key)
       if (now !== key) this.firstKeys.set(now, key)

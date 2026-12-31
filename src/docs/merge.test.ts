@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocksOf, joined, merge, withOthers } from './merge'
+import { blocksOf, hasWords, joined, merge, unseen, withOthers } from './merge'
 
 const page = (...blocks: string[]) => `${blocks.join('\n\n')}\n`
 const BASE = page('# Beds', 'The shed roof waits.', 'Buy string.', 'Call Jonas.')
@@ -132,5 +132,27 @@ describe('merging two versions of a page', () => {
       for (const line of mine) if (!base.includes(line)) expect(blocks, `round ${round}`).toContain(line)
       for (const line of theirs) if (!base.includes(line)) expect([...blocks, ...clashes.map(clash => clash.theirs)], `round ${round}`).toContain(line)
     }
+  })
+})
+
+describe('words typed just before a page was left', () => {
+  const typed = BASE.replace('Buy string.', 'Buy string and canes.')
+
+  it('are there when the page says them, also changed on or linked since', () => {
+    expect(hasWords(typed, [BASE], typed)).toBe(true)
+    expect(hasWords(BASE, [BASE], typed)).toBe(false)
+    expect(hasWords(typed, [BASE, typed], typed.replace('canes', 'canes, twelve'))).toBe(false)
+    expect(unseen(BASE, BASE.replace('Buy string.', 'Buy string and canes on Friday.'), typed)).toEqual([])
+    expect(unseen(BASE, BASE.replace('Buy string.', 'Buy string.\n\n- [ ] [Get canes](https://hypersona.example/r/1)'), BASE.replace('Buy string.', 'Buy string.\n\n- [ ] Get canes'))).toEqual([])
+  })
+
+  it('are offered at their place when the page changed and does not say them', () => {
+    const now = BASE.replace('Call Jonas.', 'Call Jonas on Friday.')
+    expect(withOthers(now, { page: now, clashes: unseen(BASE, now, typed) })).toBe(now.replace('Buy string.', 'Buy string.\n\nBuy string and canes.'))
+    // A new short line is not there because an old one happens to have its words.
+    expect(unseen(BASE, now, `String\n\n${BASE}`)).toEqual([{ after: -1, gone: true, theirs: 'String' }])
+    // Its paragraph was taken out: it goes after the one above.
+    const less = BASE.replace('Buy string.\n\n', '')
+    expect(withOthers(less, { page: less, clashes: unseen(BASE, less, typed) })).toBe(typed)
   })
 })

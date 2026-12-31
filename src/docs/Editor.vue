@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Editor, defaultValueCtx, editorViewCtx, parserCtx, remarkStringifyOptionsCtx, rootCtx, schemaCtx, serializerCtx } from '@milkdown/kit/core'
+import { Editor, defaultValueCtx, editorViewCtx, editorViewOptionsCtx, parserCtx, remarkStringifyOptionsCtx, rootCtx, schemaCtx, serializerCtx } from '@milkdown/kit/core'
 import {
   commonmark, createCodeBlockCommand, imageSchema, insertHrCommand, toggleEmphasisCommand, toggleInlineCodeCommand, toggleLinkCommand,
   toggleStrongCommand, turnIntoTextCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInHeadingCommand,
@@ -38,6 +38,12 @@ import type { Tracked } from './track'
 import { readable, track } from './track'
 import type { BlockKind, Format, Formatting } from './format'
 import { slashQuery } from './format'
+
+/**
+ * The free room the line with the caret keeps when the page scrolls along with the typing: over the review bar and the
+ * phone's row of formatting keys at the bottom, and under the phone's bar and the note at the top.
+ */
+const ROOM = { top: 64, right: 0, bottom: 110, left: 0 }
 
 const props = defineProps<{
   markdown: string
@@ -410,7 +416,7 @@ const todoLines = $prose(() => new Plugin<Leaving>({
     handleDOMEvents: {
       blur: (v) => {
         setTimeout(() => {
-          if (!v.hasFocus() && !inControls() && lineKey.getState(v.state)?.edited) v.dispatch(v.state.tr.setMeta(lineKey, 'blur'))
+          if (!v.hasFocus() && !inControls()) leaveLine()
         }, 0)
         return false
       },
@@ -595,6 +601,7 @@ onMounted(async () => {
     .config((ctx) => {
       ctx.set(rootCtx, root.value!)
       ctx.set(defaultValueCtx, props.markdown)
+      ctx.update(editorViewOptionsCtx, options => ({ ...options, scrollThreshold: ROOM, scrollMargin: ROOM }))
       // A divider is written `---`, as people type it.
       ctx.update(remarkStringifyOptionsCtx, options => ({ ...options, rule: '-' as const }))
       ctx.update(tableBlockConfig.key, config => ({ ...config, renderButton: type => TABLE_ICONS[type] }))
@@ -1037,7 +1044,13 @@ function undo(): void {
   view()?.focus()
 }
 
-defineExpose({ insertBlock, setCallout, linkLine, forgetLine, syncTodos, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
+/** The person goes elsewhere: the to-do line they typed in counts as left now, not a moment later. */
+function leaveLine() {
+  const v = view()
+  if (v !== undefined && lineKey.getState(v.state)?.edited === true) v.dispatch(v.state.tr.setMeta(lineKey, 'blur'))
+}
+
+defineExpose({ insertBlock, setCallout, leaveLine, linkLine, forgetLine, syncTodos, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
 </script>
 
 <template>

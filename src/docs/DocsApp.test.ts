@@ -15,6 +15,7 @@ import { MemoryStore, Network } from '@/test/server'
 let wrapper: VueWrapper | undefined
 afterEach(() => {
   wrapper?.unmount()
+  window.localStorage.clear()
   wrapper = undefined
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -428,6 +429,57 @@ describe('Folio Docs', () => {
     expect(stored.endsWith(body)).toBe(true)
     expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg')
     expect(wrapper!.find('.doc-icon').exists()).toBe(true)
+  })
+
+  it('puts back what was typed just before the page was left, once, and beside what changed since (THU-1435)', async () => {
+    const leaveWith = async (words: string) => {
+      const { server, plan } = await openGarden()
+      const base = server.body(plan)
+      const view = (wrapper!.findComponent(Editor).vm as unknown as { view: () => EditorView }).view()
+      view.dispatch(view.state.tr.insertText(words, 1))
+      window.dispatchEvent(new Event('pagehide'))
+      const notes = Object.entries(window.localStorage).filter(([name]) => name.startsWith('folio-docs-left:'))
+      expect(notes).toHaveLength(1)
+      wrapper!.unmount()
+      wrapper = undefined
+      return { base, plan, notes }
+    }
+    // The device kept nothing else: the story starts over with the page as it was, as after a save that came too late.
+    const { plan } = await leaveWith('Just before. ')
+    const again = await openGarden()
+    expect(again.plan).toBe(plan)
+    await vi.waitFor(() => expect(again.server.body(plan)).toContain('Just before. This year'), { timeout: 2000 })
+    await vi.waitFor(() => expect(Object.keys(window.localStorage).filter(name => name.startsWith('folio-docs-left:'))).toEqual([]))
+    expect(wrapper!.find('.note').exists()).toBe(false)
+    wrapper!.unmount()
+    // Another app changed the same line since: that line stays, and the words are offered.
+    await leaveWith('My words. ')
+    const changed = await openGarden(0, [], ({ server, plan }) => {
+      server.resources.get(plan)!.body = server.body(plan).replace('This year', 'Next year')
+    })
+    await vi.waitFor(() => expect(wrapper!.find('.note').text()).toContain('This page changed in another app. Folio read it again.'))
+    expect(changed.server.body(plan)).not.toContain('My words.')
+    await wrapper!.find('.add-other').trigger('click')
+    await vi.waitFor(() => expect(changed.server.body(plan)).toMatch(/Next year[^\n]*\n\nMy words\. This year/), { timeout: 2000 })
+  })
+
+  it('saves what was typed a moment ago when the tab goes to another page, is closed or goes out of sight (THU-1435)', async () => {
+    for (const leave of ['pagehide', 'hidden'] as const) {
+      const { server, plan } = await openGarden()
+      const view = (wrapper!.findComponent(Editor).vm as unknown as { view: () => EditorView }).view()
+      view.dispatch(view.state.tr.insertText(`Left by ${leave}. `, 1))
+      if (leave === 'pagehide') window.dispatchEvent(new Event('pagehide'))
+      else {
+        const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+        document.dispatchEvent(new Event('visibilitychange'))
+        state.mockRestore()
+      }
+      await flushPromises()
+      expect(wrapper!.find('.save-state').text(), leave).not.toBe('')
+      await vi.waitFor(() => expect(server.body(plan), leave).toContain(`Left by ${leave}. `), { timeout: 400 })
+      wrapper!.unmount()
+      wrapper = undefined
+    }
   })
 
   it('reads the title, icon and cover from the front matter where the metadata has none, keeps it out of the editor and keeps it on a save (THU-1181)', async () => {
@@ -934,6 +986,8 @@ describe('Folio Docs', () => {
       const { server, deck } = await openLinked()
       const page = wrapper!
       expect(page.find('.linked-list').text()).toBe('Garden tasks· 4 linked')
+      // Folio's own lists, decks and to-dos open in Folio itself, not in a new tab (THU-1435).
+      for (const link of page.findAll('.linked-list, .linked-deck, .linked-todo')) expect(link.attributes('target')).toBeUndefined()
       expect(page.find('.linked-list').attributes('href')).toMatch(/^http:\/\/tasks\.test\/\?persona=persona-1#/)
       expect(page.find('.linked-deck').text()).toBe('Allotment season 2027')
       expect(page.find('.linked-deck').attributes('href')).toBe(`http://slides.test/?persona=persona-1#${encodeURIComponent(deck)}`)

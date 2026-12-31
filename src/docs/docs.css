@@ -100,7 +100,7 @@ input.page-title { border: 0; outline: 0; padding: 0; width: calc(100% - 2 * var
 .list-glyph { width: 12px; height: 11px; border: 1.5px solid currentColor; border-radius: 2px; box-sizing: border-box; background: linear-gradient(90deg, transparent 3px, currentColor 3px, currentColor 4.5px, transparent 4.5px, transparent 6.5px, currentColor 6.5px, currentColor 8px, transparent 8px); opacity: 0.75; flex: none; }
 .deck-glyph { width: 13px; height: 10px; border: 1.5px solid var(--f2-pink, #ad1a72); border-radius: 2px; box-sizing: border-box; flex: none; }
 .linked-todos { list-style: none; margin: 8px var(--page-side) 0; padding: 0; }
-.linked-todo { display: flex; align-items: center; gap: 12px; padding: 9px 0; color: var(--f-text); text-decoration: none; font-size: 16px; }
+.linked-todo { display: flex; align-items: center; gap: 12px; padding: 9px 34px 9px 0; color: var(--f-text); text-decoration: none; font-size: 16px; }
 .linked-todo:hover .todo-name { text-decoration: underline; text-decoration-color: var(--f-faint); }
 .todo-circle { width: 15px; height: 15px; border: 1.5px solid #9b9a97; border-radius: 50%; box-sizing: border-box; flex: none; }
 .linked-todo.done { color: var(--f-faint); }
@@ -195,7 +195,7 @@ input.page-title { border: 0; outline: 0; padding: 0; width: calc(100% - 2 * var
   .sheet { --page-side: 20px; }
   .page-title { margin-top: 18px; margin-bottom: 18px; font-size: 36px; }
   .properties { grid-template-columns: 110px 1fr; }
-  .linked-todo { flex-wrap: wrap; row-gap: 2px; }
+  .linked-todo { flex-wrap: wrap; row-gap: 2px; padding-right: 0; }
   .todo-list { flex-basis: 100%; margin-left: 27px; }
   .page-head { padding-top: 28px; }
   .head-actions { opacity: 1; }
@@ -314,6 +314,8 @@ a.format-key { text-decoration: none; font-size: 13px; }
 .page-editor .todo-meta { display: inline-flex; flex: none; align-items: center; gap: 10px; margin-left: auto; font-size: 12px; user-select: none; }
 .page-editor .todo-meta .todo-list, .page-editor .todo-meta .todo-not-yet, .page-editor .todo-meta .todo-gone { color: var(--f-faint); }
 .page-editor .todo-meta .todo-list { display: inline-flex; align-items: center; gap: 6px; }
+/* As wide as the ⋯ button and its gap in the lines of to-dos, so what stands at the right ends on one line. */
+.page-editor li.todo-plain > .todo-meta { padding-right: 34px; }
 .page-editor .todo-menu-button { width: 24px; height: 22px; border-radius: 5px; color: var(--f-muted); opacity: 0; }
 .page-editor li.todo-linked:hover .todo-menu-button, .page-editor .todo-menu-button:focus-visible { opacity: 1; }
 .page-editor .todo-menu-button:hover { background: #f1f1ef; }
@@ -331,6 +333,7 @@ a.format-key { text-decoration: none; font-size: 13px; }
 @media (max-width: 760px) {
   .page-editor li.todo-line > p { flex-basis: 100%; }
   .page-editor .todo-meta { display: flex; flex-basis: 100%; margin: 2px 0 0; }
+  .page-editor li.todo-plain > .todo-meta { padding-right: 0; }
   .page-editor .todo-menu-button { opacity: 1; margin-left: auto; }
   .docs-toast { left: 16px; right: 16px; width: auto; max-width: none; transform: none; }
   .docs-toast span { white-space: normal; }

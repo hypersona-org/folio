@@ -1,0 +1,272 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import type { VueWrapper } from '@vue/test-utils'
+import { TextSelection } from '@milkdown/kit/prose/state'
+import type { EditorView } from '@milkdown/kit/prose/view'
+import { MemoryStore, Network } from '@/test/server'
+import Editor from './Editor.vue'
+import { leftKey } from './left'
+import type { Words } from './left'
+import { garden } from './test/garden'
+import { docsHarness } from './test/mount'
+import type { StandIn } from './test/stand-in'
+import { PERSONA } from './test/stand-in'
+
+// The last words of a page (THU-1435): a tab that is taken away, and Docs opened again on what the device had kept.
+// Runs against the in-memory stand-in (src/docs/test/stand-in.ts), not a real server.
+
+const open: Tab[] = []
+afterEach(() => {
+  open.splice(0).forEach(tab => tab.close())
+  window.localStorage.clear()
+  vi.restoreAllMocks()
+})
+
+/** Lets the app work for this long, in ms. */
+const settle = async (ms = 50) => {
+  for (const until = Date.now() + ms; Date.now() < until;) {
+    await flushPromises()
+    await new Promise(resolve => setTimeout(resolve, 5))
+  }
+}
+const leaderElection = { requestLeadership: async () => true, releaseLeadership: () => undefined, isLeader: () => true, onLeadershipChange: () => () => undefined }
+interface Device { store: MemoryStore, outbox: MemoryStore }
+const copy = (from: MemoryStore) => {
+  const to = new MemoryStore()
+  from.values.forEach((value, key) => to.values.set(key, value))
+  return to
+}
+const TEXT = '# Beds\n\nThe shed roof waits.\n\nBuy string.\n\nCall Jonas.\n'
+const start = () => {
+  const story = garden()
+  story.server.resources.get(story.plan)!.body = TEXT
+  const other = [...story.server.resources].find(([, r]) => typeof r.body === 'string' && r.body.startsWith('# Shed checklist'))![0]
+  return { ...story, other }
+}
+const notes = () => Object.values(JSON.parse(window.localStorage.getItem(leftKey(PERSONA)) ?? '{}') as Record<string, Words>)
+
+class Tab {
+  readonly wrapper: VueWrapper
+  private readonly device: Device
+  private gone = false
+
+  constructor(server: StandIn, page: string, device: Device = { store: new MemoryStore(), outbox: new MemoryStore() }, hold?: (request: Request) => Promise<void> | undefined) {
+    this.device = device
+    window.location.hash = encodeURIComponent(page)
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const request = new Request(input, init)
+      await hold?.(request.clone())
+      if (this.gone) await new Promise(() => undefined)
+      return server.fetch(request)
+    }
+    const sync = { ...device, leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 30 }
+    this.wrapper = mount(docsHarness(fetchImpl, sync).Harness, { attachTo: document.body })
+    open.push(this)
+  }
+
+  static async open(...given: ConstructorParameters<typeof Tab>) {
+    const tab = new Tab(...given)
+    await vi.waitFor(() => expect(tab.text()).toBeDefined(), { timeout: 5000 })
+    await settle()
+    return tab
+  }
+
+  private get editor() {
+    const editor = this.wrapper.findComponent(Editor)
+    return editor.exists() ? editor.vm as unknown as { text: () => string | undefined, view: () => EditorView } : undefined
+  }
+
+  text() {
+    return this.editor?.text()
+  }
+
+  note() {
+    return this.wrapper.find('.note').exists() ? this.wrapper.find('.note').text() : undefined
+  }
+
+  /** Puts the caret after these words. */
+  after(words: string) {
+    const view = this.editor!.view()
+    let at = -1
+    view.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text!.includes(words)) at = pos + node.text!.indexOf(words) + words.length
+    })
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at)))
+  }
+
+  type(words: string) {
+    const view = this.editor!.view()
+    view.dispatch(view.state.tr.insertText(words))
+  }
+
+  async goTo(title: string) {
+    await this.wrapper.findAll('.page-link').find(link => link.text().includes(title))!.trigger('click')
+    await settle(1200)
+  }
+
+  /** The browser takes the tab away: the event, and nothing after it. Answers what the device had at that moment. */
+  leave(): Device {
+    window.dispatchEvent(new Event('pagehide'))
+    const kept = { store: copy(this.device.store), outbox: copy(this.device.outbox) }
+    this.close()
+    return kept
+  }
+
+  close() {
+    if (this.gone) return
+    this.gone = true
+    this.wrapper.unmount()
+  }
+}
+
+describe('the last words of a page', () => {
+  it('stay gone when they were stored and taken out on another device, whichever page opens first', async () => {
+    const { server, plan, other } = start()
+    const first = await Tab.open(server, plan)
+    first.after('Buy string')
+    first.type(' and canes')
+    await vi.waitFor(() => expect(server.body(plan)).toContain('string and canes'), { timeout: 2000 })
+    await vi.waitFor(() => expect(first.wrapper.find('.save-state').text()).toBe('Saved'))
+    const device = first.leave()
+    expect(notes()).toEqual([])
+    server.change(plan, { body: server.body(plan).replace(' and canes', '') })
+    const again = await Tab.open(server, other, device)
+    await again.goTo('Garden plan')
+    expect(again.text()).toBe(TEXT)
+    expect(server.body(plan)).not.toContain('canes')
+  })
+
+  it('go from the note as soon as Docs opens and the device has them, and when another tab has them stored', async () => {
+    const { server, plan, other } = start()
+    let hold = true
+    const first = await Tab.open(server, plan, undefined, request => hold && request.method === 'PUT' ? new Promise(() => undefined) : undefined)
+    first.after('Buy string')
+    first.type(' and canes')
+    // The device keeps the change, but Hypersona did not answer yet.
+    await settle(1000)
+    window.dispatchEvent(new Event('pagehide'))
+    const [left] = notes()
+    expect(left).toMatchObject({ from: [TEXT], mine: TEXT.replace('string', 'string and canes') })
+    hold = false
+    const again = await Tab.open(server, other, first.leave())
+    expect(notes()).toEqual([])
+    await vi.waitFor(() => expect(server.body(plan)).toContain('string and canes'), { timeout: 2000 })
+    // This tab stays open and has them stored; one closed a moment ago says it left them.
+    await settle(1200)
+    window.localStorage.setItem(leftKey(PERSONA), JSON.stringify({ [plan]: left }))
+    window.dispatchEvent(new Event('storage'))
+    expect(notes()).toEqual([])
+    again.close()
+  })
+
+  it('are not offered with what another app wrote while the person typed on', async () => {
+    const { server, plan } = start()
+    const first = await Tab.open(server, plan)
+    first.after('Buy string')
+    first.type(' and')
+    await settle(800)
+    server.change(plan, { body: server.body(plan).replace('Call Jonas.', 'Call Jonas on Friday.') })
+    first.type(' some')
+    await vi.waitFor(() => expect(first.text()).toContain('on Friday'), { timeout: 2000 })
+    await vi.waitFor(() => expect(server.body(plan)).toContain('string and some.'), { timeout: 2000 })
+    first.type(' canes')
+    const device = first.leave()
+    expect(notes()[0]!.from.at(-1)).toContain('on Friday')
+    server.change(plan, { body: server.body(plan).replace('on Friday', 'on Monday') })
+    const again = await Tab.open(server, plan, device)
+    await settle(1200)
+    expect(again.text()).toContain('Call Jonas on Monday.')
+    expect(again.text()).not.toContain('Friday')
+    // The words are on the page, or offered; what the other app wrote before is neither.
+    if (again.note() !== undefined) await again.wrapper.find('.add-other').trigger('click')
+    expect(again.text()).toContain('Buy string and some canes.')
+    expect(again.text()).not.toContain('Friday')
+  })
+
+  it('come back on a page made just before, which keeps its place once it is stored', async () => {
+    const { server, plan } = start()
+    let hold = false
+    const first = await Tab.open(server, plan, undefined, request => hold && request.method === 'POST' && !request.url.includes('search') ? new Promise(() => undefined) : undefined)
+    hold = true
+    await first.wrapper.find('button.folio-new').trigger('click')
+    await first.wrapper.find('input.side-input').setValue('Fresh page')
+    await first.wrapper.find('.side-form').trigger('submit')
+    await vi.waitFor(() => expect(first.wrapper.find('.page-title').text()).toBe('Fresh page'))
+    await settle(800)
+    first.type('First')
+    await settle(1000)
+    first.type(' words')
+    const key = decodeURIComponent(window.location.hash.slice(1))
+    expect(key).toMatch(/^urn:uuid:/)
+    const again = await Tab.open(server, key, first.leave())
+    expect(again.wrapper.find('.page-title').text()).toBe('Fresh page')
+    const stored = () => [...server.resources].find(([, r]) => typeof r.body === 'string' && r.body.endsWith('First words\n'))
+    await vi.waitFor(() => expect(stored()).toBeDefined(), { timeout: 4000 })
+    await vi.waitFor(() => expect(decodeURIComponent(window.location.hash.slice(1))).toBe(stored()![0]))
+    expect(again.text()).toBe('First words\n')
+    await vi.waitFor(() => expect(notes()).toEqual([]))
+  })
+
+  it('go when the page is no longer there', async () => {
+    const { server, plan, other } = start()
+    const first = await Tab.open(server, plan)
+    first.after('Buy string')
+    first.type(' and canes')
+    const device = first.leave()
+    expect(notes()).toHaveLength(1)
+    server.resources.delete(plan)
+    server.resources.delete(`${plan}/meta`)
+    await Tab.open(server, other, device)
+    await vi.waitFor(() => expect(notes()).toEqual([]))
+  })
+})
+
+describe('a link that takes the tab away', () => {
+  /** Clicks a link. Answers whether Docs took over from the browser, which here opens nothing by itself. */
+  const click = (tab: Tab, more: MouseEventInit = {}, link = '.linked-list') => {
+    let taken = false
+    window.addEventListener('click', (event) => {
+      taken = event.defaultPrevented
+      event.preventDefault()
+    }, { once: true })
+    tab.wrapper.find(link).element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...more }))
+    return taken
+  }
+
+  it('waits until the to-do line typed just before is a to-do, and its line links to it', async () => {
+    const { server, plan } = start()
+    server.resources.get(plan)!.body = '# Beds\n\n- [ ] First\n\nThe end.\n'
+    const go = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+    const tab = await Tab.open(server, plan)
+    await vi.waitFor(() => expect(tab.wrapper.find('.linked-list').exists()).toBe(true))
+    // Nothing waits: the browser opens the link itself. So it does with a link for a new tab, which ends nothing.
+    expect(click(tab)).toBe(false)
+    tab.after('First')
+    tab.type(' and water the beans')
+    expect(click(tab, { ctrlKey: true })).toBe(false)
+    expect(click(tab)).toBe(true)
+    expect(go).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(go).toHaveBeenCalledTimes(1), { timeout: 1400 })
+    expect(go).toHaveBeenCalledWith(tab.wrapper.find('.linked-list').attributes('href'))
+    expect(server.body(plan)).toMatch(/- \[ \] \[First and water the beans\]\(http/)
+    tab.leave()
+    expect(notes()).toEqual([])
+  })
+
+  it('does not wait long for a slow server, opens the link pressed last, and stays when a page is opened meanwhile', async () => {
+    const { server, plan } = start()
+    const go = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
+    const tab = await Tab.open(server, plan, undefined, request => request.method === 'PUT' ? new Promise(() => undefined) : undefined)
+    await vi.waitFor(() => expect(tab.wrapper.find('.linked-list').exists()).toBe(true))
+    tab.after('Buy string')
+    tab.type(' and canes')
+    expect(click(tab)).toBe(true)
+    expect(click(tab, {}, '.folio-apps a')).toBe(true)
+    await vi.waitFor(() => expect(go).toHaveBeenCalledTimes(1), { timeout: 2500 })
+    expect(go).toHaveBeenCalledWith(tab.wrapper.find<HTMLAnchorElement>('.folio-apps a').element.href)
+    expect(click(tab)).toBe(true)
+    await tab.goTo('Shed checklist')
+    await new Promise(resolve => setTimeout(resolve, 1600))
+    expect(go).toHaveBeenCalledTimes(1)
+  })
+})
