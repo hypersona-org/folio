@@ -57,6 +57,16 @@ export function lineTodos(markdown: string, isTodo: (href: string) => boolean): 
   return [...new Set(todoLines(markdown, isTodo).flatMap(line => line.iri === undefined ? [] : [line.iri]))]
 }
 
+/** The page with its first line that says `text`, and belongs to no to-do yet, linked to this one. Undefined without such a line. */
+export function linkedLine(markdown: string, text: string, iri: string, isTodo: (href: string) => boolean): string | undefined {
+  const found = todoLines(markdown, isTodo).find(line => line.iri === undefined && unescape(line.text) === text)
+  if (found === undefined) return undefined
+  const lines = markdown.split('\n')
+  const source = lines[found.line]!.trimEnd()
+  lines[found.line] = `${source.slice(0, source.length - found.text.length)}[${found.text}](${iri})`
+  return lines.join('\n')
+}
+
 /** What the person changed on the to-do lines of a page, between two versions of its Markdown. */
 export interface LineChanges {
   /** Lines that still link the same to-do, but say something else or are ticked differently now. */

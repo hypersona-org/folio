@@ -72,6 +72,8 @@ const emit = defineEmits<{
   ready: []
   /** The person changed the page. Never sent for opening a page. */
   change: [markdown: string]
+  /** The page has other words than a moment ago. `change` tells which ones, at the first pause in the typing. */
+  words: []
   /** The person clicked a tracked change. */
   select: [suggestion: Suggestion]
   /** The person typed @: the caret's place, for the people picker. */
@@ -416,7 +418,7 @@ const todoLines = $prose(() => new Plugin<Leaving>({
     handleDOMEvents: {
       blur: (v) => {
         setTimeout(() => {
-          if (!v.hasFocus() && !inControls()) leaveLine()
+          if (!v.isDestroyed && !v.hasFocus() && !inControls()) leaveLine()
         }, 0)
         return false
       },
@@ -497,7 +499,8 @@ const tracking = $prose(() => new Plugin<Tracked[]>({
 /** Tells the page what the selection is after every change, for the toolbar and the slash menu. */
 const watching = $prose(() => new Plugin({
   view: () => ({
-    update: (v) => {
+    update: (v, before) => {
+      if (!before.doc.eq(v.state.doc)) emit('words')
       if (!v.hasFocus()) {
         // The link field has the focus, or a save changed the page meanwhile: the controls stay as they are.
         if (inControls()) return

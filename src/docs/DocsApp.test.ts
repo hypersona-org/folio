@@ -360,6 +360,84 @@ describe('Folio Docs', () => {
     expect(wrapper!.findAll('.page-link')).toHaveLength(1)
   })
 
+  it('takes a new page from its first letter, before any pause, but not from a space', async () => {
+    const server = await openNew()
+    for (let i = 0; i < 40 && wrapper!.findComponent(Editor).vm.view() === undefined; i++) await settle()
+    const view = wrapper!.findComponent(Editor).vm.view()!
+    view.dispatch(view.state.tr.insertText(' '))
+    await settle()
+    expect(window.location.hash).toBe('#new')
+    view.dispatch(view.state.tr.insertText('B'))
+    await settle()
+    expect(window.location.hash).not.toBe('#new')
+    expect(files(server).length).toBeGreaterThan(0)
+  })
+
+  it('shows the title as a heading after an icon first, then a title and Enter', async () => {
+    const server = await openNew()
+    await wrapper!.find('.add-icon').trigger('click')
+    await wrapper!.find('.icon-picker .emoji-grid button').trigger('click')
+    for (let i = 0; i < 20; i++) await settle()
+    await wrapper!.find('textarea.page-title').trigger('focus')
+    await wrapper!.find('textarea.page-title').setValue('Seeds')
+    await wrapper!.find('textarea.page-title').trigger('keydown', { key: 'Enter' })
+    for (let i = 0; i < 20 && !wrapper!.find('h1.page-title').exists(); i++) await settle()
+    expect(wrapper!.find('h1.page-title').text()).toBe('Seeds')
+    const stored = () => files(server).filter(r => String(r.body).includes('title: "Seeds"'))
+    for (let i = 0; i < 40 && stored().length === 0; i++) await settle()
+    expect(stored()).toHaveLength(1)
+  })
+
+  describe('a title that changes in another app while the page is open (THU-1437)', () => {
+    const titled = (plan: string, title: string) => `<${plan}> <http://purl.org/dc/terms/conformsTo> <${DOCUMENT}> ; <http://purl.org/dc/terms/title> "${title}" .`
+    const listed = async (title: string) => {
+      for (let i = 0; i < 100 && !wrapper!.findAll('.page-link').some(link => link.text() === title); i++) await settle()
+      expect(wrapper!.findAll('.page-link').map(link => link.text())).toContain(title)
+    }
+    const field = () => wrapper!.find('textarea.page-title')
+
+    it('stays when the person was in the field, typed nothing and pressed Esc', async () => {
+      const { server, plan } = await openGarden(40)
+      await wrapper!.find('h1.page-title').trigger('click')
+      await settle()
+      server.meta(plan, titled(plan, 'Beds for spring'))
+      await listed('Beds for spring')
+      expect((field().element as HTMLTextAreaElement).value).toBe('Beds for spring')
+      await field().trigger('keydown', { key: 'Escape' })
+      for (let i = 0; i < 20; i++) await settle()
+      expect(wrapper!.find('h1.page-title').text()).toBe('Beds for spring')
+      expect(writes(server)).toEqual([])
+    })
+
+    it('shows on a page that began blank', async () => {
+      const { server, plan } = await openGarden(40)
+      await wrapper!.find('.folio-add').trigger('click')
+      for (let i = 0; i < 40 && wrapper!.findComponent(Editor).vm.view()?.state.doc.textContent !== ''; i++) await settle()
+      wrapper!.findComponent(Editor).vm.focus()
+      const view = wrapper!.findComponent(Editor).vm.view()!
+      view.dispatch(view.state.tr.insertText('Words first'))
+      const made = () => [...server.resources.keys()].find(iri => iri !== plan && server.body(iri).includes('Words first'))
+      for (let i = 0; i < 100 && (made() === undefined || wrapper!.find('.save-state').text() !== 'Saved'); i++) await settle()
+      expect(field().exists()).toBe(true)
+      server.meta(made()!, titled(made()!, 'Given elsewhere'))
+      await listed('Given elsewhere')
+      expect(field().exists()).toBe(false)
+      expect(wrapper!.find('h1.page-title').text()).toBe('Given elsewhere')
+    })
+  })
+
+  it('starts Rename empty on a page without a title', async () => {
+    await openNew()
+    for (let i = 0; i < 40 && wrapper!.findComponent(Editor).vm.view() === undefined; i++) await settle()
+    const view = wrapper!.findComponent(Editor).vm.view()!
+    view.dispatch(view.state.tr.insertText('Words'))
+    await settle()
+    await wrapper!.find('.more .icon-button').trigger('click')
+    await wrapper!.findAll('[role=menuitem]').find(item => item.text() === 'Rename')!.trigger('click')
+    await settle()
+    expect((wrapper!.find('textarea.page-title').element as HTMLTextAreaElement).value).toBe('')
+  })
+
   it('on a phone, shows the new page when New page is pressed in the empty state', async () => {
     onPhone()
     await openNew()
@@ -1413,6 +1491,27 @@ describe('Folio Docs', () => {
       expect(line.classes()).toContain('todo-plain')
       expect(line.find('.todo-not-yet').text()).toBe('Not in Tasks yet')
       expect(writes(server)).toEqual([])
+    })
+
+    it.each(['New page', 'another page', 'another page and back'])('adds a line the person was in when they pressed %s, and links it on the page they left', async (way) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { server } = await openGarden()
+      await openPage('Shed checklist')
+      const page = [...server.resources.keys()].find(iri => server.body(`${iri}/meta`).includes('"Shed checklist"'))!
+      wrapper!.findComponent(Editor).vm.focus()
+      caretAfter('Measure the roof')
+      type(' and the gutter')
+      if (way === 'New page') await wrapper!.find('.folio-add').trigger('click')
+      else await wrapper!.findAll('.page-link').find(b => b.text() === 'Garden plan for spring')!.trigger('click')
+      if (way === 'another page and back') await openPage('Shed checklist')
+      const added = () => [...server.resources.keys()].find(iri => !iri.endsWith('/meta') && server.body(iri).includes('Measure the roof and the gutter') && server.body(iri).includes('actionStatus'))
+      for (let i = 0; i < 60 && (added() === undefined || !server.body(`${page}/meta`).includes(added()!)); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(added()).toBeDefined()
+      expect(server.body(page)).toContain(`[Measure the roof and the gutter](${added()})`)
+      expect(server.body(`${page}/meta`)).toContain(added()!)
     })
 
     it('adds a line the person changed to the Folio Tasks Inbox, links the line to it, and mentions it', async () => {

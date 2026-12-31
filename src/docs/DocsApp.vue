@@ -45,7 +45,7 @@ import type { Merged, Offer } from './merge'
 import { hasWords, joined, merge, unseen, withOthers } from './merge'
 import { HOME, IMAGE } from './vocab'
 import type { Suggestion } from './suggestions'
-import { lineChanges, lineTodos } from './todolines'
+import { lineChanges, lineTodos, linkedLine } from './todolines'
 import './docs.css'
 
 const props = defineProps<{
@@ -291,11 +291,14 @@ const goOnWith = recents('home')
 
 function open(p: Page) {
   if (!isBlank(p)) recent.touch(p.key)
+  // A to-do line they were in is left now: its editor goes away.
+  editorOfPage()?.leaveLine()
   saveNow()
   leaveUnsaved()
   renaming.value = false
   titleDraft.value = p.details.title ?? ''
   titleTyped = false
+  titleTouched = false
   begun.value = isBlank(p) ? p.key : undefined
   phonePane.value = 'main'
   note.value = undefined
@@ -337,6 +340,20 @@ function changed(markdown: string) {
   wrote.value = true
   if (timer !== undefined) clearTimeout(timer)
   timer = setTimeout(saveNow, 700)
+}
+
+/**
+ * The first words on a blank page make it at once. The Markdown comes at a pause (`changed`), and a page that is made
+ * only when the tab goes away is not on this device in time (THU-1437).
+ */
+function firstWords() {
+  if (page.value === undefined || !isBlank(page.value) || !editorOfPage()?.text()?.trim()) return
+  try {
+    begin()
+  }
+  catch (error) {
+    failed(error, 'add the page')
+  }
 }
 
 function saveNow() {
@@ -699,6 +716,7 @@ function typedTodo(text: string, line: string) {
 /** The to-dos on their way to Folio Tasks, whose lines have no link yet. */
 const addingTodos = new Set<Promise<void>>()
 async function addTyped(text: string, line: string) {
+  const [from, turn] = [page.value, generation.value]
   try {
     const iri = await library.addTodo(text)
     if (iri === undefined) {
@@ -706,6 +724,7 @@ async function addTyped(text: string, line: string) {
       note.value = 'Folio could not add the to-do to Folio Tasks. Connect Docs again in Hypersona to allow it.'
       return
     }
+    if (from !== undefined && turn !== generation.value) linkLeft(from, text, iri)
     const now = editor.value?.linkLine(line, iri)
     if (now !== undefined && now !== text.trim()) library.renameTodo(iri, now)
     const href = tasksHref()
@@ -715,6 +734,20 @@ async function addTyped(text: string, line: string) {
     editor.value?.forgetLine(line)
     failed(error, 'add the to-do to Folio Tasks')
   }
+}
+
+/** Links the line of a page the person left before its to-do was there. */
+function linkLeft(from: Page, text: string, iri: string) {
+  const open = page.value?.key === from.key
+  const now = open ? editorOfPage()?.text() : state.pages.some(each => each.key === from.key) ? library.read(from).markdown : undefined
+  const linked = now === undefined ? undefined : linkedLine(now, text, iri, isTodo)
+  if (linked === undefined) return
+  if (open) {
+    editorOfPage()!.become(linked, false)
+    return
+  }
+  library.save(from, linked)
+  library.linkTodo(from, iri, true)
 }
 
 /** How long a link waits for what the person just did to be stored, in ms, before it opens all the same. */
@@ -891,10 +924,12 @@ const finder: Finder = (query) => {
 const titleField = ref<HTMLTextAreaElement | null>()
 /** The title is a field while the person types in it, and on a page that has none yet. */
 const titling = computed(() => renaming.value || (page.value !== undefined && (page.value.key === begun.value || (page.value.details.title === undefined && page.value.title === NO_TITLE))))
-/** What the title was when the person began to type, for Esc. */
+/** What the title was when the person went to it, for Esc. */
 let titleWas: string | undefined
 /** True while the field has something that is not stored yet. */
 let titleTyped = false
+/** True once the person typed in the field, until they leave it. */
+let titleTouched = false
 let titleTimer: ReturnType<typeof setTimeout> | undefined
 
 /** The field is as high as its text, so a long title goes on over the next line as it does on the page. */
@@ -915,10 +950,9 @@ function startRename(event?: MouseEvent) {
   // A title that was selected, to copy it, stays as it is.
   if (page.value === undefined || (event !== undefined && document.getSelection()?.isCollapsed === false)) return
   const spot = event === undefined ? undefined : document.caretPositionFromPoint?.(event.clientX, event.clientY)
-  titleDraft.value = page.value.title
-  titleWas = page.value.title
-  titleTyped = false
-  renaming.value = true
+  // A page without a title shows `New page`, or its first heading. Only the heading is a title to go on from.
+  titleDraft.value = page.value.details.title ?? (page.value.title === NO_TITLE ? '' : page.value.title)
+  toTitle()
   // The title field takes the focus as it opens, the person just asked to rename.
   void nextTick(() => {
     const at = spot?.offsetNode.nodeType === Node.TEXT_NODE ? spot.offset : titleDraft.value.length
@@ -927,17 +961,37 @@ function startRename(event?: MouseEvent) {
   })
 }
 
+/** The person is in the title: it stays a field until they leave it, also once the page has a title. */
+function toTitle() {
+  if (renaming.value) return
+  titleWas = titleDraft.value
+  titleTyped = false
+  titleTouched = false
+  renaming.value = true
+}
+
+// A title given on another device, or in another app, shows. What the person typed in the field themselves stays.
+watch(() => page.value?.details.title, (title) => {
+  if (title === undefined || titleTouched) return
+  titleDraft.value = title
+  titleWas = title
+  if (!renaming.value) begun.value = undefined
+})
+
 function titleChanged() {
   // A title is one line, also when lines are pasted in it.
   titleDraft.value = titleDraft.value.replace(/[\r\n]+/g, ' ')
   titleTyped = true
-  clearTimeout(titleTimer)
-  titleTimer = setTimeout(saveTitle, 700)
+  titleTouched = true
+  // The first letter makes a blank page. After that the title is stored while the person types on, not only at a pause.
+  if (page.value !== undefined && isBlank(page.value)) saveTitle()
+  else titleTimer ??= setTimeout(saveTitle, 700)
 }
 
 /** Stores the title that was typed. An empty one leaves the page the title it has. */
 function saveTitle() {
   clearTimeout(titleTimer)
+  titleTimer = undefined
   const p = page.value
   const title = titleDraft.value.trim()
   if (p === undefined || !titleTyped) return
@@ -956,6 +1010,7 @@ function saveTitle() {
 function endTitle() {
   saveTitle()
   renaming.value = false
+  titleTouched = false
   if (page.value?.details.title !== undefined) begun.value = undefined
 }
 
@@ -963,7 +1018,8 @@ function endTitle() {
 function fromTitle(event: KeyboardEvent) {
   if (event.isComposing) return
   if (event.key === 'Escape') {
-    if (renaming.value && titleWas !== undefined) {
+    // Nothing typed is nothing to take back: the title can have changed elsewhere meanwhile.
+    if (titleTouched && titleWas) {
       titleDraft.value = titleWas
       titleTyped = true
     }
@@ -1369,7 +1425,7 @@ watch(() => state.suggestions, (list) => {
           <h1 v-if="!titling" class="page-title" @click="startRename">
             {{ page.title }}
           </h1>
-          <textarea v-else ref="titleField" v-model="titleDraft" class="page-title editing" rows="1" aria-label="Page title" :placeholder="NO_TITLE" @input="titleChanged" @keydown="fromTitle" @blur="endTitle" />
+          <textarea v-else ref="titleField" v-model="titleDraft" class="page-title editing" rows="1" aria-label="Page title" :placeholder="NO_TITLE" @focus="toTitle" @input="titleChanged" @keydown="fromTitle" @blur="endTitle" />
           <dl v-if="hasProperties" class="properties">
             <template v-if="mentioned.length > 0">
               <dt><span class="prop-icon people" aria-hidden="true" />People</dt>
@@ -1409,6 +1465,7 @@ watch(() => state.suggestions, (list) => {
             :base="client.base"
             @ready="editorReady"
             @change="changed"
+            @words="firstWords"
             @typed-todo="typedTodo"
             @tick="tick"
             @todo-menu="openLineMenu"
