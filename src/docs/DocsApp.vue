@@ -398,7 +398,7 @@ function bringBack() {
   if (current === undefined || page === undefined || now === undefined || putBack.has(current.page.key)) return
   const [name, words] = left.all().find(([name]) => pageLeft(name)?.key === current.page.key) ?? []
   if (name === undefined || words === undefined) return
-  const from = words.from.map(page.normal)
+  const from = words.from.map(text => page.normal(text))
   const mine = page.normal(words.mine)
   if (now !== mine && from.includes(now)) {
     putBack.set(current.page.key, name)

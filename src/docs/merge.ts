@@ -287,7 +287,7 @@ export function withOthers(markdown: string, offer: Offer): string {
 }
 
 /** The words of a block as a person reads them: a to-do line that became a link says the same. */
-const said = (text: string) => text.replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+const said = (text: string) => text.replaceAll(/\[([^[\]]*)\]\([^()]*\)/g, '$1')
 
 /**
  * What was typed (from `base` to `typed`) that the page as it is now does not say, each with the block it belongs
