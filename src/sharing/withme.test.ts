@@ -345,6 +345,47 @@ describe('a collection shared whole', () => {
     ] }] })))
     await shared.refresh()
     expect(shared.entries.map(entry => [entry.key, entry.kind])).toEqual([[list, 'list'], [empty, 'list']])
+
+    // An empty folder is not kept as a list: once pages come into it, it is left out.
+    fixture.server.file(empty, '# Notes', 'text/markdown')
+    await shared.refresh()
+    expect(shared.entries.map(entry => [entry.key, entry.kind])).toEqual([[list, 'list']])
+  })
+
+  it('decides from the listing alone for pictures and for members that name the to-do class', async () => {
+    const fixture = garden()
+    const png = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+    const pictures = fixture.server.folder(fixture.server.root, 'Pictures')
+    for (let i = 0; i < 12; i++) fixture.server.resources.get(fixture.server.file(pictures, png, 'image/png'))!.classes = [`${DOCS}SlideImage`]
+    const named = fixture.server.folder(fixture.server.root, 'Named')
+    fixture.server.resources.get(fixture.server.file(named, '{}', 'application/ld+json'))!.classes = ['https://schema.org/Action']
+    const asked: string[] = []
+    const shared = new SharedWithYou(sources(fixture.server, async () => ({ permission: true, shared: [{ storage: STORAGE, things: [
+      { scope: 'collection', collection: pictures },
+      { scope: 'collection', collection: named },
+    ] }] }), { visitOf: () => visiting(async (input, init) => {
+      asked.push(`${init?.method ?? 'GET'} ${String(input instanceof Request ? input.url : input)}`)
+      return fixture.server.fetch(input, init)
+    }) }))
+    await shared.refresh()
+    expect(shared.entries.map(entry => [entry.key, entry.kind])).toEqual([[named, 'list']])
+    expect(asked.filter(line => !line.includes(pictures) && !line.includes(named))).toEqual([])
+    expect(asked.filter(line => line.startsWith('GET'))).toHaveLength(2)
+  })
+
+  it('asks nothing more of the other storage after forget() during the list read', async () => {
+    const fixture = garden()
+    const list = fixture.server.resources.get(fixture.todos[0]!)!.parent!
+    let answer!: (value: SharedWithMe) => void
+    const visitOf = vi.fn(() => visiting(fixture.server.fetch))
+    const shared = new SharedWithYou(sources(fixture.server, () => new Promise(resolve => answer = resolve), { visitOf }))
+    const reading = shared.refresh()
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    shared.forget()
+    answer({ permission: true, shared: [{ storage: STORAGE, things: [{ scope: 'collection', collection: list }] }] })
+    await reading
+    expect(visitOf).not.toHaveBeenCalled()
+    expect(shared.state.list).toEqual({ state: 'loading' })
   })
 })
 

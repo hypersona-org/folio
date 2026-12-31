@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import type { Client, OAuthSession, SharedThing, SharedWithMe } from '@hypersona-org/sdk'
+import type { Client, Member, OAuthSession, SharedThing, SharedWithMe } from '@hypersona-org/sdk'
 import { LwsError, OAuthError, bearerFetch, createClient } from '@hypersona-org/sdk'
 import type { Page } from '@/docs/library'
 import type { LinkedTodo } from '@/docs/links'
@@ -157,6 +157,12 @@ export function nameOf(entry: SharedEntry): string {
 /** The to-do class: a member of a collection shared whole with one of these makes it a list. */
 const ACTION = 'https://schema.org/Action'
 
+/** Data in a listing that names no class of its own, so only reading it tells whether it is a to-do. */
+function untyped(member: Member): boolean {
+  const format = member.format?.split(';')[0]?.trim()
+  return (format === 'application/ld+json' || format === 'text/turtle') && member.type.every(type => kindName(type) === undefined)
+}
+
 /** A refusal that means the share, or Folio's right to see it, has ended. */
 function ended(error: unknown): boolean {
   if (error instanceof NoLongerShared) return true
@@ -230,22 +236,32 @@ export class SharedWithYou {
    * What a collection shared whole holds: a list when a document in it is a to-do, or when it is empty (Folio shares
    * lists that way, and a new one has nothing in it yet); left out when it holds only other things, such as pages.
    */
-  private async whole(storage: string, collection: string): Promise<void> {
-    if (this.wholes.has(collection)) return
+  private async whole(mine: number, storage: string, collection: string): Promise<SharedKind | undefined> {
+    if (this.wholes.has(collection)) return this.wholes.get(collection)
+    if (mine !== this.generation) return undefined
     try {
       const { client } = this.visit(storage)
       const members = (await client.lws.list(collection)).flatMap(page => page.items)
-      if (members.length === 0 || members.some(member => member.type.includes(ACTION))) {
-        this.wholes.set(collection, 'list')
-        return
-      }
-      // A listing need not name a document's own class: read the to-dos in it, which skips what is not one.
+      if (mine !== this.generation) return undefined
+      // An empty folder is a new list, but only for now: what comes into it later decides, so it is not kept.
+      if (members.length === 0) return 'list'
+      if (members.some(member => member.type.some(type => type === ACTION || kindName(type) === 'todo#Todo'))) return this.keep(collection, 'list')
+      // The listing names what each member is. Only data that names no class of its own may still be a to-do: read
+      // the to-dos then, and never for pictures, pages or other files, which would be downloaded whole.
+      if (!members.some(untyped)) return this.keep(collection, undefined)
       const todos = await (await client.shape(todoShape, { anywhere: true })).in(collection).list()
-      this.wholes.set(collection, todos.length > 0 ? 'list' : undefined)
+      if (mine !== this.generation) return undefined
+      return this.keep(collection, todos.length > 0 ? 'list' : undefined)
     }
     catch {
       // Not readable now: left out of this read, asked again on the next.
+      return undefined
     }
+  }
+
+  private keep(collection: string, kind: SharedKind | undefined): SharedKind | undefined {
+    this.wholes.set(collection, kind)
+    return kind
   }
 
   private async read(): Promise<void> {
@@ -257,11 +273,16 @@ export class SharedWithYou {
       }
       else {
         const shared = await this.sources.read()
+        // A forget() while the list was read wins: nothing more is asked of anyone's storage.
+        if (mine !== this.generation) return
+        const kinds = new Map<string, SharedKind | undefined>()
         if (shared.permission) {
           await Promise.all(shared.shared.flatMap(from => from.things.flatMap(thing =>
-            thing.scope === 'collection' && thing.kinds === undefined ? [this.whole(from.storage, thing.collection)] : [])))
+            thing.scope === 'collection' && thing.kinds === undefined
+              ? [this.whole(mine, from.storage, thing.collection).then(kind => void kinds.set(thing.collection, kind))]
+              : [])))
         }
-        next = shared.permission ? { state: 'ready', entries: entriesOf(shared, collection => this.wholes.get(collection)) } : { state: 'off', turnOn: this.sources.turnOn }
+        next = shared.permission ? { state: 'ready', entries: entriesOf(shared, collection => kinds.get(collection)) } : { state: 'off', turnOn: this.sources.turnOn }
       }
     }
     catch (error) {

@@ -35,6 +35,8 @@ interface Stored {
   version: number
   modified: number
   conformsTo: string[]
+  /** The classes the server indexed for it, which a listing names beside its LWS type. */
+  classes?: string[]
 }
 
 export class StandIn {
@@ -185,7 +187,7 @@ export class StandIn {
     if (stored.kind === 'container') return { id: iri, type: ['Container'], modified: String(stored.modified) }
     // As the server lists a data resource: its media type and size per representation.
     const representations = stored.mediaType === '' ? [] : [{ format: stored.mediaType, size: typeof stored.body === 'string' ? new TextEncoder().encode(stored.body).length : stored.body.size }]
-    return { id: iri, type: ['DataResource'], ...(representations.length > 0 ? { representations } : {}), modified: String(stored.modified) }
+    return { id: iri, type: ['DataResource', ...(stored.classes ?? [])], ...(representations.length > 0 ? { representations } : {}), modified: String(stored.modified) }
   }
 
   /** Changes whenever a member is added, changed or removed. */
