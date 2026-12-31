@@ -3,12 +3,6 @@ import Icon from './Icon.vue'
 import FolioMark from '@/suite/FolioMark.vue'
 
 /** The Folio frame with placeholder rows, while Folio Tasks finishes connecting and has no notebook yet. */
-const SMART: { name: string, icon: 'inbox' | 'star' | 'today' | 'calendar' }[] = [
-  { name: 'Inbox', icon: 'inbox' },
-  { name: 'Starred', icon: 'star' },
-  { name: 'Today', icon: 'today' },
-  { name: 'This week', icon: 'calendar' },
-]
 const ROWS: [number, number][] = [[180, 70], [240, 110], [130, 0], [200, 60], [160, 90], [220, 0]]
 const LISTS = [150, 110, 130]
 </script>
@@ -30,9 +24,9 @@ const LISTS = [150, 110, 130]
         Pages
       </p>
       <ul class="lists folio-pages">
-        <li v-for="smart in SMART" :key="smart.name" class="list-item folio-nav">
-          <Icon :name="smart.icon" :size="16" />
-          <span class="list-name folio-nav-name">{{ smart.name }}</span>
+        <li class="list-item folio-nav">
+          <Icon name="inbox" :size="16" />
+          <span class="list-name folio-nav-name">Inbox</span>
         </li>
       </ul>
       <ul class="lists folio-pages">
@@ -46,9 +40,11 @@ const LISTS = [150, 110, 130]
       <header class="folio-top" />
       <div class="board view-list skeleton" role="status" aria-label="Opening Folio Tasks">
         <main class="todos" aria-hidden="true">
-          <div class="page plain">
-            <h1><Icon name="inbox" :size="30" class="page-smart" />Inbox</h1>
-            <p class="page-summary" />
+          <div class="page">
+            <h1>To-dos</h1>
+            <p class="page-summary">
+              The same to-dos as on your pages and in Recall.
+            </p>
           </div>
           <ul class="rows">
             <li v-for="[title, second] in ROWS" :key="title" class="placeholder-row">

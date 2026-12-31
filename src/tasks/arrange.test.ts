@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Item } from '@/notebook'
-import { arrange, calendarMonth, dueOn, thisWeek } from './arrange'
+import { arrange, buckets, calendarMonth, detailFor, dueOn, dueWithin } from './arrange'
 
 const NOW = new Date(2026, 10, 20, 9, 30) // Friday 20 November 2026, local
 
@@ -23,7 +23,7 @@ describe('arrange', () => {
   ]
   const names = (list: Item[]) => list.map(each => each.entity.data.name)
 
-  it('puts the newest first by default', () => {
+  it('puts the newest first', () => {
     expect(names(arrange(items, 'all', 'newest'))).toEqual(['Buy roofing felt', 'Dig over bed 2', 'plant the garlic', 'Order seed potatoes'])
   })
 
@@ -62,25 +62,46 @@ describe('calendarMonth', () => {
   })
 })
 
-describe('thisWeek', () => {
-  it('shows late, seven days and no date', () => {
-    const groups = thisWeek([
+describe('buckets', () => {
+  it('groups what is still to do by when it is due, in the order given, and leaves empty groups out', () => {
+    const groups = buckets([
+      item('next thursday', { due: day(10, 26) }),
       item('late', { due: day(10, 18) }),
       item('late but done', { due: day(10, 18), actionStatus: 'CompletedActionStatus' }),
-      item('today', { due: day(10, 20) }),
-      item('next thursday', { due: day(10, 26) }),
-      item('too far', { due: day(10, 27) }),
+      item('tomorrow', { due: day(10, 21) }),
+      item('a week from now', { due: day(10, 27) }),
       item('undated'),
     ], NOW)
-    expect(groups.map(group => group.key)).toEqual(['late', '2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', 'none'])
-    expect(groups[0]!.items.map(each => each.key)).toEqual(['late'])
-    expect(groups[1]!.name).toMatch(/^Today · Friday 20 Nov/)
-    expect(groups[7]!.items.map(each => each.key)).toEqual(['next thursday'])
-    expect(groups[8]!.items.map(each => each.key)).toEqual(['undated'])
+    expect(groups.map(group => [group.name, group.items.map(each => each.key)])).toEqual([
+      ['Late', ['late']],
+      ['This week', ['next thursday', 'tomorrow']],
+      ['Later', ['a week from now']],
+      ['No day', ['undated']],
+    ])
+    expect(buckets([item('today', { due: day(10, 20) })], NOW).map(group => group.name)).toEqual(['Today'])
+  })
+})
+
+describe('dueWithin', () => {
+  const items = [
+    item('late', { due: day(10, 18) }),
+    item('late but done', { due: day(10, 18), actionStatus: 'CompletedActionStatus' }),
+    item('today', { due: day(10, 20) }),
+    item('next thursday', { due: day(10, 26) }),
+    item('a week from now', { due: day(10, 27) }),
+    item('undated'),
+  ]
+
+  it('keeps what is still to do by today, or within the coming week', () => {
+    expect(dueWithin(items, 'late', NOW).map(each => each.key)).toEqual(['late', 'today'])
+    expect(dueWithin(items, 'week', NOW).map(each => each.key)).toEqual(['late', 'today', 'next thursday'])
+    expect(dueWithin(items, 'any', NOW)).toHaveLength(6)
   })
 
-  it('leaves out the late group when nothing is late', () => {
-    expect(thisWeek([], NOW)[0]!.key).toBe('2026-11-20')
+  it('gives a new to-do what it needs to show among them', () => {
+    expect(detailFor('all', 'any', NOW)).toEqual({})
+    expect(detailFor('starred', 'week', NOW)).toEqual({ due: day(10, 20), starred: true })
+    expect(detailFor('dated', 'any', NOW)).toEqual({ due: day(10, 20) })
   })
 })
 

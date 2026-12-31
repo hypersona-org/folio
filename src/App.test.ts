@@ -92,6 +92,18 @@ async function note(board: VueWrapper): Promise<EditorView> {
 }
 
 const row = (board: VueWrapper, name: string) => board.findAll('.todo-row').find(each => each.get('.row-title').text() === name)!
+/** The name of the page, without the little picture of a list in front of it. */
+const heading = (board: VueWrapper) => board.get('.todos h1').text().replace(/^\p{Extended_Pictographic}\uFE0F?/u, '')
+
+/** Picks a line of one of the menus above the to-dos. */
+async function pick(board: VueWrapper, menu: '.list-pick' | '.when-pick' | '.show-pick', line: string) {
+  await board.get(menu).trigger('click')
+  const found = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')].find(each => each.textContent.trim() === line)
+  await until(() => found() !== undefined, `${line} in the menu`)
+  found()!.click()
+  await until(() => found() === undefined, 'the menu to close')
+}
+
 const names = (board: VueWrapper) => board.findAll('.todo-row .row-title').map(each => each.text())
 
 beforeEach(() => {
@@ -208,7 +220,7 @@ describe('Connect', () => {
     expect(window.location.search).toBe('')
     expect(board.get('.persona-switch-name').text()).toBe('Personal')
     expect(board.get('.persona-switch-state').text()).toBe('Persona')
-    expect(board.get('.todos h1').text()).toBe('Inbox')
+    expect(heading(board)).toBe('To-dos')
     expect(board.get('.empty h2').text()).toBe('No to-dos yet')
   })
 
@@ -349,14 +361,14 @@ describe('To-dos', () => {
     expect(HOME).toBe('To-dos')
   })
 
-  it('ticks a to-do off and brings it back from the Completed line', async () => {
+  it('ticks a to-do off and brings it back from the Done line', async () => {
     const board = await connected()
     await add(board, 'Lemons')
     await add(board, 'Coffee beans')
     await row(board, 'Lemons').get('.tick').trigger('click')
     await until(() => board.find('.completed').exists())
     expect(names(board)).toEqual(['Coffee beans'])
-    expect(board.get('.completed').text()).toContain('Completed')
+    expect(board.get('.completed').text()).toContain('Done')
     expect(board.get('.completed-count').text()).toBe('1')
     await board.get('.completed').trigger('click')
     expect(names(board)).toEqual(['Coffee beans', 'Lemons'])
@@ -366,16 +378,20 @@ describe('To-dos', () => {
     expect(names(board)).toEqual(['Coffee beans', 'Lemons'])
   })
 
-  it('stars a to-do and lists it under Starred', async () => {
+  it('stars a to-do and shows only the starred ones', async () => {
     const board = await connected()
     await add(board, 'Coffee beans')
     await row(board, 'Coffee beans').get('.star').trigger('click')
     await until(() => row(board, 'Coffee beans').get('.star').classes().includes('on'))
-    await board.findAll('.list-item')[1]!.trigger('click')
-    expect(board.get('.todos h1').text()).toBe('Starred')
-    expect(names(board)).toEqual(['Coffee beans'])
     await add(board, 'Olive oil')
-    expect(row(board, 'Olive oil').get('.star').classes()).toContain('on')
+    await pick(board, '.show-pick', 'Starred')
+    expect(names(board)).toEqual(['Coffee beans'])
+    expect(board.get('.show-pick').text()).toBe('Starred')
+    await add(board, 'Lemons')
+    expect(row(board, 'Lemons').get('.star').classes()).toContain('on')
+    await board.get('.view-clear').trigger('click')
+    expect(names(board).sort()).toEqual(['Coffee beans', 'Lemons', 'Olive oil'])
+    expect(board.find('.view-clear').exists()).toBe(false)
   })
 
   it('makes a list and keeps its to-dos apart from the Inbox', async () => {
@@ -384,7 +400,7 @@ describe('To-dos', () => {
     await board.get('.new-list').trigger('click')
     await board.get('.new-list-form input').setValue('Groceries')
     await board.get('.new-list-form').trigger('submit')
-    await until(() => board.get('.todos h1').text() === 'Groceries')
+    await until(() => heading(board) === 'Groceries')
     expect(names(board)).toEqual([])
     await add(board, 'Fresh basil for Sunday')
     const lists = board.findAll('.lists')[1]!.findAll('.list-item')
@@ -403,7 +419,7 @@ describe('To-dos', () => {
     await board.get('.new-list').trigger('click')
     await board.get('.new-list-form input').setValue('Garden tasks')
     await board.get('.new-list-form').trigger('submit')
-    await until(() => board.get('.todos h1').text() === 'Garden tasks')
+    await until(() => heading(board) === 'Garden tasks')
     await until(() => board.find('.share-button:not([disabled])').exists(), 'Share to be on')
     await board.get('.phone-bar button[aria-label="More"]').trigger('click')
     const share = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(each => each.textContent.trim() === 'Share')
@@ -431,14 +447,54 @@ describe('To-dos', () => {
     expect(board.findAll('.lists')[1]!.findAll('.list-item')).toHaveLength(0)
   })
 
-  it('puts a to-do added under Today on today', async () => {
+  it('reads the day at the end of the line, says it before it is added, and leaves it in the name when asked', async () => {
     const board = await connected()
-    await board.findAll('.list-item')[2]!.trigger('click')
+    await board.get('.add-bar input').setValue('Call the plumber today')
+    expect(board.get('.add-day').text()).toBe('Today')
+    await board.get('.add-bar').trigger('submit')
+    await until(() => names(board).includes('Call the plumber'), 'the to-do without its day')
+    expect(row(board, 'Call the plumber').get('.row-when').text()).toBe('Today')
+    expect(board.get('.bucket.today').findAll('.row-title').map(each => each.text())).toEqual(['Call the plumber'])
+
+    await board.get('.add-bar input').setValue('Finish the crossword today')
+    await board.get('.add-day').trigger('click')
+    expect(board.find('.add-day').exists()).toBe(false)
+    await board.get('.add-bar').trigger('submit')
+    await until(() => names(board).includes('Finish the crossword today'), 'the name as it was typed')
+    expect(row(board, 'Finish the crossword today').find('.row-when').exists()).toBe(false)
+  })
+
+  it('shows what is due today or this week, and gives a to-do added there that day', async () => {
+    const board = await connected()
+    await add(board, 'Some day')
+    await pick(board, '.when-pick', 'Up to today')
+    expect(names(board)).toEqual([])
     await add(board, 'Call the plumber')
-    expect(row(board, 'Call the plumber').get('.row-meta').text()).toBe('Today')
-    await board.findAll('.list-item')[3]!.trigger('click')
-    expect(board.get('.todos h1').text()).toBe('This week')
+    expect(row(board, 'Call the plumber').get('.row-when').text()).toBe('Today')
+    await pick(board, '.when-pick', 'This week')
     expect(names(board)).toEqual(['Call the plumber'])
+    await board.get('.view-clear').trigger('click')
+    expect(names(board)).toEqual(['Call the plumber', 'Some day'])
+  })
+
+  it('shows the to-dos of every list at first, each with its list, and one list from the menu', async () => {
+    const board = await connected()
+    await add(board, 'In the inbox')
+    await board.get('.new-list').trigger('click')
+    await board.get('.new-list-form input').setValue('Groceries')
+    await board.get('.new-list-form').trigger('submit')
+    await until(() => heading(board) === 'Groceries')
+    await add(board, 'Lemons')
+    expect(row(board, 'Lemons').find('.from-list').exists()).toBe(false)
+    await pick(board, '.list-pick', 'All lists')
+    expect(heading(board)).toBe('To-dos')
+    expect(names(board).sort()).toEqual(['In the inbox', 'Lemons'])
+    expect(row(board, 'Lemons').text()).toContain('Groceries')
+    await pick(board, '.list-pick', 'Inbox')
+    expect(names(board)).toEqual(['In the inbox'])
+    // The place itself in the sidebar goes back to all of them.
+    await board.findAll('.folio-side .folio-nav').find(each => each.text().startsWith('To-dos'))!.trigger('click')
+    expect(heading(board)).toBe('To-dos')
   })
 })
 
@@ -474,10 +530,10 @@ describe('One to-do', () => {
     const value = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`
     await board.get('.date-field').trigger('click')
     await board.get('.date-field').setValue(value)
-    await until(() => row(board, 'Basil').find('.row-meta').exists())
-    expect(row(board, 'Basil').get('.row-meta').text()).toBe('Tomorrow')
+    await until(() => row(board, 'Basil').find('.row-when').exists())
+    expect(row(board, 'Basil').get('.row-when').text()).toBe('Tomorrow')
     await board.get('.field .clear').trigger('click')
-    await until(() => !row(board, 'Basil').find('.row-meta').exists())
+    await until(() => !row(board, 'Basil').find('.row-when').exists())
   })
 
   it('gives a to-do tags, each once, and takes one off again', async () => {
@@ -770,7 +826,7 @@ describe('One to-do', () => {
     await board.get('.folio-side .new-list').trigger('click')
     await board.get('.new-list-form input').setValue(title)
     await board.get('.new-list-form').trigger('submit')
-    await until(() => board.get('.todos h1').text() === title)
+    await until(() => heading(board) === title)
   }
 
   const option = (board: VueWrapper, text: string) => board.findAll('.list-picker .option').find(each => each.text().startsWith(text))!
@@ -871,6 +927,9 @@ describe('One to-do', () => {
 
   it('moves a to-do to a new list made from the picker, or to the Inbox', async () => {
     const board = await opened()
+    await board.findAll('.list-item')[0]!.trigger('click')
+    await row(board, 'Fresh basil for Sunday').get('.row-main').trigger('click')
+    await until(() => board.find('.detail').exists())
     await board.get('.list-value').trigger('click')
     expect(board.get('.list-picker .option').text()).toBe('InboxNow here')
     await board.get('.list-picker .option-new').trigger('click')
@@ -1444,12 +1503,12 @@ describe('Saving in the background', () => {
     const release = holdData()
     const board = open()
     await until(() => board.find('.board:not(.skeleton)').exists(), 'the board')
-    expect(board.get('.todos h1').text()).toBe('Inbox')
+    expect(heading(board)).toBe('To-dos')
     expect(board.findAll('.placeholder-row')).toHaveLength(6)
     expect(board.find('.list-placeholder').exists()).toBe(true)
     expect(board.find('.refresh-line').exists()).toBe(false)
     release()
-    await until(() => board.find('.empty').exists(), 'the empty Inbox')
+    await until(() => board.find('.empty').exists(), 'the empty page')
     expect(board.find('.placeholder-row').exists()).toBe(false)
   })
 
@@ -1494,7 +1553,7 @@ describe('Saving in the background', () => {
     await board.get('.folio-side .new-list').trigger('click')
     await board.get('.new-list-form input').setValue('Errands')
     await board.get('.new-list-form').trigger('submit')
-    await until(() => board.get('.todos h1').text() === 'Errands')
+    await until(() => heading(board) === 'Errands')
     await board.findAll('.list-item')[0]!.trigger('click')
     await add(board, 'Post the letter')
     await until(() => stored('Post the letter') !== undefined && !board.find('.row-mark').exists(), 'stored')
@@ -1555,7 +1614,7 @@ describe('The board', () => {
   const cards = (board: VueWrapper, name: string) => column(board, name).findAll('.todo-card .card-title').map(each => each.text())
 
   async function addCard(board: VueWrapper, name: string) {
-    await board.get('.new-button').trigger('click')
+    await column(board, 'Not started').get('.column-add').trigger('click')
     await board.get('.card-new input').setValue(name)
     await board.get('.card-new').trigger('submit')
     await until(() => cards(board, 'Not started').includes(name), `the card ${name}`)
@@ -1563,14 +1622,14 @@ describe('The board', () => {
 
   it('opens on the board, with one column per default status, each named once', async () => {
     const board = await connected()
-    expect(board.get('.view[aria-selected="true"]').text()).toBe('Board')
+    expect(board.get('.view[aria-pressed="true"]').text()).toBe('Board')
     expect(board.findAll('.band-name')).toEqual([])
-    expect(board.findAll('.column-head .tag').map(tag => tag.text())).toEqual(['Not started', 'In progress', 'Waiting', 'Done'])
+    expect(board.findAll('.column-name').map(name => name.text())).toEqual(['Not started', 'In progress', 'Waiting', 'Done'])
     await addCard(board, 'Order seed potatoes')
     await addCard(board, 'Plant the garlic')
     expect(cards(board, 'Not started')).toEqual(['Plant the garlic', 'Order seed potatoes'])
     expect(column(board, 'Not started').get('.column-count').text()).toBe('2')
-    expect(board.get('.page-summary').text()).toContain('2 to do')
+    expect(board.get('.page-summary').text()).toBe('The same to-dos as on your pages and in Recall.')
   })
 
   it('keeps the name field open after Enter, for the next to-do, until Esc or a press elsewhere', async () => {
@@ -1583,7 +1642,7 @@ describe('The board', () => {
     await until(() => cards(board, 'Not started').length === 2, 'both cards')
     await field.trigger('keydown', { key: 'Escape' })
     expect(board.find('.card-new').exists()).toBe(false)
-    await board.get('.new-button').trigger('click')
+    await column(board, 'Not started').get('.column-add').trigger('click')
     ;(board.get('.card-new input').element as HTMLInputElement).blur()
     await until(() => !board.find('.card-new').exists(), 'the field to close')
   })
@@ -1624,14 +1683,14 @@ describe('The board', () => {
     expect(board.get('.folio').classes()).toContain('phone-side')
     await board.get('.new-list-form input').setValue('Allotment')
     await board.get('.new-list-form').trigger('submit')
-    await until(() => board.get('.todos h1').text() === 'Allotment')
+    await until(() => heading(board) === 'Allotment')
     expect(board.get('.folio').classes()).toContain('phone-main')
   })
 
   it.each([
     ['the phone’s More menu', '.phone-bar button[aria-label="More"]'],
     ['the More menu of a wide screen', '.more-button'],
-    ['the menu next to New', '.new-more'],
+    ['the menu of the lists', '.list-pick'],
   ])('puts the cursor in the name of a new list from %s, not back on the button', async (_, trigger) => {
     const board = await connected()
     await board.get(trigger).trigger('click')
@@ -1644,35 +1703,22 @@ describe('The board', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Name of the new list')
   })
 
-  it('has a chip per status for a phone, which shows one status at a time, and New adds to the one that shows', async () => {
+  it('adds from the line above the board to the first status, with its day', async () => {
+    const board = await connected()
+    await board.get('.add-bar input').setValue('Mend the gate tomorrow')
+    await board.get('.add-bar').trigger('submit')
+    await until(() => cards(board, 'Not started').includes('Mend the gate'), 'the card in Not started')
+    expect(column(board, 'Not started').get('.due-chip').text()).toBe('Tomorrow')
+    expect((board.get('.add-bar input').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('shows every status side by side on a phone too, with cards that move', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 899px)', addEventListener: () => undefined, removeEventListener: () => undefined }))
     const board = await connected()
     await addCard(board, 'Order seed potatoes')
-    // One status shows at a time, so a card has no other column to go to and is not offered for dragging.
-    expect(board.get('.todo-card').classes()).not.toContain('movable')
-    const chips = () => board.findAll('.status-chip')
-    const chosen = () => board.findAll('.column.chosen').map(each => each.attributes('aria-label'))
-    expect(chips().map(chip => chip.text().replace(/\s+/g, ' '))).toEqual(['Not started 1', 'In progress 0', 'Waiting 0', 'Done 0'])
-    expect(chips().map(chip => chip.attributes('aria-pressed'))).toEqual(['true', 'false', 'false', 'false'])
-    expect(chosen()).toEqual(['Not started'])
-    await chips()[2]!.trigger('click')
-    expect(chosen()).toEqual(['Waiting'])
-    await board.get('.new-button').trigger('click')
-    await board.get('.card-new input').setValue('Ask about the shed')
-    await board.get('.card-new').trigger('submit')
-    await until(() => cards(board, 'Waiting').includes('Ask about the shed'), 'the card in Waiting')
-    expect(chips()[2]!.text().replace(/\s+/g, ' ')).toBe('Waiting 1')
-  })
-
-  it('starts a new to-do in the first status on a wide screen, whatever chip was picked while it was narrow', async () => {
-    const board = await connected()
-    await board.findAll('.status-chip')[2]!.trigger('click')
-    await board.get('.new-button').trigger('click')
-    await board.get('.card-new input').setValue('Mend the gate')
-    await board.get('.card-new').trigger('submit')
-    await until(() => cards(board, 'Not started').includes('Mend the gate'), 'the card in Not started')
-    expect(cards(board, 'Not started')).toContain('Mend the gate')
-    expect(cards(board, 'Waiting')).toEqual([])
+    expect(board.get('.todo-card').classes()).toContain('movable')
+    await dropCard(board, 'Order seed potatoes', 'Waiting')
+    await until(() => cards(board, 'Waiting').includes('Order seed potatoes'), 'the card in Waiting')
   })
 
   it('moves a card to Done when it is dropped there, and back with its tick', async () => {
@@ -1702,16 +1748,13 @@ describe('The board', () => {
     expect(card().get('[role="checkbox"]').attributes('aria-checked')).toBe('true')
   })
 
-  it('gives a list its own cover and icon, and the Inbox its small icon only', async () => {
+  it('gives a list its own icon, on its page and in the sidebar', async () => {
     const board = await connected()
-    expect(board.find('.page-cover').exists()).toBe(false)
-    expect(board.find('h1 .page-smart').exists()).toBe(true)
+    expect(board.find('.page-icon').exists()).toBe(false)
     await board.get('.new-list').trigger('click')
     await board.get('.new-list-form input').setValue('Garden tasks')
     await board.get('.new-list-form').trigger('submit')
-    expect(board.get('h1').text()).toBe('Garden tasks')
-    expect(board.find('h1 .page-smart').exists()).toBe(false)
-    expect(board.get('.page-cover img').attributes()).toMatchObject({ src: '/covers/garden.svg', alt: '' })
+    expect(heading(board)).toBe('Garden tasks')
     expect(board.get('.page-icon').text()).toBe('🌱')
     expect(board.get('.list-item.current .list-nav-icon').text()).toBe('🌱')
   })
@@ -1726,18 +1769,18 @@ describe('The board', () => {
 
   it('keeps the view the person chose for the next open', async () => {
     const board = await connected()
-    await board.findAll('.view')[1]!.trigger('mousedown', { button: 0 })
-    expect(board.find('.add-bar').exists()).toBe(true)
+    await board.findAll('.view')[1]!.trigger('click')
+    expect(board.find('.empty').exists()).toBe(true)
     expect(board.find('.columns').exists()).toBe(false)
     const again = open()
     await until(() => again.find('.board:not(.skeleton)').exists())
-    expect(again.get('.view[aria-selected="true"]').text()).toBe('List')
+    expect(again.get('.view[aria-pressed="true"]').text()).toBe('List')
   })
 
   it('shows to-dos on the calendar and dates one when it is dropped on a day', async () => {
     const board = await connected()
     await addCard(board, 'Plant the garlic')
-    await board.findAll('.view')[2]!.trigger('mousedown', { button: 0 })
+    await board.findAll('.view')[2]!.trigger('click')
     await until(() => board.find('.calendar').exists(), 'the calendar')
     expect(board.get('.calendar-undated .calendar-todo').text()).toBe('Plant the garlic')
     const day = board.findAll('.calendar-day:not(.outside)').find(each => each.get('.calendar-date').text() === '15')!
@@ -1752,16 +1795,22 @@ describe('The board', () => {
     expect(board.find('.calendar-undated').exists()).toBe(false)
   })
 
-  it('lists this week with the to-dos without a date last', async () => {
+  it('groups the list by when, and opens it for someone who last looked at the week', async () => {
+    window.localStorage.setItem('folio.tasks.view', 'week')
     const board = await connected()
-    await addCard(board, 'Borrow the long ladder')
-    await board.findAll('.view')[3]!.trigger('mousedown', { button: 0 })
-    await until(() => board.find('.week').exists(), 'the week')
-    const days = board.findAll('.week-day')
-    expect(days).toHaveLength(8)
-    expect(days[0]!.get('.week-name').text()).toMatch(/^Today · /)
-    expect(days[7]!.attributes('aria-label')).toBe('No date')
-    expect(days[7]!.text()).toContain('Borrow the long ladder')
+    expect(board.get('.view[aria-pressed="true"]').text()).toBe('List')
+    await add(board, 'Borrow the long ladder')
+    for (const line of ['Water the beans today', 'Mow the lawn in 3 days', 'Prune the roses in 5 weeks']) {
+      await board.get('.add-bar input').setValue(line)
+      await board.get('.add-bar').trigger('submit')
+    }
+    await until(() => names(board).length === 4, 'the four to-dos')
+    expect(board.findAll('.bucket').map(each => [each.attributes('aria-label'), each.get('.row-title').text()])).toEqual([
+      ['Today', 'Water the beans'],
+      ['This week', 'Mow the lawn'],
+      ['Later', 'Prune the roses'],
+      ['No day', 'Borrow the long ladder'],
+    ])
   })
 
   it('opens the list another app links as the address after the hash', async () => {
@@ -1774,14 +1823,14 @@ describe('The board', () => {
     await until(() => made() !== undefined, 'the stored list')
     await until(() => board.findAll('.folio-pages .list-item').some(each => each.text().includes('Garden tasks')), 'the list in the sidebar')
     await board.findAll('.folio-pages .list-item').find(each => each.text().includes('Inbox'))!.trigger('click')
-    expect(board.get('.todos h1').text()).toBe('Inbox')
+    expect(heading(board)).toBe('Inbox')
     // The copy on this device keeps the list under the key it was made with; the link names its address. Waiting for
     // that copy is what a slow machine does by itself, and why this test failed now and then (THU-706).
     await until(() => [...server.device.values.values()].some(each => each.includes(made()!)), 'the list in the copy on this device')
     address(`${ORIGIN}/tasks#${encodeURIComponent(made()!)}`)
     const again = open()
     await until(() => again.find('.board:not(.skeleton)').exists(), 'the to-dos')
-    await until(() => again.find('.todos h1').text() === 'Garden tasks', 'the linked list open')
+    await until(() => heading(again) === 'Garden tasks', 'the linked list open')
   })
 
   it('opens the to-do that Find links from another part, in its list and also without the copy on this device', async () => {
@@ -1789,10 +1838,9 @@ describe('The board', () => {
     await board.get('.new-list').trigger('click')
     await board.get('.new-list-form input').setValue('Garden tasks')
     await board.get('.new-list-form').trigger('submit')
-    await until(() => board.find('.todos h1').text() === 'Garden tasks', 'the new list')
-    await board.get('.new-button').trigger('click')
-    await board.get('.card-new input').setValue('Order the glass')
-    await board.get('.card-new').trigger('submit')
+    await until(() => heading(board) === 'Garden tasks', 'the new list')
+    await board.get('.add-bar input').setValue('Order the glass')
+    await board.get('.add-bar').trigger('submit')
     const made = () => [...server.op.storage.resources.entries()].find(([, each]) => String(each.body).includes('Order the glass'))?.[0]
     await until(() => made() !== undefined, 'the stored to-do')
     await until(() => [...server.device.values.values()].some(each => each.includes(made()!)), 'the to-do in the copy on this device')
@@ -1802,7 +1850,7 @@ describe('The board', () => {
       const again = open()
       await until(() => again.find('.detail').exists(), 'the linked to-do open')
       expect(again.get<HTMLInputElement>('.detail [aria-label="Name of the to-do"]').element.value).toBe('Order the glass')
-      expect(again.get('.todos h1').text()).toBe('Garden tasks')
+      expect(heading(again)).toBe('Garden tasks')
       again.unmount()
     }
   })
@@ -1822,15 +1870,14 @@ describe('The board', () => {
     window.localStorage.setItem('folio.tasks.arrange', JSON.stringify({ filter: 'done', sort: 'name' }))
     try {
       const board = await connected()
-      await board.get('.new-button').trigger('click')
-      await board.get('.card-new input').setValue('Sort the seed tins')
-      await board.get('.card-new').trigger('submit')
+      expect(board.get('.show-pick').text()).toBe('Done')
+      expect(board.get('.show-pick').attributes('aria-label')).toBe('Show: Done, by name')
+      // A new to-do is not done yet, so adding one shows everything: it would be gone at once otherwise.
+      await board.get('.add-bar input').setValue('Sort the seed tins')
+      await board.get('.add-bar').trigger('submit')
       await until(() => [...server.op.storage.resources.values()].some(each => each.body.includes('Sort the seed tins')), 'the stored to-do')
-      expect(cards(board, 'Not started')).toEqual([])
-      expect(board.get('.page-summary').text()).toContain('1 to do')
-      expect(board.findAll('.view-tool')[0]!.text()).toBe('Statuses')
-      expect(board.findAll('.view-tool')[1]!.text()).toBe('Done')
-      expect(board.findAll('.view-tool')[2]!.attributes('aria-label')).toBe('Sort: Name')
+      expect(cards(board, 'Not started')).toEqual(['Sort the seed tins'])
+      expect(board.get('.show-pick').attributes('aria-label')).toBe('Show: All to-dos, by name')
     }
     finally {
       window.localStorage.removeItem('folio.tasks.arrange')
@@ -1891,10 +1938,15 @@ describe('Statuses (v55)', () => {
     expect(cards(board, 'Not started')).not.toContain('Harvest the beans')
   })
 
-  it('asks for a list before the statuses can change', async () => {
+  it('offers to change the statuses on the board of a list only', async () => {
     const board = await connected()
-    expect(board.get('.statuses-button').attributes('disabled')).toBeDefined()
-    expect(board.get('.statuses-button').attributes('title')).toBe('Open a list to change its statuses')
+    expect(board.find('.statuses-button').exists()).toBe(false)
+    await board.get('.new-list').trigger('click')
+    await board.get('.new-list-form input').setValue('Garden tasks')
+    await board.get('.new-list-form').trigger('submit')
+    await until(() => board.find('.statuses-button').exists(), 'Statuses')
+    await board.findAll('.view')[1]!.trigger('click')
+    expect(board.find('.statuses-button').exists()).toBe(false)
   })
 
   it('adds a status in the dialog: the list keeps the four defaults and the new one in storage', async () => {
@@ -1908,7 +1960,7 @@ describe('Statuses (v55)', () => {
     await dialog().findAll('.status-add')[1]!.trigger('click')
     await dialog().get('.status-add-form input').setValue('Planted')
     await dialog().get('.status-add-form').trigger('submit')
-    await until(() => board.findAll('.column-head .tag').map(tag => tag.text()).join() === 'Not started,In progress,Planted,Waiting,Done', 'the new column')
+    await until(() => board.findAll('.column-name').map(name => name.text()).join() === 'Not started,In progress,Planted,Waiting,Done', 'the new column')
     // In progress now holds two columns, so the groups are named above them.
     expect(board.findAll('.band-name').map(band => band.text())).toEqual(['Not started', 'In progress', 'Waiting', 'Done'])
     await until(() => statusBodies().length === 5, 'five stored statuses')
@@ -1949,7 +2001,7 @@ describe('Statuses (v55)', () => {
     await until(() => board.find('.status-unavailable').exists(), 'the refusal')
     expect(board.get('.status-unavailable').text()).toContain('Connect again')
     expect(board.get('.status-add').attributes('disabled')).toBeDefined()
-    expect(board.findAll('.column-head .tag').map(tag => tag.text())).toEqual(['Not started', 'In progress', 'Waiting', 'Done'])
+    expect(board.findAll('.column-name').map(name => name.text())).toEqual(['Not started', 'In progress', 'Waiting', 'Done'])
     expect(board.find('.column-more').exists()).toBe(false)
     expect(statusBodies()).toEqual([])
   })

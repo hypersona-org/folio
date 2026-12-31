@@ -9,7 +9,7 @@ import type { Todo } from './generated/todo'
 import { todoShape } from './generated/todo'
 import type { Holder } from './suite/held'
 import { rowNamed } from './suite/held'
-import { daysFromToday, dueToday } from './dates'
+import { daysFromToday } from './dates'
 import type { BoardStatus, Group } from './tasks/statuses'
 import { DEFAULTS, defaults, heirOf, hexOf, lastOfGroup, ordered, patchFor, statusOf } from './tasks/statuses'
 import { withoutTrailing } from './text'
@@ -71,7 +71,8 @@ export interface ListStatus extends BoardStatus {
   list: string
 }
 
-export type SmartList = 'inbox' | 'starred' | 'today' | 'week'
+/** Every to-do, those in no list, and those due today or before. */
+export type SmartList = 'all' | 'inbox' | 'today'
 export type Selection = { smart: SmartList } | { list: string }
 
 interface State {
@@ -728,14 +729,12 @@ function isStep(item: Item): boolean {
 /** The to-dos of a list or a smart list, steps left out, newest first. */
 export function shown(notebook: Notebook, selection: Selection, now: Date = new Date()): Item[] {
   const lists = new Set(notebook.state.lists.map(list => list.container))
-  const due = (item: Item, within: number) => item.entity.data.due !== undefined && daysFromToday(item.entity.data.due, now) <= within
   const match = (item: Item): boolean => {
     if ('list' in selection) return item.container === selection.list
     switch (selection.smart) {
+      case 'all': return true
       case 'inbox': return item.container === undefined || !lists.has(item.container)
-      case 'starred': return item.entity.data.starred === true
-      case 'today': return due(item, 0)
-      case 'week': return due(item, 6)
+      case 'today': return item.entity.data.due !== undefined && daysFromToday(item.entity.data.due, now) <= 0
     }
   }
   return notebook.state.items
@@ -748,19 +747,11 @@ export function openCount(notebook: Notebook, selection: Selection, now: Date = 
   return shown(notebook, selection, now).filter(item => !isDone(item)).length
 }
 
-/** What a new to-do gets when it is added while a smart list is open. */
-export function detailFor(selection: Selection, now: Date = new Date()): Partial<Todo> {
-  if ('list' in selection) return {}
-  if (selection.smart === 'starred') return { starred: true }
-  if (selection.smart === 'today') return { due: dueToday(now) }
-  return {}
-}
-
 export function title(notebook: Notebook, selection: Selection): string {
   if ('list' in selection) {
     return notebook.state.lists.find(list => list.container === selection.list)?.title ?? 'List'
   }
-  return { inbox: 'Inbox', starred: 'Starred', today: 'Today', week: 'This week' }[selection.smart]
+  return { all: HOME, inbox: 'Inbox', today: 'Today' }[selection.smart]
 }
 
 /** The names of the properties a conflict is about, for the side-by-side notice. */

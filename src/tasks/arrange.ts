@@ -1,10 +1,12 @@
-// How the board's views order and narrow the to-dos (Filter and Sort of frame 372:125), and how the Calendar and
-// This week views lay them out by their due day. Days are the person's own local days, as in src/dates.ts.
-import { daysFromToday } from '@/dates'
+// How the views of To-dos order and narrow the to-dos (round v326, 1550:1208, screens 4.1 and 4.2), and how the list and
+// the calendar lay them out by their due day. Days are the person's own local days, as in src/dates.ts.
+import { daysFromToday, dueToday } from '@/dates'
 import type { Item } from '@/notebook'
 import { isDone } from '@/notebook'
 
 export type Filter = 'all' | 'open' | 'done' | 'starred' | 'dated'
+/** The day a to-do is due: any, today or before, or within the coming week. */
+export type When = 'any' | 'late' | 'week'
 export type Sort = 'newest' | 'due' | 'name'
 
 export const FILTERS: { id: Filter, name: string }[] = [
@@ -15,9 +17,15 @@ export const FILTERS: { id: Filter, name: string }[] = [
   { id: 'dated', name: 'With a due date' },
 ]
 
+export const WHENS: { id: When, name: string }[] = [
+  { id: 'any', name: 'Any day' },
+  { id: 'late', name: 'Up to today' },
+  { id: 'week', name: 'This week' },
+]
+
 export const SORTS: { id: Sort, name: string }[] = [
-  { id: 'newest', name: 'Newest first' },
   { id: 'due', name: 'Due date' },
+  { id: 'newest', name: 'Newest first' },
   { id: 'name', name: 'Name' },
 ]
 
@@ -30,6 +38,21 @@ function keep(item: Item, filter: Filter): boolean {
     case 'done': return isDone(item)
     case 'starred': return item.entity.data.starred === true
     case 'dated': return item.entity.data.due !== undefined
+  }
+}
+
+/** What is still to do and due by then. What is done is no longer due. */
+export function dueWithin(items: Item[], when: When, now: Date = new Date()): Item[] {
+  if (when === 'any') return items
+  const last = when === 'late' ? 0 : 6
+  return items.filter(item => !isDone(item) && item.entity.data.due !== undefined && daysFromToday(item.entity.data.due, now) <= last)
+}
+
+/** What a to-do added now needs to show among the others: a day due, or a star. */
+export function detailFor(filter: Filter, when: When, now: Date = new Date()): { due?: string, starred?: boolean } {
+  return {
+    ...(when !== 'any' || filter === 'dated' ? { due: dueToday(now) } : {}),
+    ...(filter === 'starred' ? { starred: true } : {}),
   }
 }
 
@@ -93,52 +116,30 @@ export function calendarMonth(items: Item[], month: Date, now: Date = new Date()
   return weeks
 }
 
-export interface WeekGroup {
-  /** `late`, a day as `YYYY-MM-DD`, or `none`. */
-  key: string
+export interface Bucket {
+  key: 'late' | 'today' | 'week' | 'later' | 'none'
   name: string
   items: Item[]
 }
 
-/**
- * The This week view: open to-dos that are late, then each of the next seven days (today first, empty days kept so the
- * week reads as a week), then to-dos without a date. Done to-dos show on their due day only.
- */
-export function thisWeek(items: Item[], now: Date = new Date()): WeekGroup[] {
-  const late: Item[] = []
-  const none: Item[] = []
-  const byDay = new Map<string, Item[]>()
-  for (const item of items) {
-    const due = item.entity.data.due
-    if (due === undefined) {
-      if (!isDone(item)) none.push(item)
-      continue
-    }
-    const days = daysFromToday(due, now)
-    if (days < 0) {
-      if (!isDone(item)) late.push(item)
-    }
-    else if (days < 7) {
-      const key = dueKey(item)!
-      byDay.set(key, [...(byDay.get(key) ?? []), item])
-    }
-  }
-  const groups: WeekGroup[] = []
-  if (late.length > 0) groups.push({ key: 'late', name: 'Late', items: late })
-  for (let offset = 0; offset < 7; offset++) {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset)
-    const key = dayKey(day)
-    groups.push({ key, name: weekDayName(day, offset), items: byDay.get(key) ?? [] })
-  }
-  groups.push({ key: 'none', name: 'No date', items: none })
-  return groups
-}
+const BUCKETS: readonly { key: Bucket['key'], name: string, until: number }[] = [
+  { key: 'late', name: 'Late', until: -1 },
+  { key: 'today', name: 'Today', until: 0 },
+  { key: 'week', name: 'This week', until: 6 },
+  { key: 'later', name: 'Later', until: Infinity },
+]
 
-function weekDayName(day: Date, offset: number): string {
-  const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }).format(day)
-  if (offset === 0) return `Today · ${date}`
-  if (offset === 1) return `Tomorrow · ${date}`
-  return date
+/** The list of what is still to do, by when it is due. The order within a group stays as given; empty groups go. */
+export function buckets(items: Item[], now: Date = new Date()): Bucket[] {
+  const groups: Bucket[] = [...BUCKETS.map(({ key, name }) => ({ key, name, items: [] })), { key: 'none', name: 'No day', items: [] }]
+  for (const item of items) {
+    if (isDone(item)) continue
+    const due = item.entity.data.due
+    const days = due === undefined ? Number.NaN : daysFromToday(due, now)
+    const index = BUCKETS.findIndex(each => days <= each.until)
+    groups.at(index)!.items.push(item)
+  }
+  return groups.filter(group => group.items.length > 0)
 }
 
 function groupByDay(items: Item[]): Map<string, Item[]> {

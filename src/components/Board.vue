@@ -2,37 +2,35 @@
 import ShareButton from '@/sharing/ShareButton.vue'
 import { DragDropProvider } from '@dnd-kit/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { useEventListener, useMediaQuery } from '@vueuse/core'
+import { useEventListener } from '@vueuse/core'
 import ConnectButton from './ConnectButton.vue'
 import Icon from './Icon.vue'
 import TodoDetail from './TodoDetail.vue'
 import TodoRow from './TodoRow.vue'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import FolioShell from '@/suite/FolioShell.vue'
 import type { HeldDeletes } from '@/suite/held'
 import { UNDO_FOR } from '@/suite/held'
 import type { StoredDetails } from '@/suite/stored'
 import type { Finder } from '@/suite/switcher'
 import { DO, MOST, addressOf, found, matches, recents } from '@/suite/switcher'
-import boardIcon from '@/suite/icons/board.svg'
-import columnPlus from '@/suite/icons/column-plus.svg'
 import { lookOf } from '@/tasks/look'
 import StatusEditor from '@/tasks/StatusEditor.vue'
 import StatusMenu from '@/tasks/StatusMenu.vue'
 import type { BoardStatus, Group } from '@/tasks/statuses'
 import { GROUPS, patchFor, statusOf, toneOf } from '@/tasks/statuses'
 import TasksCalendar from '@/tasks/TasksCalendar.vue'
-import TasksWeek from '@/tasks/TasksWeek.vue'
 import type { Writers } from '@/tasks/writers'
 import TodoCard from '@/tasks/TodoCard.vue'
 import DropColumn from '@/tasks/DropColumn.vue'
-import type { Filter, Sort } from '@/tasks/arrange'
-import { FILTERS, SORTS, arrange, dueOn } from '@/tasks/arrange'
-import type { Item, Notebook, Selection, SmartList } from '@/notebook'
-import { HOME, LostAccess, detailFor, isDone, openCount, shown, title } from '@/notebook'
+import type { Filter, Sort, When } from '@/tasks/arrange'
+import { FILTERS, SORTS, WHENS, arrange, buckets, detailFor, dueOn, dueWithin } from '@/tasks/arrange'
+import type { Quick } from '@/tasks/quick'
+import { quick } from '@/tasks/quick'
+import { dueLabel } from '@/dates'
+import type { Item, Notebook, Selection } from '@/notebook'
+import { HOME, LostAccess, isDone, openCount, shown, title } from '@/notebook'
 
 const props = defineProps<{
   notebook: Notebook
@@ -51,20 +49,19 @@ const props = defineProps<{
 
 const emit = defineEmits<{ lost: [], connect: [], another: [], manage: [], disconnect: [] }>()
 
-const SMART: { id: SmartList, name: string, icon: 'inbox' | 'star' | 'today' | 'calendar' }[] = [
-  { id: 'inbox', name: 'Inbox', icon: 'inbox' },
-  { id: 'starred', name: 'Starred', icon: 'star' },
-  { id: 'today', name: 'Today', icon: 'today' },
-  { id: 'week', name: 'This week', icon: 'calendar' },
-]
-
-const selection = ref<Selection>({ smart: 'inbox' })
+const selection = ref<Selection>({ smart: 'all' })
 const opened = ref<string>()
 const rawData = ref(false)
 const showCompleted = ref(false)
 /** The lists opened last on this device, for Find. */
 const recent = recents('tasks')
+/** The name typed in a column of the board. */
 const draft = ref('')
+/** The line typed at the top of the page: a name, with a day at its end. */
+const line = ref('')
+/** The person said the day at the end of the line belongs to the name. */
+const literal = ref(false)
+const lineField = ref<HTMLInputElement>()
 const naming = ref(false)
 const listName = ref('')
 const listField = ref<HTMLInputElement>()
@@ -72,16 +69,22 @@ const problem = ref<string>()
 /** On a phone one pane shows at a time. Tasks opens on the to-dos, with the lists behind the menu (round v263). */
 const pane = ref<'lists' | 'list' | 'todo'>('list')
 
-/** Board (the frame's default), List, Calendar or This week. Kept on this device, like a tab. */
-type View = 'board' | 'list' | 'calendar' | 'week'
-const VIEWS: readonly View[] = ['board', 'list', 'calendar', 'week']
-const VIEW_NAMES: Record<View, string> = { board: 'Board', list: 'List', calendar: 'Calendar', week: 'This week' }
+/** Board, List or Calendar. Kept on this device, like a tab. */
+type View = 'board' | 'list' | 'calendar'
+const VIEWS: readonly { id: View, name: string }[] = [
+  { id: 'board', name: 'Board' },
+  { id: 'list', name: 'List' },
+  { id: 'calendar', name: 'Calendar' },
+]
 const VIEW_KEY = 'folio.tasks.view'
 const ARRANGE_KEY = 'folio.tasks.arrange'
+/** Everything, by the day it is due. */
+const PLAIN = { filter: 'all', sort: 'due', when: 'any' } as const
 const view = ref<View>(readView())
 const kept = readArrange()
 const filter = ref<Filter>(kept.filter)
 const sort = ref<Sort>(kept.sort)
+const when = ref<When>(kept.when)
 /** The status a new to-do is being added to on the board. */
 const adding = ref<string>()
 const editing = ref(false)
@@ -89,33 +92,37 @@ const newField = ref<HTMLInputElement[]>()
 
 function readView(): View {
   try {
-    const stored = window.localStorage.getItem(VIEW_KEY) as View | null
-    return stored !== null && VIEWS.includes(stored) ? stored : 'board'
+    const stored = window.localStorage.getItem(VIEW_KEY)
+    // This week was a view of its own once. The list groups by day now.
+    if (stored === 'week') return 'list'
+    return VIEWS.find(each => each.id === stored)?.id ?? 'board'
   }
   catch {
     return 'board'
   }
 }
 
-/** The filter and sort kept on this device. Anything unknown falls back to all to-dos, newest first. */
-function readArrange(): { filter: Filter, sort: Sort } {
+/** The filter and sort kept on this device. Anything unknown falls back to all to-dos, by the day they are due. */
+function readArrange(): { filter: Filter, sort: Sort, when: When } {
   try {
-    const stored = JSON.parse(window.localStorage.getItem(ARRANGE_KEY) ?? '{}') as { filter?: string, sort?: string }
+    const stored = JSON.parse(window.localStorage.getItem(ARRANGE_KEY) ?? '{}') as { filter?: string, sort?: string, when?: string }
     return {
-      filter: FILTERS.find(each => each.id === stored.filter)?.id ?? 'all',
-      sort: SORTS.find(each => each.id === stored.sort)?.id ?? 'newest',
+      filter: FILTERS.find(each => each.id === stored.filter)?.id ?? PLAIN.filter,
+      sort: SORTS.find(each => each.id === stored.sort)?.id ?? PLAIN.sort,
+      when: WHENS.find(each => each.id === stored.when)?.id ?? PLAIN.when,
     }
   }
   catch {
-    return { filter: 'all', sort: 'newest' }
+    return { ...PLAIN }
   }
 }
 
-function setArrange(next: { filter?: Filter, sort?: Sort }) {
+function setArrange(next: { filter?: Filter, sort?: Sort, when?: When }) {
   if (next.filter !== undefined) filter.value = next.filter
   if (next.sort !== undefined) sort.value = next.sort
+  if (next.when !== undefined) when.value = next.when
   try {
-    window.localStorage.setItem(ARRANGE_KEY, JSON.stringify({ filter: filter.value, sort: sort.value }))
+    window.localStorage.setItem(ARRANGE_KEY, JSON.stringify({ filter: filter.value, sort: sort.value, when: when.value }))
   }
   catch {
     // As with the view: then it lasts this page only.
@@ -133,16 +140,9 @@ function setView(next: View) {
 }
 
 async function startNew() {
-  if (view.value !== 'board') setView('list')
-  if (view.value === 'list') {
-    await nextTick()
-    document.querySelector<HTMLInputElement>('.add-bar input')?.focus()
-    return
-  }
-  // On a phone the new to-do starts in the status that shows. A wide screen shows every status and starts in the
-  // first, also after a chip was picked while the window was narrow.
-  const narrow = globalThis.matchMedia?.('(max-width: 899px)').matches === true
-  await startNewIn((narrow ? statuses.value.find(status => status.key === chosen.value) : undefined) ?? statuses.value[0]!)
+  pane.value = 'list'
+  await nextTick()
+  lineField.value?.focus()
 }
 
 async function startNewIn(status: BoardStatus) {
@@ -170,9 +170,6 @@ function leaveNew(event: FocusEvent) {
 }
 
 /** A card dropped on a column takes that column's status. */
-/** A phone shows one status at a time, so there is no other column to drop a card on. */
-const oneColumn = useMediaQuery('(max-width: 899px)')
-
 async function drop(event: { canceled: boolean, operation: { source: { id: unknown } | null, target: { id: unknown } | null } }) {
   const { source, target: over } = event.operation
   if (event.canceled || source === null || over === null) return
@@ -188,22 +185,36 @@ async function drop(event: { canceled: boolean, operation: { source: { id: unkno
 }
 
 const listed = computed(() => shown(props.notebook, selection.value))
-const items = computed(() => arrange(listed.value, filter.value, sort.value))
+const items = computed(() => arrange(dueWithin(listed.value, when.value), filter.value, sort.value))
 const filterName = computed(() => FILTERS.find(each => each.id === filter.value)!.name)
 const sortName = computed(() => SORTS.find(each => each.id === sort.value)!.name)
-const open = computed(() => items.value.filter(item => !isDone(item)))
+const whenName = computed(() => WHENS.find(each => each.id === when.value)!.name)
+/** Something narrows what shows: a list, a day or a filter. */
+const narrowed = computed(() => !same(selection.value, { smart: 'all' }) || when.value !== 'any' || filter.value !== 'all')
+function showEverything() {
+  setArrange({ filter: 'all', when: 'any' })
+  choose({ smart: 'all' })
+}
+/** What is still to do, by when it is due. */
+const groups = computed(() => buckets(items.value))
+const said = computed<Quick>(() => literal.value ? { name: line.value.trim() } : quick(line.value))
+watch(line, now => {
+  if (now.trim() === '') literal.value = false
+})
 const done = computed(() => items.value.filter(isDone))
 const heading = computed(() => title(props.notebook, selection.value))
-/** A list has a cover and an icon of its own. The Inbox and the smart lists have neither: their icon stands before the name. */
-const look = computed(() => 'list' in selection.value ? lookOf(heading.value) : undefined)
-const smartIcon = computed(() => {
-  const now = selection.value
-  return 'smart' in now ? SMART.find(each => each.id === now.smart)?.icon : undefined
-})
+/** A list has an icon of its own, after its name. */
+const icon = computed(() => 'list' in selection.value ? lookOf(heading.value).icon : undefined)
+/** Where a to-do is, on a card or a row among the to-dos of other lists. */
+function place(item: Item): { icon?: string, name: string } | undefined {
+  if (!('smart' in selection.value) || selection.value.smart === 'inbox') return undefined
+  const list = props.notebook.state.lists.find(each => each.container === item.container)
+  return list === undefined ? undefined : { icon: lookOf(list.title).icon, name: list.title }
+}
 /**
  * Where the open list is in the persona's storage, for the top bar (round v59, 497:9228): a list is a folder in the
- * To-dos folder, and the Inbox is the to-dos in that folder itself. Starred, Today and This week are no place in
- * storage, so they show their name alone.
+ * To-dos folder, and the Inbox is the to-dos in that folder itself. All to-dos together are no place in storage, so they
+ * show their name alone.
  */
 const stored = computed<{ trail: string[], details?: StoredDetails }>(() => {
   const selected = selection.value
@@ -253,9 +264,6 @@ const columns = computed(() => statuses.value.map(status => ({
   items: items.value.filter(item => shownIn(item)?.key === status.key),
 })))
 const shell = ref<InstanceType<typeof FolioShell>>()
-/** The status a phone shows, of its row of chips: the one picked, while the list still has it, else the first. */
-const picked = ref<string>()
-const chosen = computed(() => statuses.value.find(status => status.key === picked.value)?.key ?? statuses.value[0]?.key)
 /** The band above the columns: each group spans its statuses. */
 const bands = computed(() => GROUPS.map(group => ({ ...group, columns: columns.value.filter(column => column.status.group === group.id) })))
 /** A group is named only where it says more than its columns do: once a group has more than one status. */
@@ -266,6 +274,14 @@ function shownIn(item: Item): BoardStatus | undefined {
   if (listKey.value !== undefined) return statusOf(item.entity.data, statuses.value)
   const own = statusOf(item.entity.data, props.notebook.statusesOf(item.container))
   return statuses.value.find(each => each.group === own?.group)
+}
+
+/** The status a row says beside its name: what is under way or waits, and a status of the list's own. */
+function standing(item: Item): BoardStatus | undefined {
+  const own = props.notebook.statusesOf(item.container)
+  const status = statusOf(item.entity.data, own)
+  if (status === undefined || isDone(item)) return undefined
+  return status.group === 'PotentialActionStatus' && status.key === own.find(each => each.group === status.group)?.key ? undefined : status
 }
 
 function countIn(status: BoardStatus): number {
@@ -288,6 +304,7 @@ const statusActions = {
   add: (group: Group, name: string) => changeStatus(list => props.notebook.addStatus(list, group, name)),
 }
 const summary = computed(() => {
+  if (same(selection.value, { smart: 'all' })) return 'The same to-dos as on your pages and in Recall.'
   if (!loaded.value) return ''
   const left = listed.value.filter(item => !isDone(item)).length
   const finished = listed.value.length - left
@@ -295,12 +312,13 @@ const summary = computed(() => {
 })
 /** What an empty board or list says: why nothing shows here, and what to do about it. */
 const nothing = computed<{ title: string, text?: string }>(() => {
-  if (listed.value.length > 0 && items.value.length === 0) return { title: 'Nothing matches this filter', text: 'Choose All to-dos under Filter to see the rest.' }
+  if (listed.value.length > 0 && items.value.length === 0) {
+    if (filter.value !== 'all') return { title: 'Nothing matches this filter', text: 'Show everything to see the rest.' }
+    return when.value === 'late'
+      ? { title: 'Nothing due today', text: 'A to-do you add here is due today.' }
+      : { title: 'Nothing due this week', text: 'To-dos due in the next seven days show here.' }
+  }
   if (done.value.length > 0) return { title: 'Nothing left to do' }
-  const smart = 'smart' in selection.value ? selection.value.smart : 'inbox'
-  if (smart === 'starred') return { title: 'No starred to-dos', text: 'Star a to-do to find it here.' }
-  if (smart === 'today') return { title: 'Nothing due today', text: 'A to-do you add here is due today.' }
-  if (smart === 'week') return { title: 'Nothing due this week', text: 'To-dos with a due date in the next seven days show here.' }
   return { title: 'No to-dos yet', text: 'Add one here, or ask your assistant to.' }
 })
 const openItem = computed(() => props.notebook.state.items.find(item => item.key === opened.value))
@@ -308,7 +326,7 @@ const loaded = computed(() => props.notebook.state.loaded)
 /** The to-dos whose card or row is on screen. The calendar names nobody. */
 const named = computed(() => {
   if (!loaded.value || props.lost || view.value === 'calendar') return []
-  return view.value === 'list' && !showCompleted.value ? open.value : items.value
+  return view.value === 'list' && !showCompleted.value ? items.value.filter(item => !isDone(item)) : items.value
 })
 watch(named, now => props.writers.want(now), { immediate: true })
 /** Placeholder widths for the rows and lists of the first open: title and second line. */
@@ -453,14 +471,25 @@ async function run(action: () => unknown) {
   }
 }
 
-/** Adds the to-do typed in the add bar, or in a column of the board, where it takes the column's status. */
-async function add(status?: BoardStatus) {
-  const name = draft.value.trim()
+/** Adds a to-do to the open list, in a status of the board when it is typed in a column. */
+async function add(name: string, detail: { due?: string } = {}, status?: BoardStatus) {
   if (name === '') return
-  draft.value = ''
-  const container = 'list' in selection.value ? selection.value.list : undefined
   const placed = status === undefined ? {} : withoutEmpty(patchFor(status, { actionStatus: 'PotentialActionStatus' }))
-  await run(() => props.notebook.add(name, container, { ...detailFor(selection.value), ...placed }))
+  // What is added while only done to-dos show would be nowhere to be seen.
+  if (filter.value === 'done') setArrange({ filter: 'all' })
+  await run(() => props.notebook.add(name, listKey.value, { ...detailFor(filter.value, when.value), ...detail, ...placed }))
+}
+
+async function addLine() {
+  const { name, due } = said.value
+  line.value = ''
+  await add(name, due === undefined ? {} : { due })
+}
+
+async function addIn(status: BoardStatus) {
+  const name = draft.value.trim()
+  draft.value = ''
+  await add(name, {}, status)
 }
 
 /** N starts a new to-do, as the switcher's row says, unless the person is typing or a dialog is open. */
@@ -498,6 +527,7 @@ const finder: Finder = (query) => {
   // A list says how many to-dos are still open in it, as its row in the sidebar does.
   const listHint = (selection: Selection) => ['List', openCount(props.notebook, selection) || undefined].filter(Boolean).join(' · ')
   const every = [
+    { id: 'list-all', title: 'All to-dos', hint: listHint({ smart: 'all' }), run: () => choose({ smart: 'all' }) },
     { id: 'list-inbox', title: 'Inbox', hint: listHint({ smart: 'inbox' }), run: () => choose({ smart: 'inbox' }) },
     ...lists.map(list => ({ id: `list-${list.container}`, title: list.title, hint: listHint({ list: list.container }), address: list.address === undefined ? undefined : addressOf(list.address), run: () => choose({ list: list.container }) })),
   ].filter(place => found(place.title, query)).map(place => ({ ...place, icon: 'list' as const }))
@@ -514,10 +544,7 @@ const finder: Finder = (query) => {
           id: 'new-todo-named',
           title: `New to-do “${query}” in ${heading.value}`,
           icon: 'plus' as const,
-          run: () => {
-            draft.value = query
-            void add()
-          },
+          run: () => void add(query),
         }]
   return [{ label: 'To-dos', items: todos }, { label: query === '' ? 'Recent' : 'Lists', items: places }, { label: DO, items: actions }]
 }
@@ -602,11 +629,13 @@ function steps(item: Item): string | undefined {
     :offline="notebook.state.offline"
     :due="loaded ? openCount(notebook, { smart: 'today' }) : undefined"
     :phone-pane="pane === 'lists' ? 'side' : 'main'"
+    startable
+    @start="choose({ smart: 'all' })"
     @update:phone-pane="pane = $event === 'side' ? 'lists' : 'list'"
     @raw-data="rawData = $event"
   >
     <template #top>
-      <ShareButton ref="shareButton" :title="heading" what="the list" :thing="shareable" />
+      <ShareButton v-if="shareable" ref="shareButton" :title="heading" what="the list" :thing="shareable" />
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
           <Button variant="ghost" size="icon-sm" class="more-button" aria-label="More">
@@ -617,7 +646,7 @@ function steps(item: Item): string | undefined {
           <DropdownMenuItem :disabled="lost" @select="showListName">
             New list
           </DropdownMenuItem>
-          <DropdownMenuItem @select="setArrange({ filter: 'all', sort: 'newest' })">
+          <DropdownMenuItem @select="setArrange(PLAIN)">
             Clear filter and sort
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -629,11 +658,11 @@ function steps(item: Item): string | undefined {
     </template>
     <template #own>
       <ul class="lists folio-pages">
-        <li v-for="smart in SMART" :key="smart.id">
-          <button type="button" class="list-item folio-nav" :class="{ current: same(selection, { smart: smart.id }) }" @click="choose({ smart: smart.id })">
-            <Icon :name="smart.icon" :size="16" />
-            <span class="list-name folio-nav-name">{{ smart.name }}</span>
-            <span class="list-count folio-nav-count">{{ loaded ? openCount(notebook, { smart: smart.id }) || '' : '' }}</span>
+        <li>
+          <button type="button" class="list-item folio-nav" :class="{ current: same(selection, { smart: 'inbox' }) }" @click="choose({ smart: 'inbox' })">
+            <Icon name="inbox" :size="16" />
+            <span class="list-name folio-nav-name">Inbox</span>
+            <span class="list-count folio-nav-count">{{ loaded ? openCount(notebook, { smart: 'inbox' }) || '' : '' }}</span>
           </button>
         </li>
       </ul>
@@ -684,7 +713,7 @@ function steps(item: Item): string | undefined {
             <DropdownMenuItem :disabled="lost" @select="showListName">
               New list
             </DropdownMenuItem>
-            <DropdownMenuItem @select="setArrange({ filter: 'all', sort: 'newest' })">
+            <DropdownMenuItem @select="setArrange(PLAIN)">
               Clear filter and sort
             </DropdownMenuItem>
             <DropdownMenuItem v-if="shareable" @select="shareButton?.openSheet()">
@@ -697,117 +726,95 @@ function steps(item: Item): string | undefined {
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
-      <div v-if="look" class="page-cover">
-        <img :src="look.cover" alt="">
-      </div>
-      <div class="page" :class="{ plain: !look }">
-        <span v-if="look" class="page-icon" aria-hidden="true">{{ look.icon }}</span>
-        <h1><Icon v-if="smartIcon" :key="smartIcon" :name="smartIcon" :size="30" class="page-smart" />{{ heading }}</h1>
+      <div class="page">
+        <h1><span v-if="icon" class="page-icon" aria-hidden="true">{{ icon }}</span>{{ heading }}</h1>
         <p class="page-summary">
           {{ summary }}
         </p>
-        <Tabs :model-value="view" class="views" @update:model-value="setView($event as View)">
-          <!-- On a phone the four tabs do not fit beside the tools: one button names the view and opens the others
-               (round v59, 496:9228). Edit statuses sits in the same menu there. -->
-          <DropdownMenu>
-            <DropdownMenuTrigger as-child>
-              <Button variant="ghost" size="sm" class="view-pick" :aria-label="`View: ${VIEW_NAMES[view]}`">
-                <Icon :name="view === 'list' ? 'list' : 'board'" :size="18" /> {{ VIEW_NAMES[view] }}
-                <Icon name="chevron-down" :size="14" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuLabel>View</DropdownMenuLabel>
-              <DropdownMenuRadioGroup :model-value="view" @update:model-value="setView($event as View)">
-                <DropdownMenuRadioItem v-for="each in VIEWS" :key="each" :value="each">
-                  {{ VIEW_NAMES[each] }}
-                </DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-              <template v-if="view === 'board'">
-                <DropdownMenuSeparator />
-                <DropdownMenuItem :disabled="statusesNote !== undefined" @select="editing = true">
-                  Edit statuses
-                </DropdownMenuItem>
-              </template>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <TabsList variant="line" aria-label="View" class="h-auto gap-1 p-0">
-            <TabsTrigger value="board" class="view">
-              <Icon name="board" :size="15" /> <span class="view-label">Board</span>
-            </TabsTrigger>
-            <TabsTrigger value="list" class="view">
-              <Icon name="list" :size="15" /> <span class="view-label">List</span>
-            </TabsTrigger>
-            <TabsTrigger value="calendar" class="view">
-              <Icon name="calendar" :size="15" /> <span class="view-label">Calendar</span>
-            </TabsTrigger>
-            <TabsTrigger value="week" class="view">
-              <Icon name="week" :size="15" /> <span class="view-label">This week</span>
-            </TabsTrigger>
-          </TabsList>
+        <form class="add-bar" @submit.prevent="addLine">
+          <Icon name="plus" />
+          <input ref="lineField" v-model="line" aria-label="Add a to-do" placeholder="Add one, such as “Call the printer tomorrow”" maxlength="500" autocomplete="off" :disabled="lost">
+          <button v-if="said.due" type="button" class="due-chip add-day" :aria-label="`Due ${dueLabel(said.due)}. Keep the day in the name instead`" @click="literal = true; lineField?.focus()">
+            <Icon name="calendar" :size="13" />{{ dueLabel(said.due) }}<Icon name="close" :size="12" />
+          </button>
+          <button v-if="said.name" type="submit" class="add-button">
+            Add
+          </button>
+        </form>
+        <div class="looks">
+          <div class="views" role="group" aria-label="View">
+            <button v-for="each in VIEWS" :key="each.id" type="button" class="view" :aria-pressed="view === each.id" @click="setView(each.id)">
+              <Icon :name="each.id" :size="16" />{{ each.name }}
+            </button>
+          </div>
           <span class="views-space" />
-          <Button
-            v-if="view === 'board'"
-            variant="ghost"
-            size="sm"
-            class="view-tool statuses-button"
-            :disabled="statusesNote !== undefined"
-            :title="statusesNote"
-            @click="editing = true"
-          >
-            <Icon name="board" :size="15" /> <span class="view-label">Statuses</span>
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger as-child>
-              <Button variant="ghost" size="sm" class="view-tool" :class="{ active: filter !== 'all' }" :aria-label="`Filter: ${filterName}`">
-                <Icon name="filter" :size="15" /> <span class="view-label">{{ filter === 'all' ? 'Filter' : filterName }}</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DropdownMenuLabel>Show</DropdownMenuLabel>
-              <DropdownMenuRadioGroup :model-value="filter" @update:model-value="setArrange({ filter: $event as Filter })">
-                <DropdownMenuRadioItem v-for="each in FILTERS" :key="each.id" :value="each.id">
-                  {{ each.name }}
-                </DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <DropdownMenu>
-            <DropdownMenuTrigger as-child>
-              <Button variant="ghost" size="sm" class="view-tool" :aria-label="`Sort: ${sortName}`">
-                <Icon name="sort" :size="15" /> <span class="view-label">Sort</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-              <DropdownMenuRadioGroup :model-value="sort" @update:model-value="setArrange({ sort: $event as Sort })">
-                <DropdownMenuRadioItem v-for="each in SORTS" :key="each.id" :value="each.id">
-                  {{ each.name }}
-                </DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <span class="new-split">
-            <Button size="sm" class="new-button new-main bg-(--f2-blue) text-white hover:bg-(--f2-blue)/90" :disabled="lost" @click="startNew">
-              New
-            </Button>
+          <div class="filters">
+            <button v-if="view === 'board' && listKey !== undefined" type="button" class="view-tool statuses-button" :disabled="statusesNote !== undefined" :title="statusesNote" @click="editing = true">
+              Statuses
+            </button>
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
-                <Button size="sm" class="new-button new-more bg-(--f2-blue) text-white hover:bg-(--f2-blue)/90" :disabled="lost" aria-label="More ways to add">
-                  <Icon name="chevron-down" :size="14" />
-                </Button>
+                <button type="button" class="view-tool list-pick" :class="{ active: !same(selection, { smart: 'all' }) }" :aria-label="`List: ${same(selection, { smart: 'all' }) ? 'All lists' : heading}`">
+                  <span class="view-tool-name">{{ same(selection, { smart: 'all' }) ? 'List' : heading }}</span><Icon name="chevron-down" :size="14" />
+                </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent @close-auto-focus="toListName">
-                <DropdownMenuItem @select="startNew">
-                  <Icon name="plus" :size="15" /> New to-do
+              <DropdownMenuContent align="end" class="max-h-80" @close-auto-focus="toListName">
+                <DropdownMenuItem @select="choose({ smart: 'all' })">
+                  All lists
                 </DropdownMenuItem>
-                <DropdownMenuItem @select="showListName">
-                  <img :src="boardIcon" alt="" width="13" height="13"> New list
+                <DropdownMenuItem @select="choose({ smart: 'inbox' })">
+                  Inbox
+                </DropdownMenuItem>
+                <DropdownMenuItem v-for="list in notebook.state.lists" :key="list.container" @select="choose({ list: list.container })">
+                  <span aria-hidden="true">{{ lookOf(list.title).icon }}</span> {{ list.title }}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem class="new-list-item" :disabled="lost" @select="showListName">
+                  <Icon name="plus" :size="15" /> New list
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          </span>
-        </Tabs>
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <button type="button" class="view-tool when-pick" :class="{ active: when !== 'any' }" :aria-label="`When: ${whenName}`">
+                  {{ when === 'any' ? 'When' : whenName }}<Icon name="chevron-down" :size="14" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuRadioGroup :model-value="when" @update:model-value="setArrange({ when: $event as When })">
+                  <DropdownMenuRadioItem v-for="each in WHENS" :key="each.id" :value="each.id">
+                    {{ each.name }}
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <button type="button" class="view-tool show-pick" :class="{ active: filter !== 'all' }" :aria-label="`Show: ${filterName}, by ${sortName.toLowerCase()}`">
+                  {{ filter === 'all' ? 'Show' : filterName }}<Icon name="chevron-down" :size="14" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>Show</DropdownMenuLabel>
+                <DropdownMenuRadioGroup :model-value="filter" @update:model-value="setArrange({ filter: $event as Filter })">
+                  <DropdownMenuRadioItem v-for="each in FILTERS" :key="each.id" :value="each.id">
+                    {{ each.name }}
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Order</DropdownMenuLabel>
+                <DropdownMenuRadioGroup :model-value="sort" @update:model-value="setArrange({ sort: $event as Sort })">
+                  <DropdownMenuRadioItem v-for="each in SORTS" :key="each.id" :value="each.id">
+                    {{ each.name }}
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <button v-if="narrowed" type="button" class="view-tool view-clear" aria-label="Show everything" title="Show everything" @click="showEverything">
+              <Icon name="close" :size="15" />
+            </button>
+          </div>
+        </div>
       </div>
 
       <p v-if="notebook.state.offline" class="offline-line" role="status">
@@ -828,36 +835,8 @@ function steps(item: Item): string | undefined {
         @due="(item, day) => run(() => notebook.change(item, { due: dueOn(day) }))"
       />
 
-      <TasksWeek
-        v-else-if="view === 'week' && loaded"
-        :items="items"
-        :current="opened"
-        :disabled="lost"
-        :steps="steps"
-        :by="item => writers.words(item)"
-        @open="show"
-        @done="(item, value) => run(() => notebook.setDone(item, value))"
-        @star="(item, value) => run(() => notebook.change(item, { starred: value }))"
-        @retry="notebook.retry($event)"
-        @undo="notebook.undo($event)"
-      />
-
       <div v-else-if="view === 'board'" class="columns" :aria-busy="!loaded">
         <DragDropProvider @drag-end="drop">
-        <!-- On a phone one status shows at a time, picked from a row of chips (round v59, 496:9228). -->
-        <div v-if="loaded" class="status-chips" role="group" aria-label="Status">
-          <button
-            v-for="column in columns"
-            :key="column.status.key"
-            type="button"
-            class="status-chip tag"
-            :class="[column.tone, { chosen: column.status.key === chosen }]"
-            :aria-pressed="column.status.key === chosen"
-            @click="picked = column.status.key"
-          >
-            {{ column.status.name }} <span class="status-chip-count">{{ column.items.length }}</span>
-          </button>
-        </div>
         <div v-for="band in bands" :key="band.id" class="band" :style="{ flexGrow: band.columns.length }">
           <h2 v-if="bandsNamed" class="band-name">
             {{ band.name }}
@@ -867,14 +846,13 @@ function steps(item: Item): string | undefined {
               v-for="column in band.columns"
               :id="column.status.key"
               :key="column.status.key"
-              :class="{ chosen: column.status.key === chosen }"
               :disabled="lost"
               :aria-label="column.status.name"
             >
               <header class="column-head">
-                <Badge variant="secondary" class="tag h-auto rounded-sm px-1.5 py-px text-xs/4 font-normal" :class="column.tone">
-                  {{ column.status.name }}
-                </Badge>
+                <h3 class="column-name">
+                  <span class="column-dot" :class="column.tone" />{{ column.status.name }}
+                </h3>
                 <span class="column-count">{{ loaded ? column.items.length : '' }}</span>
                 <span class="column-space" />
                 <DropdownMenu v-if="editable">
@@ -899,10 +877,10 @@ function steps(item: Item): string | undefined {
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <Button variant="ghost" size="icon-xs" class="column-add" :aria-label="`New to-do in ${column.status.name}`" :disabled="lost" @click="startNewIn(column.status)">
-                  <img :src="columnPlus" alt="" width="14" height="14">
+                  <Icon name="plus" :size="15" />
                 </Button>
               </header>
-              <form v-if="adding === column.status.key" class="card-new" @submit.prevent="add(column.status)">
+              <form v-if="adding === column.status.key" class="card-new" @submit.prevent="addIn(column.status)">
                 <input ref="newField" v-model="draft" aria-label="Name of the new to-do" placeholder="Name of the to-do" maxlength="500" @keydown.esc="adding = undefined; draft = ''" @blur="leaveNew">
               </form>
               <template v-if="!loaded">
@@ -918,9 +896,10 @@ function steps(item: Item): string | undefined {
                   :item="item"
                   :steps="steps(item)"
                   :by="writers.words(item)"
+                  :place="place(item)"
                   :current="item.key === opened"
                   :disabled="lost"
-                  :movable="!lost && !oneColumn"
+                  :movable="!lost"
                   @open="show(item)"
                   @done="run(() => notebook.setDone(item, $event))"
                 />
@@ -935,11 +914,6 @@ function steps(item: Item): string | undefined {
       </div>
 
       <template v-else>
-      <form class="add-bar" @submit.prevent="add()">
-        <Icon name="plus" :size="22" />
-        <input v-model="draft" aria-label="Add a to-do" placeholder="Add a to-do…" maxlength="500" :disabled="lost">
-      </form>
-
       <ul v-if="!loaded" class="rows" aria-busy="true" aria-label="Loading your to-dos">
         <li v-for="[title, second] in PLACEHOLDER_ROWS" :key="title" class="placeholder-row">
           <span class="box" />
@@ -949,22 +923,31 @@ function steps(item: Item): string | undefined {
           </span>
         </li>
       </ul>
-      <ul v-else-if="open.length > 0" class="rows">
-        <li v-for="item in open" :key="item.key">
-          <TodoRow
-            :item="item"
-            :steps="steps(item)"
-            :by="writers.words(item)"
-            :current="item.key === opened"
-            :disabled="lost"
-            @open="show(item)"
-            @done="run(() => notebook.setDone(item, $event))"
-            @star="run(() => notebook.change(item, { starred: $event }))"
-            @retry="notebook.retry(item)"
-            @undo="notebook.undo(item)"
-          />
-        </li>
-      </ul>
+      <template v-else-if="groups.length > 0">
+        <section v-for="group in groups" :key="group.key" class="bucket" :class="group.key" :aria-label="group.name">
+          <h2 class="bucket-name">
+            {{ group.name }} <span class="bucket-count">{{ group.items.length }}</span>
+          </h2>
+          <ul class="rows">
+            <li v-for="item in group.items" :key="item.key">
+              <TodoRow
+                :item="item"
+                :steps="steps(item)"
+                :by="writers.words(item)"
+                :place="place(item)"
+                :status="standing(item)"
+                :current="item.key === opened"
+                :disabled="lost"
+                @open="show(item)"
+                @done="run(() => notebook.setDone(item, $event))"
+                @star="run(() => notebook.change(item, { starred: $event }))"
+                @retry="notebook.retry(item)"
+                @undo="notebook.undo(item)"
+              />
+            </li>
+          </ul>
+        </section>
+      </template>
       <div v-else-if="done.length === 0 || !showCompleted" class="empty">
         <h2>{{ nothing.title }}</h2>
         <p v-if="nothing.text">
@@ -975,9 +958,8 @@ function steps(item: Item): string | undefined {
       <template v-if="loaded && done.length > 0">
         <button type="button" class="completed" :aria-expanded="showCompleted" @click="showCompleted = !showCompleted">
           <Icon name="chevron-right" :class="{ turned: showCompleted }" />
-          <span>Completed</span>
+          <span>Done</span>
           <span class="completed-count">{{ done.length }}</span>
-          <span class="rule" />
         </button>
         <ul v-if="showCompleted" class="rows">
           <li v-for="item in done" :key="item.key">
@@ -985,6 +967,8 @@ function steps(item: Item): string | undefined {
               :item="item"
               :steps="steps(item)"
               :by="writers.words(item)"
+              :place="place(item)"
+              :status="standing(item)"
               :current="item.key === opened"
               :disabled="lost"
               @open="show(item)"
