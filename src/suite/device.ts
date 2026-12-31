@@ -38,12 +38,12 @@ const files = (iri: string, name: string, container?: string): Copy['open'] => (
  * every part, looks which copies there are, and wants all of them gone after a disconnect.
  */
 export const COPIES: readonly Copy[] = [
-  { parts: ['tasks', 'docs'], open: things(todoShape, TASKS_HOME) },
+  { parts: ['home', 'tasks', 'docs'], open: things(todoShape, TASKS_HOME) },
   { parts: ['tasks'], open: things(statusShape, STATUSES) },
-  { parts: ['docs', 'memories'], open: files(PAGE, 'Document', DOCS_HOME) },
-  { parts: ['docs', 'slides'], open: things(suggestionShape) },
-  { parts: ['docs'], open: things(personShape) },
-  { parts: ['docs'], open: files(DECK, 'Deck') },
+  { parts: ['home', 'docs', 'memories'], open: files(PAGE, 'Document', DOCS_HOME) },
+  { parts: ['home', 'docs', 'slides'], open: things(suggestionShape) },
+  { parts: ['home', 'docs'], open: things(personShape) },
+  { parts: ['home', 'docs'], open: files(DECK, 'Deck') },
   { parts: ['slides'], open: files(DECK, 'Deck', DECK_FOLDER) },
   { parts: ['memories'], open: files(memoryFile.iri, memoryFile.name, MEMORIES_HOME) },
 ]

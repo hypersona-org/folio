@@ -1,7 +1,7 @@
 import type { AccessRequest, Client, SessionStore } from '@hypersona-org/sdk'
 import { OAuthError, OAuthSession, createClient } from '@hypersona-org/sdk'
 import type { FolioPartId, PartId } from './suite/parts'
-import { folioAccess, isFolioPart, isPartId, lastPart, partOf } from './suite/parts'
+import { folioAccess, isFolioPart, isPartId, partOf } from './suite/parts'
 import { withoutTrailing } from './text'
 
 /** What the page is told about where it runs. Served as `/config.json`, written by the build (scripts/site.mjs). */
@@ -14,11 +14,10 @@ export interface Config {
    */
   clientId?: string
   /**
-   * Which part of Folio this page is: it follows the address (`/tasks`, `/docs`, `/slides`, `/memories`). At any other address it is
-   * the part used last, and `home` says the address was Folio's home, which shows the landing page before Connect.
+   * Which part of Folio this page is: it follows the address (`/tasks`, `/docs`, `/slides`, `/memories`). Any other
+   * address is Home.
    */
   part: FolioPartId
-  home?: boolean
   /** Where each app of the suite runs, for the app switcher and the links. Only the ones this copy knows. */
   parts: Partial<Record<PartId, string>>
   /** Chronicle's street map: the address of a MapLibre style. Absent: Chronicle draws its own map. */
@@ -47,8 +46,7 @@ export async function loadConfig(fetchImpl: typeof fetch = (...args) => fetch(..
     throw new Error('This copy of Folio is not set up: /config.json names no Hypersona service')
   }
   const clientId = typeof config.clientId === 'string' && config.clientId !== '' ? config.clientId : undefined
-  const opened = isFolioPart(override) ? override : partOf(pathname)
-  const part = opened === 'home' ? lastPart() : opened
+  const part = isFolioPart(override) ? override : partOf(pathname)
   const parts: Partial<Record<PartId, string>> = {}
   for (const [id, url] of Object.entries(config.parts ?? {})) {
     if (isPartId(id) && typeof url === 'string' && /^https?:\/\//.test(url)) parts[id] = withoutTrailing(url, '/')
@@ -60,7 +58,6 @@ export async function loadConfig(fetchImpl: typeof fetch = (...args) => fetch(..
     issuer: withoutTrailing(config.issuer, '/'),
     ...(clientId === undefined ? {} : { clientId }),
     part,
-    ...(opened === 'home' ? { home: true } : {}),
     parts,
     ...(map === undefined ? {} : { map }),
     ...(geocoder === undefined ? {} : { geocoder }),

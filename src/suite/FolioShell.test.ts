@@ -27,7 +27,7 @@ const details: StoredDetails = {
 
 const mounted: { unmount: () => void }[] = []
 
-function shell(props: { trail?: string[], details?: StoredDetails, finder?: Finder }) {
+function shell(props: { trail?: string[], details?: StoredDetails, finder?: Finder, due?: number, phonePane?: 'side' | 'main' }) {
   const wrapper = mount(FolioShell, { props, global: { provide: { [SUITE as symbol]: suite } }, attachTo: document.body })
   mounted.push(wrapper)
   return wrapper
@@ -37,6 +37,7 @@ afterEach(() => {
   // Unmounted, not only removed: a shell listens for Ctrl K on the window until it is gone.
   for (const wrapper of mounted.splice(0)) wrapper.unmount()
   document.body.innerHTML = ''
+  window.localStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -107,14 +108,14 @@ describe('the quick switcher of the Folio shell', () => {
     await nextTick()
   }
 
-  it('opens from the Search row and lists the things of the app, then the other apps it can open', async () => {
+  it('opens from the Find row and lists the things of the app, then the other places it can open', async () => {
     const wrapper = shell({ finder })
     expect(document.body.querySelector('.switcher')).toBeNull()
     await wrapper.get('button.folio-search').trigger('click')
     await nextTick()
-    expect(options().map(option => option.getAttribute('aria-label'))).toEqual(['Garden plan, Page', 'Weekend, Page', 'Keyboard shortcuts', 'Open Slides, App'])
-    // The other app is a link with the persona in use, so it opens the same persona there.
-    expect(options()[3]!.getAttribute('href')).toBe('https://slides.example/?persona=p1')
+    expect(options().map(option => option.getAttribute('aria-label'))).toEqual(['Garden plan, Page', 'Weekend, Page', 'Keyboard shortcuts', 'Open Home', 'Open Slides'])
+    // Another place is a link with the persona in use, so it opens the same persona there.
+    expect(options()[4]!.getAttribute('href')).toBe('https://slides.example/?persona=p1')
   })
 
   it('opens with Ctrl K and with Cmd K, and closes with the same keys', async () => {
@@ -147,7 +148,7 @@ describe('the quick switcher of the Folio shell', () => {
     expect(options()[0]!.querySelector('strong')!.textContent).toBe('Week')
     await type('')
     await press('ArrowDown')
-    expect(options().map(option => option.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false'])
+    expect(options().map(option => option.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false', 'false'])
     await press('Enter')
     expect(opened).toEqual(['Weekend'])
     await vi.waitFor(() => expect(document.body.querySelector('.switcher')).toBeNull())
@@ -218,11 +219,11 @@ describe('the quick switcher of the Folio shell', () => {
     expect(document.body.querySelector('.shortcuts')).toBeNull()
     await wrapper.get('button.folio-search').trigger('click')
     await nextTick()
-    expect(options().map(option => option.getAttribute('aria-label'))).toEqual(['Garden plan, Page', 'Weekend, Page', 'Open Slides, App'])
+    expect(options().map(option => option.getAttribute('aria-label'))).toEqual(['Garden plan, Page', 'Weekend, Page', 'Open Home', 'Open Slides'])
   })
 })
 
-describe('the Apps of the Folio sidebar, with the config the Pages build writes', () => {
+describe('the places of the Folio sidebar, with the config the Pages build writes', () => {
   // The same config.json scripts/site.mjs writes for folio.hypersona.org, here for the page's own address.
   const pages = (part: string) => ({
     ...suite,
@@ -238,23 +239,86 @@ describe('the Apps of the Folio sidebar, with the config the Pages build writes'
     wrapper.findAll('.folio-apps a.folio-nav').map(link => [link.text(), link.attributes('href')])
 
   it.each([
-    ['docs', [['Tasks', '/tasks'], ['Slides', '/slides'], ['Memories', '/memories']]],
-    ['slides', [['Tasks', '/tasks'], ['Docs', '/docs'], ['Memories', '/memories']]],
-    ['tasks', [['Docs', '/docs'], ['Slides', '/slides'], ['Memories', '/memories']]],
-    ['memories', [['Tasks', '/tasks'], ['Docs', '/docs'], ['Slides', '/slides']]],
-  ])('links each other part at its own path from %s, Tasks at /tasks and not at Folio\'s home', (part, expected) => {
-    expect(links(sidebar(part))).toEqual(expected)
+    ['home', undefined, [['To-dos', '/tasks'], ['Slides', '/slides'], ['Memories', '/memories']]],
+    ['docs', undefined, [['Home', '/'], ['To-dos', '/tasks'], ['Slides', '/slides'], ['Memories', '/memories']]],
+    ['slides', 'Slides', [['Home', '/'], ['To-dos', '/tasks'], ['Memories', '/memories']]],
+    ['tasks', 'To-dos', [['Home', '/'], ['Slides', '/slides'], ['Memories', '/memories']]],
+    ['memories', 'Memories', [['Home', '/'], ['To-dos', '/tasks'], ['Slides', '/slides']]],
+  ])('links each other place at its own path from %s, and marks the place the person is', (part, here, expected) => {
+    const wrapper = sidebar(part)
+    expect(links(wrapper)).toEqual(expected)
+    const current = wrapper.findAll('.folio-apps [aria-current="page"]').map(place => place.text())
+    expect(current).toEqual(part === 'home' ? ['Home'] : here === undefined ? [] : [here])
+  })
+
+  it('links the pages and a new page from every part, and in Docs asks Docs for the new page', async () => {
+    const slides = sidebar('slides')
+    expect(slides.get('.folio-label a').attributes('href')).toBe('/docs')
+    expect(slides.get('.folio-add').attributes('href')).toBe('/docs#new')
+    expect(slides.findAll('.folio-tabs a').map(tab => [tab.attributes('aria-label') ?? tab.text(), tab.attributes('href')]))
+      .toEqual([['Home', '/'], ['New page', '/docs#new'], ['To-dos', '/tasks']])
+    slides.unmount()
+    mounted.pop()
+    const docs = sidebar('docs')
+    await docs.get('.folio-add').trigger('click')
+    await docs.get('.folio-tab-new').trigger('click')
+    expect(docs.emitted('new-page')).toHaveLength(2)
   })
 
   it('opens the other parts at the same paths from the quick switcher', async () => {
     const wrapper = sidebar('docs', { finder: () => [] })
     await wrapper.get('button.folio-search').trigger('click')
     await nextTick()
-    const apps = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].filter(option => option.getAttribute('aria-label')?.endsWith(', App'))
+    const apps = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].filter(option => option.getAttribute('aria-label')?.startsWith('Open '))
     expect(apps.map(option => [option.getAttribute('aria-label'), option.getAttribute('href')])).toEqual([
-      ['Open Tasks, App', '/tasks'],
-      ['Open Slides, App', '/slides'],
-      ['Open Memories, App', '/memories'],
+      ['Open Home', '/'],
+      ['Open To-dos', '/tasks'],
+      ['Open Slides', '/slides'],
+      ['Open Memories', '/memories'],
     ])
+  })
+})
+
+describe('the sidebar of the Folio shell', () => {
+  it('goes away and comes back, and stays as the person left it', async () => {
+    const wrapper = shell({ trail: ['Docs'] })
+    await wrapper.get('button[aria-label="Hide the sidebar"]').trigger('click')
+    expect(wrapper.get('.folio').classes()).toContain('no-side')
+    wrapper.unmount()
+    mounted.pop()
+    const again = shell({ trail: ['Docs'] })
+    expect(again.get('.folio').classes()).toContain('no-side')
+    await again.get('button[aria-label="Show the sidebar"]').trigger('click')
+    expect(again.get('.folio').classes()).not.toContain('no-side')
+    expect(again.find('button[aria-label="Show the sidebar"]').exists()).toBe(false)
+  })
+
+  it('says how many to-dos are due, and nothing when there are none', async () => {
+    const wrapper = shell({ due: 3 })
+    expect(wrapper.get('.folio-due').text()).toBe('3 due')
+    await wrapper.setProps({ due: 0 })
+    expect(wrapper.find('.folio-due').exists()).toBe(false)
+  })
+
+  it('opens over the page from the bar on a phone, and a press beside it closes it', async () => {
+    const wrapper = shell({})
+    expect(wrapper.find('.folio-away').exists()).toBe(false)
+    await wrapper.findAll('.folio-tab').find(tab => tab.text() === 'Pages')!.trigger('click')
+    expect(wrapper.emitted('update:phonePane')).toEqual([['side']])
+    await wrapper.setProps({ phonePane: 'side' })
+    await wrapper.get('.folio-away').trigger('click')
+    expect(wrapper.emitted('update:phonePane')).toEqual([['side'], ['main']])
+  })
+
+  it('takes the bar of a phone away while the person types', async () => {
+    const wrapper = shell({})
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.focus()
+    await nextTick()
+    expect(wrapper.get('.folio-tabs').isVisible()).toBe(false)
+    field.blur()
+    await nextTick()
+    expect(wrapper.get('.folio-tabs').isVisible()).toBe(true)
   })
 })

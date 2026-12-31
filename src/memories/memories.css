@@ -55,7 +55,7 @@
 .mem .mem-empty .mem-go { height: 42px; margin-top: 14px; padding: 0 20px; border-radius: 10px; }
 .mem-pic { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 8px; border-radius: 16px; background: var(--f2-agent-bg); color: var(--f2-agent); }
 
-.mem-toast { display: flex; position: fixed; bottom: 28px; left: calc(50% + 124px); z-index: 12; gap: 16px; padding: 12px 18px; border-radius: 12px; background: #251540; color: #fff; font-weight: 500; white-space: nowrap; transform: translateX(-50%); box-shadow: 0 12px 32px -12px rgb(37 21 64 / 60%); }
+.mem-toast { display: flex; position: fixed; bottom: calc(28px + var(--bar)); left: calc(50% + var(--side) / 2); z-index: 12; gap: 16px; padding: 12px 18px; border-radius: 12px; background: #251540; color: #fff; font-weight: 500; white-space: nowrap; transform: translateX(-50%); box-shadow: 0 12px 32px -12px rgb(37 21 64 / 60%); }
 .mem-toast button { font-weight: 700; }
 .app.folio-part .mem-toast button:focus-visible { outline-color: #fff; }
 

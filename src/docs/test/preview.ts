@@ -11,7 +11,7 @@ import { createApp } from 'vue'
 import { garden } from './garden'
 import { docsHarness } from './mount'
 
-// Development only: shows Folio Docs on the synthetic garden story, without a server or a sign-in. With `?lines` the
+// Development only: shows Folio Docs (with `?home`, Home) on the synthetic garden story, without a server or a sign-in. With `?lines` the
 // beds are to-do lines that are Folio Tasks to-dos, and one line an agent wrote, as round v56 draws them. With `?long`
 // the page goes on for 24 more lines.
 const { server, plan, todos } = garden()
@@ -26,5 +26,6 @@ if (new URLSearchParams(window.location.search).has('long')) {
 }
 // The browser tests (e2e/docs.e2e.ts) play another app that writes in the page.
 Object.assign(window, { server, plan })
-window.location.hash = encodeURIComponent(plan)
-createApp(docsHarness(server.fetch).Harness).mount('#app')
+const home = new URLSearchParams(window.location.search).has('home')
+if (!home) window.location.hash = encodeURIComponent(plan)
+createApp(docsHarness(server.fetch, undefined, home ? 'home' : 'docs').Harness).mount('#app')

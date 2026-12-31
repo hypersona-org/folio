@@ -41,3 +41,4 @@
 .share-see { margin-left: 6px; color: var(--f2-muted); text-decoration: underline; text-underline-offset: 2px; }
 .share-other { white-space: normal; }
 .share-unchecked { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--f2-side); color: var(--f2-muted); font-size: 13px; }
+@media (max-width: 899px) { .share-toast { bottom: calc(75px + env(safe-area-inset-bottom)); } }

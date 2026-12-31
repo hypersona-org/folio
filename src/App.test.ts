@@ -78,10 +78,10 @@ const names = (board: VueWrapper) => board.findAll('.todo-row .row-title').map(e
 beforeEach(() => {
   window.sessionStorage.clear()
   server = new Server()
-  address(`${ORIGIN}/`)
+  // Most of these tests are about the to-dos; Folio's root is Home.
+  address(`${ORIGIN}/tasks`)
   // These tests drive the List view; the Board view has tests of its own below.
   window.localStorage.setItem('folio.tasks.view', 'list')
-  window.localStorage.removeItem('folio.last')
 })
 
 afterEach(() => {
@@ -109,6 +109,7 @@ async function dropCard(board: VueWrapper, name: string, status: string) {
 
 describe('Connect', () => {
   it('shows Folio’s home to someone who is not connected, with each app below the picture', async () => {
+    address(`${ORIGIN}/`)
     const welcome = open()
     await until(() => welcome.find('.welcome').exists())
     expect(welcome.get('h1').text()).toBe('Your work, in a place you own.')
@@ -1753,7 +1754,7 @@ describe('The board', () => {
     // The copy on this device keeps the list under the key it was made with; the link names its address. Waiting for
     // that copy is what a slow machine does by itself, and why this test failed now and then (THU-706).
     await until(() => [...server.device.values.values()].some(each => each.includes(made()!)), 'the list in the copy on this device')
-    address(`${ORIGIN}/#${encodeURIComponent(made()!)}`)
+    address(`${ORIGIN}/tasks#${encodeURIComponent(made()!)}`)
     const again = open()
     await until(() => again.find('.board:not(.skeleton)').exists(), 'the to-dos')
     await until(() => again.find('.todos h1').text() === 'Garden tasks', 'the linked list open')
@@ -1903,20 +1904,22 @@ describe('The suite', () => {
     server.config = { issuer: BASE, part: 'tasks', parts: PARTS }
     const board = await connected()
     expect(board.get('.folio-wordmark').text()).toBe('folio')
-    expect(board.get('.folio-nav.current').text()).toBe('Tasks')
+    expect(board.get('.folio-nav.current').text()).toBe('To-dos')
   })
 
   it('links the other parts as pages of this same app, which share its connection', async () => {
     server.config = { issuer: BASE, part: 'tasks', parts: PARTS }
     const board = await connected()
     const links = board.findAll('.folio-apps a').map(link => link.attributes('href'))
-    expect(links).toEqual(['/docs', '/slides'])
+    expect(links).toEqual(['/', '/slides'])
+    expect(board.get('.folio-label a').attributes('href')).toBe('/docs')
   })
 
   it('shows an app this copy does not serve as not available', async () => {
     const board = await connected()
-    expect(board.findAll('.folio-apps a')).toHaveLength(0)
-    expect(board.findAll('.folio-apps .unavailable').map(each => each.text())).toEqual(['Docs', 'Slides', 'Memories'])
+    expect(board.findAll('.folio-apps a').map(each => each.text())).toEqual(['Home'])
+    expect(board.findAll('.folio-apps .unavailable').map(each => each.text())).toEqual(['Slides', 'Memories'])
+    expect(board.find('.folio-label a').exists()).toBe(false)
   })
 
   it('connects to the persona another app handed over, and takes it out of the address', async () => {
@@ -1963,21 +1966,18 @@ describe('The suite', () => {
     expect(window.location.search).toBe('')
   })
 
-  it('opens Tasks from home the first time, and after that the part used last', async () => {
+  it.each(['/', '/no-such-part'])('opens Home at %s, also after another part was open', async (path) => {
     server.config = { issuer: BASE, parts: PARTS }
     const board = await connected()
     expect(window.location.pathname).toBe('/tasks')
     expect(board.find('.part-tasks').exists()).toBe(true)
     board.unmount()
     app = undefined
-    address(`${ORIGIN}/docs`)
-    const docs = open()
-    await until(() => docs.find('.part-docs').exists(), 'Docs')
-    docs.unmount()
-    app = undefined
-    address(`${ORIGIN}/`)
-    const again = open()
-    await until(() => window.location.pathname === '/docs' && again.find('.part-docs').exists(), 'Docs from home')
+    address(`${ORIGIN}${path}`)
+    const home = open()
+    await until(() => home.find('.part-home .home').exists(), 'Home')
+    expect(window.location.pathname).toBe('/')
+    expect(document.title).toBe('Folio')
   })
 
   /** A to-do deleted in Tasks, and Slides opened from there while the note with Undo still showed. */
@@ -2048,10 +2048,10 @@ describe('The suite', () => {
   /** Opens every part once and answers the name of each copy they look for on this device. */
   async function everyPart(): Promise<string[]> {
     const looked = vi.spyOn(server.device, 'get')
-    for (const part of ['tasks', 'docs', 'slides', 'memories']) {
+    for (const part of ['home', 'tasks', 'docs', 'slides', 'memories']) {
       app?.unmount()
       app = undefined
-      address(`${ORIGIN}/${part}`)
+      address(`${ORIGIN}/${part === 'home' ? '' : part}`)
       const page = open()
       await until(() => page.find(`.part-${part} button.persona-switch`).exists(), part)
       // A copy opens a moment after its part does, the statuses after the to-dos.
@@ -2113,7 +2113,7 @@ describe('The suite', () => {
   it('follows a disconnect in another tab, and keeps nothing after it', async () => {
     const { first, hear } = await twoTabs()
     window.dispatchEvent(new StorageEvent('storage', { key: 'folio.device', newValue: JSON.stringify({ personas: [PERSONA] }) }))
-    window.dispatchEvent(new StorageEvent('storage', { key: 'folio.last', newValue: 'docs' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'folio.sidebar', newValue: 'hidden' }))
     expect(first.find('.part-docs').exists()).toBe(true)
     // What this tab had left before it heard of it.
     const notes = [leftKey(PERSONA), heldKey('tasks', PERSONA), heldKey('docs', PERSONA), heldKey('slides', PERSONA)]
@@ -2129,7 +2129,7 @@ describe('The suite', () => {
     const { first, hear } = await twoTabs()
     app?.unmount()
     app = undefined
-    address(`${ORIGIN}/`)
+    address(`${ORIGIN}/tasks`)
     await connected()
     const names = await everyPart()
     await fill(names)
@@ -2146,7 +2146,7 @@ describe('The suite', () => {
     server.config = { issuer: BASE, parts: PARTS }
     await connected()
     await until(() => homes().length === 2, 'where the statuses live')
-    for (const part of ['tasks', 'docs', 'slides', 'memories']) server.remembered.set(`folio.recent.${part}`, '[]')
+    for (const part of ['home', 'tasks', 'docs', 'slides', 'memories']) server.remembered.set(`folio.recent.${part}`, '[]')
     await disconnectIn('docs')
     await until(() => server.remembered.size === 0, 'nothing remembered')
   })

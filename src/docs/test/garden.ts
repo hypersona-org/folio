@@ -16,7 +16,7 @@ Plan the beds with [Anna Peeters](ANNA) on Saturday, then order the seed potatoe
 `
 
 /** A to-do as Folio Tasks stores it, in Turtle: `due` is days from now. */
-function todo(name: string, options: { due?: number, done?: boolean } = {}): string {
+export function todo(name: string, options: { due?: number, done?: boolean } = {}): string {
   const schema = 'https://schema.org/'
   const xsd = 'http://www.w3.org/2001/XMLSchema#dateTime'
   const day = (days: number) => {

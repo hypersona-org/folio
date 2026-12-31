@@ -1043,12 +1043,28 @@ describe('Folio Docs', () => {
     await bar.find('.more [aria-label=More]').trigger('click')
     await bar.find('.docs-phone-back').trigger('click')
     expect(page.find('.folio').classes()).toContain('phone-side')
-    expect(page.findAll('.folio-apps .folio-nav-name').map(a => a.text())).toEqual(['Tasks', 'Docs', 'Slides', 'Memories'])
+    expect(page.findAll('.folio-apps .folio-nav-name').map(a => a.text())).toEqual(['Home', 'To-dos', 'Slides', 'Memories'])
     const other = page.findAll('.page-link').find(b => b.text() === 'Shed checklist')!
     await other.trigger('click')
     await settle()
     expect(page.find('.folio').classes()).toContain('phone-main')
     expect(page.find('.page-title').text()).toBe('Shed checklist')
+  })
+
+  it('asks for the name of a new page when Home or another part sent the person for one, and Home then knows the page', async () => {
+    const story = garden()
+    window.location.hash = 'new'
+    network = new Network()
+    device = { store: new MemoryStore(), outbox: new MemoryStore() }
+    const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery: 0 }
+    wrapper = mount(docsHarness(story.server.fetch, sync).Harness, { attachTo: document.body })
+    for (let i = 0; i < 100 && !wrapper.find('.page-link').exists(); i++) await settle()
+    await wrapper.get('.side-input').setValue('Seeds to order')
+    await wrapper.get('.side-form').trigger('submit')
+    await settle()
+    expect(wrapper.get('.page-title').text()).toBe('Seeds to order')
+    const made = [...story.server.resources].find(([iri]) => story.server.body(`${iri}/meta`)?.includes('Seeds to order'))![0]
+    await vi.waitFor(() => expect(JSON.parse(window.localStorage.getItem('folio.recent.home') ?? '[]')[0]).toBe(made))
   })
 
   describe('deleting a page', () => {

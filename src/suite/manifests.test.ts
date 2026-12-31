@@ -22,8 +22,9 @@ describe('the app manifest', () => {
     expect(manifest.theme_color).toBe(PARTS.tasks.background)
   })
 
-  it('opens each part from a shortcut', () => {
-    expect(manifest.shortcuts.map(shortcut => shortcut.url).sort()).toEqual(Object.values(PATHS).sort())
+  it('opens each part from a shortcut, and Home without one', () => {
+    expect(PATHS.home).toBe(manifest.start_url)
+    expect(manifest.shortcuts.map(shortcut => shortcut.url).sort()).toEqual(Object.values(PATHS).filter(path => path !== PATHS.home).sort())
   })
 
   it('lists icons that are in the build, a maskable one among them, and the page and client find theirs', () => {

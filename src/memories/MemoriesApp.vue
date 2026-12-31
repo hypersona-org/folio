@@ -178,7 +178,7 @@ const finder: Finder = (query) => {
 </script>
 
 <template>
-  <FolioShell :trail="['Memories']" :finder="finder" :phone-pane="phonePane" :offline="state.offline">
+  <FolioShell :trail="['Memories']" :finder="finder" v-model:phone-pane="phonePane" :offline="state.offline">
     <template v-if="state.pages.length > 0" #pages>
       <ul class="folio-pages">
         <li v-for="doc in state.pages" :key="doc.resource">

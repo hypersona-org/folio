@@ -176,7 +176,7 @@ input.page-title { border: 0; outline: 0; padding: 0; width: calc(100% - 2 * var
 .picker-empty, .picker-foot { color: var(--f-muted); font-size: 12px; margin: 6px; }
 
 /* The review bar: there only while the page has suggestions, over the foot of the page. */
-.review-bar { position: fixed; z-index: 22; bottom: 28px; left: calc(50% + 124px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 248px - 32px); padding: 8px 8px 8px 14px; border-radius: 14px; background: #fff; box-shadow: 0 12px 32px rgb(15 15 15 / 0.14), 0 0 0 1px rgb(15 15 15 / 0.06); font: 400 14px/20px var(--f2-ui, 'Inter Variable', sans-serif); color: var(--f-text); white-space: nowrap; }
+.review-bar { position: fixed; z-index: 22; bottom: 28px; left: calc(50% + var(--side) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - var(--side) - 32px); padding: 8px 8px 8px 14px; border-radius: 14px; background: #fff; box-shadow: 0 12px 32px rgb(15 15 15 / 0.14), 0 0 0 1px rgb(15 15 15 / 0.06); font: 400 14px/20px var(--f2-ui, 'Inter Variable', sans-serif); color: var(--f-text); white-space: nowrap; }
 .review-text { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .review-text strong { font-weight: 600; }
 .review-steps { display: flex; flex: none; align-items: center; margin-left: 8px; color: var(--f-muted); font-size: 13px; }
@@ -189,7 +189,7 @@ input.page-title { border: 0; outline: 0; padding: 0; width: calc(100% - 2 * var
 .part-docs .review-bar .review-all:hover { background: color-mix(in srgb, var(--f-agent) 88%, black); }
 .menu-access { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 6px; color: var(--f-text); font-size: 13px; text-decoration: none; white-space: nowrap; }
 .menu-access:hover, .menu-access:focus-visible { background: var(--f-hover); }
-.docs-toast.raised { bottom: 92px; }
+.switch-note.docs-toast.raised { bottom: calc(92px + var(--bar)); }
 
 @media (max-width: 760px) {
   .sheet { --page-side: 20px; }
@@ -286,7 +286,7 @@ a.format-key { text-decoration: none; font-size: 13px; }
   .docs-phone-end .more .icon-button { width: 44px; height: 44px; }
   .docs-phone-end .more-menu { top: 44px; min-width: 190px; }
   .docs-phone-end .more-menu > button, .docs-phone-end .menu-access { min-height: 44px; }
-  .review-bar { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); transform: none; max-width: none; }
+  .review-bar { left: 12px; right: 12px; bottom: calc(12px + var(--bar)); transform: none; max-width: none; }
   .review-text { flex: 1; }
   .review-steps { margin-left: 0; }
   /* No room for the name and the step: the change itself says who suggested it. */

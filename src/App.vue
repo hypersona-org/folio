@@ -9,7 +9,7 @@ import { LostAccess } from '@/notebook'
 import type { Config, Persona } from '@/session'
 import { clientFor, finish, isCallback, loadConfig, makeSession, persona as personaOf } from '@/session'
 import type { FolioPartId } from '@/suite/parts'
-import { PARTS, PATHS, isFolioPart, keepLastPart, memoriesAccess } from '@/suite/parts'
+import { PARTS, PATHS, isFolioPart, memoriesAccess, partOf } from '@/suite/parts'
 import { backTo } from '@/sharing/share'
 import type { Suite } from '@/suite/suite'
 import { SUITE } from '@/suite/suite'
@@ -42,6 +42,7 @@ const LegalPage = chunk(() => import('@/legal/LegalPage.vue'))
 
 /** The root component of each part of Folio. */
 const ROOTS: Record<FolioPartId, Component> = {
+  home: chunk(() => import('@/home/HomeApp.vue')),
   tasks: TasksApp,
   // Loaded only on the docs part, so Tasks does not download the editor.
   docs: chunk(() => import('@/docs/DocsApp.vue')),
@@ -83,6 +84,10 @@ const phase = ref<Phase>('starting')
 const legal = typeof window === 'undefined' ? undefined : legalName(window.location.pathname)
 /** Back from Hypersona with a code: the part's frame shows while the connection finishes. */
 const connecting = typeof window !== 'undefined' && isCallback(window.location.href)
+/** Where the part the person connects from is kept during the trip to Hypersona, which sends them back to `/`. */
+const FROM_KEY = 'folio.connect.from'
+/** The part this page is about to show, before the config is read: the way back from Hypersona is always the root. */
+const going: FolioPartId = connecting ? keptFrom() ?? 'home' : partOf(window.location.pathname)
 const note = ref<string>()
 const busy = ref(false)
 const config = shallowRef<Config>()
@@ -100,8 +105,9 @@ let owed: Owed | undefined
 
 /** What Folio keeps on this device, over all its parts and personas. */
 const device = () => new Device(memory(), props.sync)
-const partInfo = computed(() => PARTS[config.value?.part ?? 'tasks'])
-const root = computed(() => ROOTS[config.value?.part ?? 'tasks'])
+const here = computed(() => config.value?.part ?? going)
+const partInfo = computed(() => PARTS[here.value])
+const root = computed(() => ROOTS[here.value])
 const client = computed(() => config.value && session.value && who.value
   ? clientFor(config.value, session.value, who.value, props.fetch)
   : undefined)
@@ -154,7 +160,7 @@ onMounted(async () => {
       return
     }
     // One page serves every part: the tab takes the part's name. An installed part takes it from its manifest.
-    document.title = config.value.home ? 'Folio' : PARTS[config.value.part].name
+    document.title = PARTS[config.value.part].name
     // The browser's bar takes the part's page colour; index.html starts with Folio's.
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PARTS[config.value.part].background)
     session.value = openSession(config.value)
@@ -166,7 +172,7 @@ onMounted(async () => {
       const from = cameFrom()
       const asked = askedMemoriesIn()
       window.history.replaceState(null, '', from === undefined ? window.location.pathname : PATHS[from])
-      if (from !== undefined && props.part === undefined) config.value = { ...config.value, part: from, home: false }
+      if (from !== undefined && props.part === undefined) config.value = { ...config.value, part: from }
       const left = personaOf(session.value)
       if (await finish(session.value, href) === 'denied') {
         note.value = 'Access wasn’t granted. Connect again when you’re ready.'
@@ -216,13 +222,8 @@ function open() {
   }
   phase.value = config.value && session.value && who.value ? 'ready' : 'welcome'
   if (phase.value === 'ready' && config.value !== undefined) {
-    // Folio's home opens the part used last; the address says which, so a reload stays there.
-    if (config.value.home) {
-      window.history.replaceState(null, '', `${PATHS[config.value.part]}${window.location.search}${window.location.hash}`)
-      config.value = { ...config.value, home: false }
-      document.title = PARTS[config.value.part].name
-    }
-    keepLastPart(config.value.part)
+    // An address that Folio does not know opens Home, and says so.
+    if (config.value.part === 'home' && window.location.pathname !== PATHS.home) window.history.replaceState(null, '', PATHS.home)
     if (who.value !== undefined) device().opened(who.value.id)
     finishOthers()
   }
@@ -363,23 +364,30 @@ function fail(error: unknown) {
   note.value = `That didn’t work: ${error instanceof Error ? error.message : String(error)}`
 }
 
-/** Where the part the person connects from is kept during the trip to Hypersona, which sends them back to `/`. */
-const FROM_KEY = 'folio.connect.from'
-
 function rememberPart() {
   try {
     if (config.value !== undefined) window.sessionStorage.setItem(FROM_KEY, config.value.part)
   }
   catch {
-    // No session storage: the person comes back to Tasks.
+    // No session storage: the person comes back to Home.
   }
 }
 
 /** The part Connect started from, once: the key is cleared as it is read. */
 function cameFrom(): FolioPartId | undefined {
+  const from = keptFrom()
+  try {
+    window.sessionStorage.removeItem(FROM_KEY)
+  }
+  catch {
+    // Nothing was kept then either.
+  }
+  return from
+}
+
+function keptFrom(): FolioPartId | undefined {
   try {
     const from = window.sessionStorage.getItem(FROM_KEY)
-    window.sessionStorage.removeItem(FROM_KEY)
     return isFolioPart(from) ? from : undefined
   }
   catch {
@@ -553,9 +561,9 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
 </script>
 
 <template>
-  <div class="app" :class="[`part-${config?.part ?? 'tasks'}`, { 'folio-part': phase !== 'welcome' && (config === undefined ? connecting : partInfo.folio) }]">
-    <LegalPage v-if="phase === 'legal'" :name="legal ?? ''" :part="config?.part ?? 'tasks'" :config="config" />
-    <SignedOut v-else-if="phase === 'welcome'" :config="config" :part="config?.home || config?.part === 'memories' ? 'home' : config?.part ?? 'tasks'" :note="note" :busy="busy" @connect="connect()" />
+  <div class="app" :class="[`part-${here}`, { 'folio-part': phase !== 'welcome' && (config === undefined ? connecting : partInfo.folio) }]">
+    <LegalPage v-if="phase === 'legal'" :name="legal ?? ''" :part="config?.part ?? 'home'" :config="config" />
+    <SignedOut v-else-if="phase === 'welcome'" :config="config" :part="config === undefined || config.part === 'memories' ? 'home' : config.part" :note="note" :busy="busy" @connect="connect()" />
     <component
       :is="root"
       v-else-if="(phase === 'ready' || phase === 'lost') && config && session && who && client"
@@ -566,7 +574,7 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
       :persona="who"
       v-bind="config.part === 'tasks' ? tasksOptions : { sync: props.sync }"
     />
-    <BoardSkeleton v-else-if="connecting && (config?.part ?? 'tasks') === 'tasks'" />
+    <BoardSkeleton v-else-if="connecting && here === 'tasks'" />
     <p v-else class="starting" role="status" :aria-label="`Opening ${partInfo.name}`" />
   </div>
 </template>

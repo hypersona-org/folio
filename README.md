@@ -2,14 +2,15 @@
 
 Tasks, docs, slides and what your assistants remember, with no backend of their own, on [Hypersona](https://hypersona.org). Everything you make lives in your own Hypersona persona, typed by shapes, so any app or agent you allow can read it too.
 
-- **Tasks** (`/tasks`): lists and boards with your own statuses, a calendar and this week, steps, tags and notes. A to-do an app or assistant added or finished says so, such as "Added by Claude".
-- **Docs** (`/docs`): pages in Markdown, edited as rich text. Claude suggests edits as tracked changes; nothing changes until you accept.
+- **Home** (`/`): what is to do today, and the pages and decks you opened last. The sidebar beside every part holds Find, the places, your pages and your persona; on a phone it is a drawer, with a bar at the bottom.
+- **To-dos** (`/tasks`): lists and boards with your own statuses, a calendar and this week, steps, tags and notes. A to-do an app or assistant added or finished says so, such as "Added by Claude".
+- **Pages** (`/docs`): pages in Markdown, edited as rich text. Claude suggests edits as tracked changes; nothing changes until you accept.
 - **Slides** (`/slides`): decks in Markdown (Marp), with pictures, videos and files from your persona. Claude drafts the next slide. Present full screen, or with the presenter view: notes, the next slide and a timer in Folio, and the slides in a second window for the big screen.
 - **Memories** (`/memories`): what your assistants remember about you, each with who wrote it. Correct one, and the assistant reads your version; delete one, or add your own. Memories are sensitive, so Connect leaves them out: this page asks for them on Hypersona's approval page, and the rest of Folio works without them.
 
 **Share** in the top bar of a list, a page or a deck (in the More menu on a phone) shares it with another person by their Hypersona handle. Folio never shares on its own: Hypersona asks you to confirm on its own page, then brings you back to what you shared. For now people can only look at what you share. Share needs a Hypersona server with sharing turned on for your account.
 
-Folio is one app with one consent: connect once and Tasks, Docs and Slides all open. Memories asks once more, for memories alone. `/` shows the landing page before you connect, and the app you used last after.
+Folio is one app with one consent: connect once and your to-dos, pages and slides all open. Memories asks once more, for memories alone. `/` shows the landing page before you connect, and Home after.
 
 It runs at https://folio.hypersona.org against the production Hypersona. Chronicle, its journal sibling, is [hypersona-org/chronicle](https://github.com/hypersona-org/chronicle).
 
@@ -31,7 +32,7 @@ npm run dev         # http://localhost:5180, against a local Hypersona (public/c
 
 ## How it is built and hosted
 
-- **One page, four parts.** [`src/App.vue`](src/App.vue) connects, handles the callback, a lost connection and a persona switch, and mounts the part the address names ([`src/suite/parts.ts`](src/suite/parts.ts)). Hypersona sends the person back to `/`; the part Connect started from opens again.
+- **One page, five parts.** [`src/App.vue`](src/App.vue) connects, handles the callback, a lost connection and a persona switch, and mounts the part the address names ([`src/suite/parts.ts`](src/suite/parts.ts)). Hypersona sends the person back to `/`; the part Connect started from opens again. An address that Folio does not know opens Home. The code keeps the names Tasks and Docs for the parts at `/tasks` and `/docs`; Home ([`src/home/`](src/home/HomeApp.vue)) reads their copies on the device and stores nothing of its own.
 - **One consent.** `folioAccess()` in `parts.ts` joins what Tasks, Docs and Slides need into one request with one purpose: each kind once, with every action any part uses on it. An approval page takes all an app asks for or nothing, so nobody has to give Folio their memories to connect it: `memoriesAccess()` asks for those from the Memories page, and Hypersona adds them to what Folio may do already. When the person picks another persona on that page, Folio has memories there and nothing else, so it shows the page before Connect and asks for the rest first. When Hypersona no longer takes the connection, as after Turn off access, Folio removes the memories it kept on the device, whichever part finds out, and the Memories page closes. It also removes them when the person switches Folio to another persona, since it cannot find out there that they took the access back.
 - **Its own client ID document.** Folio's client id is `https://folio.hypersona.org/client.json`, served from this site: its name, logo, redirect address, terms and privacy notice.
 - **GitHub Pages.** `npm run build` runs `vite build`, then [`scripts/site.mjs`](scripts/site.mjs), which writes `/config.json` and `/client.json` from `HYPERSONA_BASE_URL`, `PUBLIC_URL` and `CHRONICLE_URL`, puts the content security policy in the page as a meta tag (Pages sends no headers), and copies the page to every address the app answers, so `/tasks`, `/docs`, `/slides`, `/memories` and `/legal/*` answer 200 and any other address gets the page from `/404.html`. [`.github/workflows/pages.yml`](.github/workflows/pages.yml) tests and builds every pull request and deploys each release; see [Releases](#releases).

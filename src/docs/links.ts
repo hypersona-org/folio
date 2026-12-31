@@ -30,6 +30,13 @@ export interface LinkedDeck {
   title: string
 }
 
+/** The to-dos that are due today or were due before, the oldest first. */
+export function dueTodos(todos: readonly LinkedTodo[], now: Date = new Date()): LinkedTodo[] {
+  return todos
+    .filter(todo => !todo.done && todo.due !== undefined && daysFromToday(todo.due, now) <= 0)
+    .sort((a, b) => a.due!.localeCompare(b.due!))
+}
+
 /** The name Folio Tasks gives to-dos that are in no list. */
 export const INBOX = 'Inbox'
 
