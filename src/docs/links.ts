@@ -15,6 +15,8 @@ export interface LinkedTodo {
   name: string
   done: boolean
   due?: string
+  /** What the person wrote about it, for Find. */
+  note?: string
   /** The list the to-do is in, by its container, when Docs found it in one of the Folio Tasks lists. */
   list?: string
 }
@@ -41,6 +43,7 @@ export function linkedTodos(rows: readonly Row<StoredTodo>[]): LinkedTodo[] {
       name: row.data.name,
       done: row.data.actionStatus === 'CompletedActionStatus',
       ...(row.data.due === undefined ? {} : { due: row.data.due }),
+      ...(row.data.description === undefined ? {} : { note: row.data.description }),
       ...(row.folder === undefined ? {} : { list: row.folder }),
     }))
 }

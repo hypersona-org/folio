@@ -108,6 +108,9 @@ describe('what another part shows of the rest of Folio', () => {
     await type('ladder')
     expect(rows().map(row => row.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Return the ladder, Garden tasks, /)])
     expect(rows()[0]!.getAttribute('href')).toMatch(/^http:\/\/tasks\.test\/.*#http/)
+    // The settings at the top of a deck are not its words.
+    await type('marp')
+    expect(rows()).toEqual([])
     await type('three beds')
     expect(rows()[0]!.getAttribute('aria-label')).toMatch(/^Garden plan for spring, “.*three beds/)
   })

@@ -124,7 +124,29 @@ async function togglePanel(w: VueWrapper) {
 
 const SHED = { anchor: '- Bed 3: beans along the fence\n', after: '- Shed roof in February, when Anna\'s tiles arrive\n', author: 'Claude' }
 
+/** What Find shows for what is typed in it: the name of each row. */
+async function inFind(typed: string): Promise<string[]> {
+  if (document.body.querySelector('.switcher') === null) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))
+    await settle()
+  }
+  const field = document.body.querySelector<HTMLInputElement>('.switcher input')!
+  field.value = typed
+  field.dispatchEvent(new Event('input'))
+  await settle()
+  return [...document.body.querySelectorAll('.switcher [role="option"]')].map(row => row.getAttribute('aria-label')!)
+}
+
 describe('Folio Slides', () => {
+  it('finds a deck with that name before those that only say it, and not by the settings of its file', async () => {
+    const fake = new SlidesFake()
+    for (let n = 0; n < 9; n++) fake.agentWrites(fake.root, `---\nmarp: true\npaginate: true\n---\n\n<!-- _class: cover -->\n\n# Talk ${n}\n\nIn the greenhouse.\n`)
+    fake.agentWrites(fake.root, '# Zinc greenhouse\n')
+    await open(fake)
+    expect((await inFind('greenhouse')).slice(0, 2)).toEqual(['Zinc greenhouse, Deck', expect.stringMatching(/^Talk \d, “.*In the greenhouse.”$/)])
+    for (const setting of ['paginate', 'cover']) expect(await inFind(setting)).toEqual([`New deck “${setting}”`])
+  })
+
   it('opens the deck an agent wrote over MCP, and shows its next change without a reload', async () => {
     const fake = new SlidesFake()
     const iri = fake.agentWrites(fake.root, AGENT_DECK)

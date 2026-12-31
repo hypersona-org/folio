@@ -6,10 +6,11 @@ import type { EditorView } from '@milkdown/kit/prose/view'
 import { createClient } from '@hypersona-org/sdk'
 import { basesKey } from './bases'
 import { Library } from './library'
+import { heldKey } from '@/suite/held'
 import { SideList } from '@/suite/side'
 import { garden } from './test/garden'
 import Editor from './Editor.vue'
-import { TASKS_HOME, TODO } from './vocab'
+import { DOCUMENT, TASKS_HOME, TODO } from './vocab'
 import { docsHarness } from './test/mount'
 import { BASE, PERSONA, StandIn } from './test/stand-in'
 import { MemoryStore, Network } from '@/test/server'
@@ -127,7 +128,47 @@ async function openSuggestion(place: number) {
 
 const writes = (server: StandIn) => server.log.filter(line => !line.startsWith('GET') && !line.startsWith('HEAD') && !line.includes('/types/search'))
 
+/** What Find shows for what is typed in it: the name of each row. */
+async function inFind(typed: string): Promise<string[]> {
+  if (document.body.querySelector('.switcher') === null) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))
+    await settle()
+  }
+  const field = document.body.querySelector<HTMLInputElement>('.switcher input')!
+  field.value = typed
+  field.dispatchEvent(new Event('input'))
+  await settle()
+  return [...document.body.querySelectorAll('.switcher [role="option"]')].map(row => row.getAttribute('aria-label')!)
+}
+
 describe('Folio Docs', () => {
+  it('finds a page with that name before those that only say it', async () => {
+    await openGarden(0, [], ({ server, plan }) => {
+      const folder = server.resources.get(plan)!.parent!
+      const file = (title: string) => {
+        const iri = server.file(folder, 'Behind the greenhouse.', 'text/markdown', [DOCUMENT])
+        server.meta(iri, `<${iri}> <http://purl.org/dc/terms/conformsTo> <${DOCUMENT}> ; <http://purl.org/dc/terms/title> ${JSON.stringify(title)} .`)
+      }
+      for (let n = 0; n < 9; n++) file(`Notes ${n}`)
+      file('Zinc greenhouse')
+    })
+    expect((await inFind('greenhouse')).slice(0, 2)).toEqual(['Zinc greenhouse, Garden', expect.stringMatching(/^Notes \d, “Behind the greenhouse.”$/)])
+  })
+
+  it('leaves what To-dos and Slides deleted a moment ago out of Find, until it was undone in another tab', async () => {
+    const { todos, deck } = await openGarden(0, [], ({ todos, deck }) => {
+      window.localStorage.setItem(heldKey('tasks', PERSONA), JSON.stringify({ [todos[1]!]: Date.now() + 60_000 }))
+      window.localStorage.setItem(heldKey('slides', PERSONA), JSON.stringify({ [deck]: Date.now() + 60_000 }))
+    })
+    expect([todos.length, deck]).toEqual([4, expect.any(String)])
+    const both = async () => [...await inFind('Plant the garlic'), ...await inFind('Allotment season')].filter(row => !/^New page/.test(row))
+    expect((await both()).filter(row => /^(Plant the garlic|Allotment season)/.test(row))).toEqual([])
+    window.localStorage.removeItem(heldKey('tasks', PERSONA))
+    window.localStorage.removeItem(heldKey('slides', PERSONA))
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect((await both()).filter(row => /^(Plant the garlic|Allotment season)/.test(row))).toHaveLength(2)
+  })
+
   it('opens a page with its title, the person it mentions and two tracked changes, and writes nothing', async () => {
     const { server } = await openGarden()
     const page = wrapper!

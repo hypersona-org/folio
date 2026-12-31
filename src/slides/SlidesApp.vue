@@ -17,13 +17,13 @@ import type { MediaKind } from '@/suite/media'
 import { dataUrl } from '@/suite/bytes'
 import { withoutLocation } from '@/suite/exif'
 import { readableSize } from '@/suite/media'
-import { addSlideAfter, appendToSlide, mediaMarkdown, parseDeck, setNotes, slideAt } from './deck'
+import { addSlideAfter, appendToSlide, mediaMarkdown, parseDeck, setNotes, slideAt, wordsOf } from './deck'
 import type { DecksOptions, DeckSummary } from './decks'
 import { DECK_FOLDER } from './access'
 import { Decks, LostAccess } from './decks'
 import Icon from '@/components/Icon.vue'
 import type { Finder } from '@/suite/switcher'
-import { DO, addressOf, excerpt, found, recents } from '@/suite/switcher'
+import { DO, MOST, addressOf, matches, recents } from '@/suite/switcher'
 import type { ShownMedia } from './render'
 import { renderDeck } from './render'
 import type { PlacedSuggestion, Suggestion } from './tracked'
@@ -468,15 +468,13 @@ const goOnWith = recents('home')
 watch(() => deck.value?.resource, address => { if (address !== undefined) goOnWith.touch(address) }, { immediate: true })
 
 const finder: Finder = (query) => {
-  const hits = decks.value
-    .map(d => ({ d, named: found(d.title, query), inside: excerpt(store.markdown(d.key), query) }))
-    .filter(each => each.named || each.inside !== undefined)
+  const hits = matches(decks.value, query, d => d.title, d => wordsOf(store.markdown(d.key)))
   // Nothing typed: the decks opened last on this device come first, as Recent.
-  const matching = (query === '' ? recent.sort(hits, each => each.d.key) : hits).slice(0, 8).map(({ d, named, inside }) => ({
+  const matching = (query === '' ? recent.sort(hits, each => each.thing.key) : hits).slice(0, MOST).map(({ thing: d, inside }) => ({
     id: `deck-${d.key}`,
     title: d.title,
     // Found by its title: a deck. Found by the text of a slide: the words around what was typed.
-    hint: named ? 'Deck' : inside,
+    hint: inside ?? 'Deck',
     icon: 'deck' as const,
     address: addressOf(d.resource ?? d.key),
     run: () => {

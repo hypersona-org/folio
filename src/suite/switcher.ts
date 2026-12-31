@@ -57,19 +57,45 @@ export function marked(title: string, query: string): { text: string, hit: boole
   return runs
 }
 
+/** A text without the marks of Markdown. */
+const plain = (text: string) => text.replace(/[#*_`>[\]()-]+/g, ' ').replace(/\s+/g, ' ').trim()
+
 /**
  * The words around what was typed, for a thing found by its text and not by its name: `…onions and garlic go in…`.
  * Undefined when the text does not hold every typed word, or nothing was typed.
  */
 export function excerpt(text: string, query: string, around = 22): string | undefined {
-  const typed = words(query)
-  const flat = text.replace(/[#*_`>[\]()-]+/g, ' ').replace(/\s+/g, ' ').trim()
-  if (typed.length === 0 || !found(flat, query)) return undefined
+  // The marks go from both, so "follow-up" and "2027-02-01" are found as they are written.
+  const typed = words(plain(query))
+  const flat = plain(text)
+  if (typed.length === 0 || !found(flat, typed.join(' '))) return undefined
   const at = flat.toLowerCase().indexOf(typed[0]!)
   const from = Math.max(0, flat.lastIndexOf(' ', Math.max(0, at - around)))
   const cut = flat.indexOf(' ', at + typed[0]!.length + around)
   const to = cut === -1 ? flat.length : cut
   return `“${from > 0 ? '…' : ''}${flat.slice(from, to).trim()}${to < flat.length ? '…' : ''}”`
+}
+
+/** How many things of a kind Find shows. */
+export const MOST = 8
+
+/**
+ * The things that were found for what was typed: those with that name first, then those that only say it, each with the
+ * words around it. Otherwise they keep their order. Every part finds in this way, so a thing stands at the same place
+ * whichever part is open.
+ */
+export function matches<T>(things: readonly T[], query: string, name: (thing: T) => string, text: (thing: T) => string): { thing: T, inside?: string }[] {
+  const named: { thing: T }[] = []
+  const saying: { thing: T, inside: string }[] = []
+  for (const thing of things) {
+    if (found(name(thing), query)) {
+      named.push({ thing })
+      continue
+    }
+    const inside = excerpt(text(thing), query)
+    if (inside !== undefined) saying.push({ thing, inside })
+  }
+  return [...named, ...saying]
 }
 
 /** Where the browser keeps what was opened last in one part. A disconnect in any part takes it away. */

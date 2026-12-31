@@ -6,6 +6,7 @@ import { openFileSync } from '@hypersona-org/sdk/sync'
 import type { ClashBases } from '@/docs/bases'
 import { clashBases } from '@/docs/bases'
 import { markdownOf } from '@/docs/frontmatter'
+import { wordsOf } from '@/slides/deck'
 import type { LinkedDeck, LinkedTodo, TaskList } from '@/docs/links'
 import { dueTodos, linkedTodos } from '@/docs/links'
 import { openPages, openTodos } from '@/docs/open'
@@ -130,7 +131,7 @@ export class SideList {
   private text(id: string): string {
     const page = this.pages?.rows.get(id) as Row<Body> | undefined
     const deck = this.decks?.rows.get(id) as Row<DeckBody> | undefined
-    return markdownOf((page ?? deck)?.data.body ?? '')
+    return page === undefined ? wordsOf(deck?.data.body ?? '') : markdownOf(page.data.body ?? '')
   }
 
   /** What another part deleted a moment ago, while its Undo still counts. */

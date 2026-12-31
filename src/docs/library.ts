@@ -18,6 +18,7 @@ import { markdownOf, withFront } from './frontmatter'
 import { openPages, openTodos } from './open'
 import type { Body, DeckBody, Folder, Page, PageFields } from './pages'
 import { HOME_KEY, deckKind, foldersOf, frontOf, linkedDecks, pageOf } from './pages'
+import { wordsOf } from '@/slides/deck'
 import type { Reply, Suggestion } from './suggestions'
 
 /** A person from the people package, as a mention shows them. */
@@ -205,11 +206,11 @@ export class Library {
     return { page, markdown: markdownOf(this.row(page)?.data.body ?? '') }
   }
 
-  /** The Markdown of a page or a deck, by its key or address, for Find. */
+  /** The words of a page or a deck, by its key or address, for Find. */
   text(id: string): string {
     const page = this.pages.rows.get(this.pages.currentKey(id)) as Row<Body> | undefined
     const deck = this.decks.rows.get(id) as Row<DeckBody> | undefined
-    return markdownOf((page ?? deck)?.data.body ?? '')
+    return page === undefined ? wordsOf(deck?.data.body ?? '') : markdownOf(page.data.body ?? '')
   }
 
   /** Where the page stands with the server. */

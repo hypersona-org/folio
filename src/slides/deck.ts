@@ -189,6 +189,12 @@ function notesOf(text: string): string[] {
   return [...text.matchAll(COMMENT)].map(match => (match[1] ?? '').trim()).filter(body => body !== '' && !isDirective(body))
 }
 
+/** What a deck says, for Find: its slides and their notes, without the settings Marp reads. */
+export function wordsOf(markdown: string): string {
+  const front = FRONT_MATTER.exec(markdown)?.[0] ?? ''
+  return markdown.slice(front.length).replace(COMMENT, (_, body: string) => isDirective(body) ? ' ' : ` ${body} `)
+}
+
 function isDirective(body: string): boolean {
   const lines = body.split('\n').map(line => line.trim()).filter(line => line !== '')
   return lines.length > 0 && lines.every((line) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Marp } from '@marp-team/marp-core'
-import { addSlideAfter, appendToSlide, linkAddresses, mediaMarkdown, parseDeck, plainText, setNotes, slideAt, starterDeck } from './deck'
+import { addSlideAfter, appendToSlide, linkAddresses, mediaMarkdown, parseDeck, plainText, setNotes, slideAt, starterDeck, wordsOf } from './deck'
 
 const DECK = `---
 marp: true
@@ -151,5 +151,14 @@ describe('addSlideAfter', () => {
     const next = addSlideAfter(DECK, 1)
     expect(parseDeck(next).slides.map(s => s.title)).toEqual(['One', 'Two', 'New slide'])
     expect(next).toContain('- a\n\n---\n\n## New slide\n')
+  })
+})
+
+describe('the words of a deck, for Find', () => {
+  it('are its slides and their notes, without the settings Marp reads', () => {
+    const words = wordsOf(DECK)
+    expect(words).toContain('Three beds this season')
+    expect(words).toContain('Start with the garlic, it is the good news.')
+    for (const setting of ['paginate', 'folio', 'cover', '<!--']) expect(words).not.toContain(setting)
   })
 })
