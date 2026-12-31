@@ -90,10 +90,13 @@ const today = computed(() => {
 const listOf = (todo: LinkedTodo) => state.lists.find(list => list.container === todo.list)?.title ?? INBOX
 const late = (todo: LinkedTodo) => !todo.done && todo.due !== undefined && daysFromToday(todo.due, now.value) < 0
 
-function tick(todo: LinkedTodo) {
+async function tick(todo: LinkedTodo) {
+  problem.value = undefined
   try {
     if (!todo.done) ticked.add(todo.id)
     library.setTodoDone(todo.id, !todo.done)
+    const refused = await library.refusedTodo(todo.id)
+    if (refused !== undefined) problem.value = `Could not change “${todo.name}”: ${refused}.`.replace(/\.\.$/, '.')
   }
   catch (error) {
     failed(error, 'tick the to-do')

@@ -8,17 +8,19 @@ import { personShape } from '@/generated/person'
 import type { Suggestion as StoredSuggestion } from '@/generated/suggestion'
 import { suggestionShape } from '@/generated/suggestion'
 import type { Todo as StoredTodo } from '@/generated/todo'
-import { todoShape } from '@/generated/todo'
 import type { Holder } from '@/suite/held'
 import { rowNamed } from '@/suite/held'
+import type { ClashBases } from './bases'
+import { clashBases } from './bases'
 import type { LinkedDeck, LinkedTodo, TaskList } from './links'
 import { linkedTodos, toggled, withDeck } from './links'
 import { shownTitle } from './details'
 import { markdownOf, withFront } from './frontmatter'
+import { openPages, openTodos } from './open'
 import type { Body, Folder, Page, PageFields } from './pages'
-import { HOME_KEY, documentKind, foldersOf, frontOf, pageOf } from './pages'
+import { HOME_KEY, foldersOf, frontOf, pageOf } from './pages'
 import type { Reply, Suggestion } from './suggestions'
-import { DECK, EARLIER_TODOS, HOME, TASKS_HOME, TITLE } from './vocab'
+import { DECK, TITLE } from './vocab'
 
 /** A person from the people package, as a mention shows them. */
 export interface Person {
@@ -107,6 +109,8 @@ export class Library {
   private readonly firstKeys = new Map<string, string>()
   /** The file each page grew from on this device, for a page whose text another app changed at the same time. */
   private readonly grewFrom = new Map<string, string>()
+  /** The same, noted for whichever part of Folio sent the page. */
+  private readonly bases: ClashBases
   /** The pages a held delete leaves out, by address or by key. */
   private readonly hidden = new Set<string>()
   /** The file each page was last written as on this device. */
@@ -114,24 +118,17 @@ export class Library {
 
   constructor(client: Client, options: LibraryOptions = {}) {
     const shared = { onAuthRequired: () => options.onLost?.(), ...options.sync }
-    this.pages = openFileSync(client, documentKind, {
-      container: HOME,
-      folders: true,
-      ...shared,
-      // Notes what both sides started from and leaves the question open: the page merges the two (THU-1434). Of several
-      // changes of one page, the first started from the oldest text, which is what the other app had too.
-      onConflict: ({ key, property, base }) => {
-        if (property === 'body' && !this.grewFrom.has(key)) this.grewFrom.set(key, String(base ?? ''))
-        return undefined
-      },
-    } as SyncOptions<Body>)
+    this.bases = clashBases(client.persona)
+    // Notes what both sides started from and leaves the question open: the page merges the two (THU-1434). Of several
+    // changes of one page, the first started from the oldest text, which is what the other app had too.
+    this.pages = openPages(client, this.bases, shared, (key, base) => {
+      if (!this.grewFrom.has(key)) this.grewFrom.set(key, base)
+    })
     this.suggestions = openSync(client, suggestionShape, { anywhere: true, ...shared } as SyncOptions<StoredSuggestion>)
     this.people = openSync(client, personShape, { anywhere: true, ...shared } as SyncOptions<StoredPerson>)
-    // To-dos are read as Folio Tasks reads them: the home folder Hypersona has for them, the lists in it, and to-dos
-    // anywhere else. The SDK finds that folder, whatever its title is: "Todos" when Hypersona made it, "To-dos" when
-    // Folio Tasks did, before (THU-1220). A to-do line the person types in a page is added to the Inbox, directly in
-    // that folder (round v56). Decks are only read: Folio Slides keeps them.
-    this.todos = openSync(client, todoShape, { container: TASKS_HOME, folders: true, alsoReads: EARLIER_TODOS, ...shared } as SyncOptions<StoredTodo>)
+    // A to-do line the person types in a page is added to the Inbox, directly in the folder of the to-dos (round v56).
+    // Decks are only read: Folio Slides keeps them.
+    this.todos = openTodos(client, shared)
     this.decks = openFileSync(client, deckKind, { anywhere: true, ...shared } as SyncOptions<FileData<{ title: string }>>)
     for (const synced of this.all()) {
       const rows = synced.rows.subscribeChanges(() => this.rebuild())
@@ -241,7 +238,7 @@ export class Library {
     const key = this.pages.currentKey(page.key)
     const mine = this.pages.conflict(key)?.mine.body
     if (typeof mine !== 'string') return undefined
-    const base = this.grewFrom.get(key)
+    const base = this.grewFrom.get(key) ?? this.bases.of(key, mine)
     return { mine: markdownOf(mine), ...(base === undefined ? {} : { base: markdownOf(base) }) }
   }
 
@@ -259,7 +256,9 @@ export class Library {
 
   /** Keeps what is stored after a change made elsewhere at the same time, and drops this device's copy of it. */
   keepStored(page: Page): void {
-    this.grewFrom.delete(this.pages.currentKey(page.key))
+    const key = this.pages.currentKey(page.key)
+    this.grewFrom.delete(key)
+    this.bases.drop(key)
     this.pages.dismiss(page.key)
   }
 
@@ -360,6 +359,19 @@ export class Library {
     } as Partial<StoredTodo>)
   }
 
+  /**
+   * Waits until a change of a to-do is stored, and answers Hypersona's reason when it was refused for good. What is
+   * stored shows again then. Undefined without a connection too: the change waits.
+   */
+  async refusedTodo(todo: string): Promise<string | undefined> {
+    await this.todos.flush()
+    const key = this.todoRow(todo)?.key ?? todo
+    const failure = this.todos.failure(key)
+    if (failure === undefined) return undefined
+    this.todos.dismiss(key)
+    return failure.detail ?? `HTTP ${failure.status ?? ''}`.trim()
+  }
+
   /** Renames a to-do after the person changed its line in a page. */
   renameTodo(todo: string, name: string): void {
     const row = this.todoRow(todo)
@@ -397,7 +409,9 @@ export class Library {
     },
     remove: (name) => {
       const row = rowNamed(this.pages, name)
-      if (row !== undefined) this.pages.remove(row.key)
+      if (row === undefined) return
+      this.bases.drop(row.key)
+      this.pages.remove(row.key)
     },
     nameNow: name => rowNamed(this.pages, name)?.resource ?? this.pages.currentKey(name),
   }
@@ -428,6 +442,7 @@ export class Library {
   /** Removes the copies on this device and the changes still waiting, as when the person disconnects. */
   async forget(): Promise<void> {
     this.close()
+    this.bases.forget()
     await Promise.all(this.all().map(synced => synced.disconnect()))
   }
 

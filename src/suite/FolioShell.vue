@@ -137,6 +137,12 @@ const FIELDS = 'input:not([type="checkbox"], [type="radio"], [type="range"]), te
 useEventListener(document, 'focusin', event => { typing.value = (event.target as Element | null)?.matches?.(FIELDS) === true })
 useEventListener(document, 'focusout', () => { typing.value = false })
 
+/** Escape puts the drawer of a phone away. What lies over the drawer closes first, so it is looked at before that hears the key. */
+useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+  if (event.key !== 'Escape' || props.phonePane !== 'side' || (event.target as Element | null)?.matches?.(FIELDS) === true) return
+  if (document.querySelector('[role="dialog"], [role="menu"]') === null) emit('update:phonePane', 'main')
+}, { capture: true })
+
 /** The quick switcher: the Search row or Ctrl or Cmd K opens it, from anywhere in the app, also from a text field. */
 const searching = ref(false)
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
@@ -195,53 +201,54 @@ function find(query: string): SwitcherGroup[] {
         </button>
       </div>
 
-      <button type="button" class="folio-nav folio-search" :disabled="suite.lost" aria-haspopup="dialog" @click="searching = true">
-        <Icon name="search" />
-        <span class="folio-nav-name">Find</span>
-        <kbd aria-hidden="true">{{ shortcutLabel() }}</kbd>
-      </button>
-      <QuickSwitcher v-model:open="searching" :find="find" />
-      <ShortcutsList v-model:open="shortcuts" />
-
-      <ul class="folio-apps">
-        <li v-for="place in places" :key="place.id">
-          <component
-            :is="place.href === undefined ? 'span' : 'a'"
-            class="folio-nav"
-            :class="{ current: place.current, unavailable: !place.current && place.href === undefined }"
-            :href="place.href"
-            :aria-current="place.current ? 'page' : undefined"
-            :title="!place.current && place.href === undefined ? `${place.label} does not run here` : undefined"
-          >
-            <Icon :name="place.icon" />
-            <span class="folio-nav-name">{{ place.label }}</span>
-            <span v-if="place.id === 'tasks' && dueNow" class="folio-due">{{ dueNow }}<span class="switcher-hidden"> due</span></span>
-          </component>
-          <div v-if="place.current && $slots.own" class="folio-own">
-            <slot name="own" />
-          </div>
-        </li>
-      </ul>
-
-      <div class="folio-label">
-        <a v-if="pagesHref !== undefined" :href="pagesHref">Pages</a>
-        <span v-else>Pages</span>
-        <button v-if="suite.config.part === 'docs'" type="button" class="folio-tool folio-add" aria-label="New page" title="New page" @click="emit('new-page')">
-          <Icon name="plus" :size="16" />
+      <div class="folio-list">
+        <button type="button" class="folio-nav folio-search" :disabled="suite.lost" aria-haspopup="dialog" @click="searching = true">
+          <Icon name="search" />
+          <span class="folio-nav-name">Find</span>
+          <kbd aria-hidden="true">{{ shortcutLabel() }}</kbd>
         </button>
-        <a v-else-if="newPageHref !== undefined" class="folio-tool folio-add" :href="newPageHref" aria-label="New page" title="New page">
-          <Icon name="plus" :size="16" />
-        </a>
-      </div>
-      <slot name="pages">
-        <PageList v-if="side !== undefined && pagesHref !== undefined && side.pages.length > 0" :folders="side.folders" :pages="side.pages" :home="side.home" :link="pageLink" />
-        <a v-else-if="pagesHref !== undefined" class="folio-nav" :href="pagesHref">
-          <Icon name="page" />
-          <span class="folio-nav-name">All pages</span>
-        </a>
-      </slot>
+        <QuickSwitcher v-model:open="searching" :find="find" />
+        <ShortcutsList v-model:open="shortcuts" />
 
-      <span class="folio-spacer" />
+        <ul class="folio-apps">
+          <li v-for="place in places" :key="place.id">
+            <component
+              :is="place.href === undefined ? 'span' : 'a'"
+              class="folio-nav"
+              :class="{ current: place.current, unavailable: !place.current && place.href === undefined }"
+              :href="place.href"
+              :aria-current="place.current ? 'page' : undefined"
+              :title="!place.current && place.href === undefined ? `${place.label} does not run here` : undefined"
+            >
+              <Icon :name="place.icon" />
+              <span class="folio-nav-name">{{ place.label }}</span>
+              <span v-if="place.id === 'tasks' && dueNow" class="folio-due">{{ dueNow }}<span class="switcher-hidden"> due</span></span>
+            </component>
+            <div v-if="place.current && $slots.own" class="folio-own">
+              <slot name="own" />
+            </div>
+          </li>
+        </ul>
+
+        <div class="folio-label">
+          <a v-if="pagesHref !== undefined" :href="pagesHref">Pages</a>
+          <span v-else>Pages</span>
+          <button v-if="suite.config.part === 'docs'" type="button" class="folio-tool folio-add" aria-label="New page" title="New page" @click="emit('new-page')">
+            <Icon name="plus" :size="16" />
+          </button>
+          <a v-else-if="newPageHref !== undefined" class="folio-tool folio-add" :href="newPageHref" aria-label="New page" title="New page">
+            <Icon name="plus" :size="16" />
+          </a>
+        </div>
+        <slot name="pages">
+          <PageList v-if="side !== undefined && pagesHref !== undefined && side.pages.length > 0" :folders="side.folders" :pages="side.pages" :home="side.home" :link="pageLink" />
+          <a v-else-if="pagesHref !== undefined" class="folio-nav" :href="pagesHref">
+            <Icon name="page" />
+            <span class="folio-nav-name">All pages</span>
+          </a>
+        </slot>
+      </div>
+
       <PersonaSwitcher
         app-name="Folio"
         :persona-name="personaName"

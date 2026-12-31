@@ -4,16 +4,18 @@ import type { OAuthSession } from '@hypersona-org/sdk'
 import { createClient } from '@hypersona-org/sdk'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, provide } from 'vue'
+import { Library } from '@/docs/library'
 import { garden, todo } from '@/docs/test/garden'
 import { BASE, PERSONA } from '@/docs/test/stand-in'
 import { TODO } from '@/docs/vocab'
+import { Notebook } from '@/notebook'
 import type { Config } from '@/session'
 import { MemoryStore, Network } from '@/test/server'
 import FolioShell from './FolioShell.vue'
 import { heldKey } from './held'
 import { PARTS } from './parts'
 import type { SideOptions } from './side'
-import { useSideList } from './side'
+import { SideList, useSideList } from './side'
 import type { Suite } from './suite'
 import { SUITE } from './suite'
 
@@ -127,5 +129,49 @@ describe('the pages and the count of to-dos in the sidebar of another part', () 
     side.start()
     await new Promise(resolve => setTimeout(resolve, 30))
     expect([...device.store.values.keys()]).toEqual([])
+  })
+
+  it('brings back a page whose delete was undone in another tab, once the person looks here again', async () => {
+    const { side, plan } = part({ todos: true })
+    window.localStorage.setItem(heldKey('docs', PERSONA), JSON.stringify({ [plan]: Date.now() }))
+    side.start()
+    await until(() => pages().length > 0)
+    window.localStorage.removeItem(heldKey('docs', PERSONA))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await until(() => pages().some(page => page.text() === 'Garden plan for spring'))
+  })
+})
+
+describe('steps made without a connection, sent by another part than To-dos', () => {
+  it.each(['the sidebar', 'Docs and Home'])('stores them under the address of their to-do when %s sends them', async (who) => {
+    const { server } = garden()
+    const device = { store: new MemoryStore(), outbox: new MemoryStore() }
+    const network = new Network()
+    const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery: 0 }
+    const client = createClient({ base: BASE, persona: PERSONA, fetch: server.fetch })
+    const todos = Notebook.open(client, undefined, { sync })
+    await todos.opened
+    const shed = todos.add('Paint the shed', undefined)
+    await todos.flush()
+    const address = [...server.resources].find(([, each]) => String(each.body).includes('Paint the shed'))![0]
+    server.offline = true
+    network.online = false
+    todos.addStep(shed, 'Buy the paint')
+    todos.addStep(shed, 'Sand the door')
+    await new Promise(resolve => setTimeout(resolve, 400))
+    todos.close()
+
+    server.offline = false
+    const now = { ...sync, onlineDetector: new Network() }
+    const other = who === 'the sidebar' ? new SideList(client, { todos: true, sync: now }) : new Library(client, { sync: now })
+    if (other instanceof SideList) other.start()
+    else await other.open()
+    const steps = () => [...server.resources.values()].map(each => String(each.body)).filter(body => /Buy the paint|Sand the door/.test(body))
+    await until(() => steps().length === 2)
+    other.close()
+    for (const step of steps()) {
+      expect(step).toContain(address)
+      expect(step).not.toContain('urn:uuid:')
+    }
   })
 })

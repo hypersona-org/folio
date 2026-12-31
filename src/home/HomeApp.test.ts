@@ -82,6 +82,21 @@ describe('Home', () => {
     await until(() => server.body(today[1]!).includes('PotentialActionStatus'))
   })
 
+  it('says why when Hypersona refuses a tick, and shows what is stored', async () => {
+    const story = garden()
+    const list = story.server.resources.get(story.todos[0]!)!.parent!
+    story.server.file(list, todo('Return the ladder', { due: -3 }), 'text/turtle', [TODO])
+    mounted(async (input, init) => {
+      const { method } = new Request(input, init)
+      return method === 'PUT' ? new Response(JSON.stringify({ title: 'Forbidden', detail: 'This is not allowed.' }), { status: 403, headers: { 'Content-Type': 'application/problem+json' } }) : story.server.fetch(input, init)
+    })
+    await until(() => rows().some(row => row.text().includes('Return the ladder')))
+    await rows()[0]!.get('[role="checkbox"]').trigger('click')
+    await until(() => wrapper!.find('.home-problem').exists())
+    expect(wrapper!.get('.home-problem').text()).toBe('Could not change “Return the ladder”: This is not allowed.')
+    await until(() => rows()[0]!.get('[role="checkbox"]').attributes('aria-checked') === 'false')
+  })
+
   it('shows six to-dos and says how many more there are', async () => {
     await openHome((story) => {
       const list = story.server.resources.get(story.todos[0]!)!.parent!
@@ -181,6 +196,11 @@ describe('the words of a page on its card', () => {
   it('are plain: no marks, pictures, tables or link addresses', () => {
     expect(firstWords('# Trip\n\n![Sea](https://example.org/sea.png)\n\n- [x] **Book** the [train](https://example.org)\n> Pack *light*\n\n| a | b |\n| --- | --- |\n\n```js\n```\n1. `Go`'))
       .toBe('Trip\nBook the train\nPack light\nGo')
+  })
+
+  it('keep a character that is no mark, and leave out the HTML a page is stored with', () => {
+    expect(firstWords('\\[draft\\] of snake_case and _this_ one\n\n2 \\* 3\n\n<br />\n\n- [ ] <br />\n\nA<br>B, 1 < 2'))
+      .toBe('[draft] of snake_case and this one\n2 * 3\nA B, 1 < 2')
   })
 
   it('end at a whole word', () => {

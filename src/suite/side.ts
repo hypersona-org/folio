@@ -2,21 +2,21 @@ import type { InjectionKey } from 'vue'
 import { inject, onBeforeUnmount, provide, reactive } from 'vue'
 import type { Client } from '@hypersona-org/sdk'
 import type { Folder as SyncedFolder, Row, Synced, SyncOptions } from '@hypersona-org/sdk/sync'
-import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
+import type { ClashBases } from '@/docs/bases'
+import { clashBases } from '@/docs/bases'
 import type { LinkedTodo } from '@/docs/links'
 import { dueTodos, linkedTodos } from '@/docs/links'
+import { openPages, openTodos } from '@/docs/open'
 import type { Body, Folder, Page } from '@/docs/pages'
-import { HOME_KEY, documentKind, foldersOf, pageOf } from '@/docs/pages'
-import { EARLIER_TODOS, HOME, TASKS_HOME } from '@/docs/vocab'
+import { HOME_KEY, foldersOf, pageOf } from '@/docs/pages'
 import type { Todo } from '@/generated/todo'
-import { todoShape } from '@/generated/todo'
 import { heldKey, heldNames } from './held'
 import { partHref, useSuite } from './suite'
 
 /**
  * What the sidebar shows of the other parts (round v326): the person's pages in their folders, and how many to-dos are
  * due. Home and Docs read both themselves; the other parts read them here, from the copy those parts keep on this
- * device, and change nothing.
+ * device, and change nothing. What another part could not send yet goes out from here.
  */
 export interface SideState {
   home: string
@@ -40,29 +40,34 @@ export class SideList {
   private pages?: Synced<Body>
   private todos?: Synced<Todo>
   private readonly stops: (() => void)[] = []
+  private readonly bases: ClashBases
   private closed = false
 
   constructor(client: Client, options: SideOptions = {}) {
     this.client = client
     this.options = options
+    this.bases = clashBases(client.persona)
   }
 
   /** Starts reading. A part calls it once its own things show, so they never wait for the sidebar. */
   start(): void {
     if (this.closed || this.pages !== undefined) return
-    const pages = openFileSync(this.client, documentKind, { container: HOME, folders: true, ...this.options.sync } as SyncOptions<Body>)
+    const pages = openPages(this.client, this.bases, this.options.sync)
     this.pages = pages
     this.follow(pages, () => this.showPages())
     const folders = pages.folders.subscribeChanges(() => this.showPages())
     this.stops.push(() => folders.unsubscribe())
-    if (this.options.todos !== true) return
-    const todos = openSync(this.client, todoShape, { container: TASKS_HOME, folders: true, alsoReads: EARLIER_TODOS, ...this.options.sync } as SyncOptions<Todo>)
-    this.todos = todos
-    this.follow(todos, () => this.count())
-    // The day can change while the part is open.
-    const again = () => this.count()
+    // Undo in another tab brings a page back, and the day can change while the part is open.
+    const again = () => {
+      this.showPages()
+      this.count()
+    }
     document.addEventListener('visibilitychange', again)
     this.stops.push(() => document.removeEventListener('visibilitychange', again))
+    if (this.options.todos !== true) return
+    const todos = openTodos(this.client, this.options.sync)
+    this.todos = todos
+    this.follow(todos, () => this.count())
   }
 
   /** Shows what is there now and after each change. A read that fails leaves the sidebar with its links only. */
@@ -98,6 +103,7 @@ export class SideList {
   /** Removes the copies on this device, as when the person disconnects. */
   async forget(): Promise<void> {
     this.close()
+    this.bases.forget()
     await Promise.all([this.pages?.disconnect(), this.todos?.disconnect()])
   }
 

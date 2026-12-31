@@ -41,6 +41,7 @@
 .folio {
   /* What the sidebar takes at the left and, on a phone, the bar at the bottom: what lies over the page keeps clear. */
   --side: 260px;
+  --side-edge: 10px;
   --bar: 0px;
 
   display: grid;
@@ -55,9 +56,21 @@
   gap: 1px;
   min-height: 0;
   overflow: hidden auto;
-  padding: 14px 10px;
+  padding: 14px var(--side-edge);
   background: var(--f2-side);
   white-space: nowrap;
+}
+
+/* The places and the pages scroll. The name stays above them and the persona below, however many pages there are. */
+.folio-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 120px;
+  margin: 0 calc(-1 * var(--side-edge)) 6px;
+  overflow: hidden auto;
+  padding: 0 var(--side-edge);
 }
 
 /* On a wide screen the sidebar can be put away; the top bar then holds the button that brings it back. */
@@ -417,6 +430,7 @@ button.folio-nav:hover,
 @media (max-width: 899px) {
   .folio {
     --side: 0px;
+    --side-edge: 12px;
     --bar: calc(59px + env(safe-area-inset-bottom));
 
     grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
@@ -445,7 +459,7 @@ button.folio-nav:hover,
     inset: 0 auto 0 0;
     z-index: 50;
     width: min(320px, 86vw);
-    padding: max(14px, env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));
+    padding: max(14px, env(safe-area-inset-top)) var(--side-edge) calc(14px + env(safe-area-inset-bottom));
     visibility: hidden;
     transform: translateX(-102%);
     transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1), visibility 0s 0.24s;

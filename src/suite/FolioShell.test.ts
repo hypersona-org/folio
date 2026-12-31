@@ -322,3 +322,29 @@ describe('the sidebar of the Folio shell', () => {
     expect(wrapper.get('.folio-tabs').isVisible()).toBe(true)
   })
 })
+
+describe('the drawer of a phone', () => {
+  const press = (target: EventTarget) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+
+  it('goes away with Escape', () => {
+    const wrapper = shell({ phonePane: 'side' })
+    press(document.body)
+    expect(wrapper.emitted('update:phonePane')).toEqual([['main']])
+  })
+
+  it('stays when Escape closes the menu of the persona, or leaves a field', async () => {
+    const wrapper = shell({ phonePane: 'side' })
+    await wrapper.get('button.persona-switch').trigger('click')
+    press(document.body)
+    await nextTick()
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+    press(document.body.appendChild(document.createElement('input')))
+    expect(wrapper.emitted('update:phonePane')).toBeUndefined()
+  })
+
+  it('keeps the persona out of the list that scrolls', () => {
+    const list = shell({}).get('.folio-list')
+    expect(list.find('.folio-apps').exists()).toBe(true)
+    expect(list.find('.persona-switch').exists()).toBe(false)
+  })
+})

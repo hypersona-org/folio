@@ -10,6 +10,7 @@ import { HOME } from './notebook'
 import DropColumn from './tasks/DropColumn.vue'
 import TodoCard from './tasks/TodoCard.vue'
 import { WRITERS_KEY } from './tasks/writers'
+import { basesKey } from './docs/bases'
 import { leftKey } from './docs/left'
 import { UNDO_FOR, heldKey } from './suite/held'
 import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
@@ -2048,7 +2049,7 @@ describe('The suite', () => {
     server.config = { issuer: BASE, parts: PARTS }
     const board = await connected()
     const { id } = (board.vm as unknown as { who: { id: string } }).who
-    const notes = [leftKey(id), heldKey('tasks', id), heldKey('docs', id), heldKey('slides', id)]
+    const notes = [leftKey(id), basesKey(id), heldKey('tasks', id), heldKey('docs', id), heldKey('slides', id)]
     notes.forEach(note => server.remembered.set(note, '{}'))
     await board.get('button.persona-switch').trigger('click')
     await board.get('.menu-danger[role="menuitem"]').trigger('click')
@@ -2127,7 +2128,7 @@ describe('The suite', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: 'folio.sidebar', newValue: 'hidden' }))
     expect(first.find('.part-docs').exists()).toBe(true)
     // What this tab had left before it heard of it.
-    const notes = [leftKey(PERSONA), heldKey('tasks', PERSONA), heldKey('docs', PERSONA), heldKey('slides', PERSONA)]
+    const notes = [leftKey(PERSONA), basesKey(PERSONA), heldKey('tasks', PERSONA), heldKey('docs', PERSONA), heldKey('slides', PERSONA)]
     notes.forEach(note => server.remembered.set(note, '{}'))
     hear()
     await until(() => first.find('.welcome').exists(), 'the page before Connect')

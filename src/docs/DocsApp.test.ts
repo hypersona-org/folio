@@ -3,6 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
+import { createClient } from '@hypersona-org/sdk'
+import { basesKey } from './bases'
+import { Library } from './library'
+import { SideList } from '@/suite/side'
 import { garden } from './test/garden'
 import Editor from './Editor.vue'
 import { TASKS_HOME, TODO } from './vocab'
@@ -768,6 +772,41 @@ describe('Folio Docs', () => {
       expect(text()).toContain('Buy string and twelve canes.')
       expect(server.body(plan)).not.toContain('Measure the roof')
       expect(server.body(shed)).toBe('# Shed checklist\n\n- [ ] Measure the roof\n')
+    })
+
+    it.each([['the sidebar of another part', 'side'], ['Home', 'home']])('merges what was written offline in several saves when %s sent the page', async (_who, who) => {
+      const { server, plan } = await start()
+      server.offline = true
+      network.online = false
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => wrapper!.find('.save-state').text() === 'Saved on this device')
+      type(' of bamboo')
+      for (let i = 0; i < 20; i++) await settle()
+      wrapper!.unmount()
+      await settle()
+
+      server.change(plan, { body: PAGE.replace('Call Jonas.', 'Call Jonas on Friday.') })
+      server.offline = false
+      network = new Network()
+      const client = createClient({ base: BASE, persona: PERSONA, fetch: server.fetch })
+      const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery: 0 }
+      const other = who === 'side' ? new SideList(client, { sync }) : new Library(client, { sync })
+      if (other instanceof SideList) other.start()
+      else await other.open()
+      await until(() => window.localStorage.getItem(basesKey(PERSONA))?.includes('of bamboo') === true)
+      // Until nothing waits any more: otherwise Docs would send the page itself, and hear of the clash.
+      await until(() => ![...device.outbox.values.keys()].some(key => key.includes('tx:')))
+      await settle()
+      other.close()
+      expect(server.body(plan)).not.toContain('bamboo')
+
+      await openAgain(server.fetch, plan, '.ProseMirror')
+      await until(() => server.body(plan).includes('bamboo'))
+      expect(server.body(plan).split('\n---\n')[1]).toBe('# Beds\n\nThe shed roof waits.\n\nBuy string and twelve canes of bamboo.\n\nCall Jonas on Friday.\n\nAll of it before March.\n')
+      expect(text()).toContain('Call Jonas on Friday.')
+      expect(wrapper!.text()).not.toContain('Add the other text')
+      await until(() => window.localStorage.getItem(basesKey(PERSONA)) === null)
     })
 
     it('leaves the words on the page when Hypersona refuses to store them', async () => {
