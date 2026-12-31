@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { computed, defineAsyncComponent, provide, reactive, ref, shallowRef, onBeforeUnmount, onMounted } from 'vue'
+import { computed, defineAsyncComponent, nextTick, provide, reactive, ref, shallowRef, onBeforeUnmount, onMounted } from 'vue'
 import type { OAuthSession, PersonaChangedDetail, Remembered, SessionStore, StartOptions } from '@hypersona-org/sdk'
 import { PERSONA_CHANGED_EVENT } from '@hypersona-org/sdk'
 import BoardSkeleton from '@/components/BoardSkeleton.vue'
@@ -17,7 +17,7 @@ import { moveToNewVersion } from '@/suite/version'
 import { forgetMemories } from '@/memories/memory'
 import TasksApp from '@/tasks/TasksApp.vue'
 import { WRITERS_KEY } from '@/tasks/writers'
-import { leftKey } from '@/docs/left'
+import { Device, disconnectsElsewhere } from '@/suite/device'
 import SignedOut from '@/signed-out/SignedOut.vue'
 import { legalName } from '@/legal/path'
 
@@ -92,6 +92,8 @@ const switchedTo = ref<string>()
 /** What parts clear on this device before a disconnect. */
 const forgets: (() => unknown)[] = []
 
+/** What Folio keeps on this device, over all its parts and personas. */
+const device = () => new Device(memory(), props.sync)
 const partInfo = computed(() => PARTS[config.value?.part ?? 'tasks'])
 const root = computed(() => ROOTS[config.value?.part ?? 'tasks'])
 const client = computed(() => config.value && session.value && who.value
@@ -149,11 +151,8 @@ onMounted(async () => {
     document.title = config.value.home ? 'Folio' : PARTS[config.value.part].name
     // The browser's bar takes the part's page colour; index.html starts with Folio's.
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PARTS[config.value.part].background)
-    session.value = makeSession(config.value, window.location.origin, storage(), props.fetch)
-    session.value.addEventListener(PERSONA_CHANGED_EVENT, (event) => {
-      // A new page loads the new persona's data only, so nothing of the old one is left to clear.
-      switchedTo.value = (event as CustomEvent<PersonaChangedDetail>).detail.connection.name ?? 'another persona'
-    })
+    session.value = openSession(config.value)
+    await device().finish(config.value.issuer)
     if (isCallback(window.location.href)) {
       const href = window.location.href
       // The code is single use: take it out of the address bar before anything else happens. Hypersona sends every
@@ -191,6 +190,15 @@ onMounted(async () => {
   }
 })
 
+function openSession(to: Config): OAuthSession {
+  const opened = makeSession(to, window.location.origin, storage(), props.fetch)
+  opened.addEventListener(PERSONA_CHANGED_EVENT, (event) => {
+    // A new page loads the new persona's data only, so nothing of the old one is left to clear.
+    switchedTo.value = (event as CustomEvent<PersonaChangedDetail>).detail.connection.name ?? 'another persona'
+  })
+  return opened
+}
+
 function open() {
   who.value = session.value ? personaOf(session.value) : undefined
   if (who.value !== undefined && who.value.id === unfinished()) {
@@ -209,6 +217,7 @@ function open() {
       document.title = PARTS[config.value.part].name
     }
     keepLastPart(config.value.part)
+    if (who.value !== undefined) device().opened(who.value.id)
   }
 }
 
@@ -444,17 +453,44 @@ async function leave(from: OAuthSession | undefined, how: StartOptions, memories
 }
 
 function disconnect() {
-  // Memories are sensitive: whichever part this is, none stays on this device. The part itself clears its own.
-  if (client.value !== undefined && config.value?.part !== 'memories') void forgetMemories(client.value, props.sync).catch(() => undefined)
-  forgets.splice(0).forEach(forget => void forget())
+  // Whichever part this is, nothing of any part stays on this device, and changes that still wait go too. The open part
+  // clears its own first; the others are not loaded, so Folio clears them.
+  const own = Promise.allSettled(forgets.splice(0).map(async forget => forget()))
+  const ended = client.value
+  // Before the other tabs hear of it: they look whether there is a connection (`endedElsewhere`).
+  session.value?.disconnect()
+  if (ended !== undefined && config.value !== undefined) void device().forget(ended.base, ended.persona, config.value.part, own)
   // Tasks and Docs keep these, and Folio may have opened on another part.
   memory()?.removeItem(WRITERS_KEY)
-  if (who.value !== undefined) memory()?.removeItem(leftKey(who.value.id))
-  session.value?.disconnect()
+  showWelcome()
+}
+
+function showWelcome() {
   who.value = undefined
   note.value = undefined
   phase.value = 'welcome'
 }
+
+/**
+ * The person disconnected in another tab: this one stops too, and keeps nothing here again. A tab that slept hears it
+ * late, and the person may have connected again since: what that connection keeps on this device stays, and is shown.
+ */
+async function endedElsewhere(event: StorageEvent) {
+  const on = who.value
+  if (on === undefined || config.value === undefined || !disconnectsElsewhere(event)) return
+  const since = openSession(config.value)
+  const again = personaOf(since) !== undefined
+  const own = forgets.splice(0)
+  if (!again) own.forEach(forget => void forget())
+  session.value = since
+  showWelcome()
+  await nextTick()
+  // A page that closes can leave its last words.
+  device().forgetNotes([on.id])
+  if (again) open()
+}
+onMounted(() => window.addEventListener('storage', endedElsewhere))
+onBeforeUnmount(() => window.removeEventListener('storage', endedElsewhere))
 
 function manage() {
   window.open(`${config.value?.issuer}/admin/apps`, '_blank', 'noopener')
@@ -498,7 +534,7 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
       :session="session"
       :client="client"
       :persona="who"
-      v-bind="config.part === 'tasks' ? tasksOptions : config.part === 'docs' || config.part === 'memories' ? { sync: props.sync } : {}"
+      v-bind="config.part === 'tasks' ? tasksOptions : { sync: props.sync }"
     />
     <BoardSkeleton v-else-if="connecting && (config?.part ?? 'tasks') === 'tasks'" />
     <p v-else class="starting" role="status" :aria-label="`Opening ${partInfo.name}`" />

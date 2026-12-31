@@ -6,6 +6,7 @@ import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
 import type { Suggestion as StoredSuggestion } from '@/generated/suggestion'
 import { suggestionShape } from '@/generated/suggestion'
 import { IMAGE, KIND_OF, KINDS, MediaStore } from '@/suite/media'
+import { DECK_FOLDER } from './access'
 import { parseDeck, starterDeck } from './deck'
 import type { Suggestion } from './tracked'
 
@@ -16,8 +17,6 @@ import type { Suggestion } from './tracked'
  * it. Decks and the suggestions agents leave on them are kept on this device by the SDK's offline-first sync: a change
  * shows at once and is stored in the background, and a change made elsewhere shows without a reload.
  */
-
-export const DECK_FOLDER = 'Slides'
 
 const TITLE = 'http://purl.org/dc/terms/title'
 
