@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0](https://github.com/hypersona-org/folio/compare/v1.3.4...v1.4.0) (2026-12-31)
+
+
+### Features
+
+* **sharing:** read what is shared with you and open it to look at (HYP-40) ([#89](https://github.com/hypersona-org/folio/issues/89)) ([d2372be](https://github.com/hypersona-org/folio/commit/d2372bec25e48ee800f69028f8abdc247a18dbef))
+
+
+### Bug Fixes
+
+* **docs:** bring the words of a refused save back when the page opens again (HYP-433) ([#88](https://github.com/hypersona-org/folio/issues/88)) ([88f9302](https://github.com/hypersona-org/folio/commit/88f93023e536d7bb691b00a188186c151747a372))
+* undo a delete of a to-do, a page or a deck (HYP-109) ([#91](https://github.com/hypersona-org/folio/issues/91)) ([666176b](https://github.com/hypersona-org/folio/commit/666176b42020b8be43ef0dc550b9d8ae4b40df47))
+
 ## [1.3.4](https://github.com/hypersona-org/folio/compare/v1.3.3...v1.3.4) (2026-12-31)
 
 
