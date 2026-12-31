@@ -67,7 +67,7 @@ const listName = ref('')
 const listField = ref<HTMLInputElement>()
 const problem = ref<string>()
 /** On a phone one pane shows at a time. Tasks opens on the to-dos, with the lists behind the menu (round v263). */
-const pane = ref<'lists' | 'list' | 'todo'>('list')
+const pane = ref<'lists' | 'list'>('list')
 
 /** Board, List or Calendar. Kept on this device, like a tab. */
 type View = 'board' | 'list' | 'calendar'
@@ -392,6 +392,8 @@ const linked = (() => {
     return undefined
   }
 })()
+/** The to-do that the address of the tab named. */
+let linkedTodo: string | undefined
 if (linked !== undefined) {
   let followed = false
   const stop = watch(() => [props.notebook.state.lists, props.notebook.state.items, props.notebook.state.loaded] as const, ([lists, items, loaded]) => {
@@ -403,6 +405,7 @@ if (linked !== undefined) {
     followed = true
     if (list !== undefined) choose({ list: list.container })
     else openInList(item!)
+    linkedTodo = opened.value
   }, { immediate: true })
   onBeforeUnmount(() => stop())
 }
@@ -433,10 +436,17 @@ function choose(next: Selection) {
   pane.value = 'list'
 }
 
-function show(item: Item) {
+const page = ref<HTMLElement>()
+/** Where the open to-do was pressed. It stays when the to-do moves to another column or list, and so does its card. */
+const anchor = ref<DOMRect>()
+
+async function show(item: Item) {
+  problem.value = undefined
   opened.value = item.key
   props.notebook.seen(item)
-  pane.value = 'todo'
+  pane.value = 'list'
+  await nextTick()
+  anchor.value = page.value?.querySelector('.current')?.getBoundingClientRect()
 }
 
 /** The list a to-do is in; undefined for the Inbox. */
@@ -448,13 +458,28 @@ function listOf(item: Item) {
 function openInList(item: Item) {
   const list = listOf(item)
   choose(list === undefined ? { smart: 'inbox' } : { list: list.container })
-  show(item)
+  void show(item)
 }
 
-function close() {
+/** Closes the card and gives the focus back to the to-do, also when it stands in another column by now. */
+async function close() {
+  const item = page.value?.querySelector<HTMLElement>('.current')
   opened.value = undefined
-  pane.value = 'list'
+  anchor.value = undefined
+  await nextTick()
+  ;(item?.querySelector<HTMLElement>('.card-title, .row-main') ?? item)?.focus({ preventScroll: true })
 }
+
+/**
+ * The address of the tab names the open list, so a reload shows it again. A link to a to-do stays only while that to-do
+ * is open: after that a reload would put its card back over what the person went on to.
+ */
+const address = computed(() => props.notebook.state.lists.find(list => list.container === listKey.value)?.address)
+watch([address, selection, opened], () => {
+  if (opened.value !== undefined && opened.value === linkedTodo) return
+  linkedTodo = undefined
+  window.history.replaceState(null, '', address.value === undefined ? `${window.location.pathname}${window.location.search}` : addressOf(address.value))
+})
 
 /** Runs a write. A lost connection is passed up; anything else is said in a line and nothing more. */
 async function run(action: () => unknown) {
@@ -691,8 +716,8 @@ function steps(item: Item): string | undefined {
       </button>
     </template>
 
-  <div class="board" :class="[`pane-${pane}`, `view-${view}`, { lost, 'has-detail': openItem }]">
-    <main class="todos">
+  <div class="board" :class="[`pane-${pane}`, `view-${view}`, { lost }]">
+    <main ref="page" class="todos">
       <!-- The phone header (round v59, 496:9228): the lists, the name of this one, search and the page's menu. -->
       <header class="phone-bar">
         <button type="button" class="back" aria-label="Lists" @click="pane = 'lists'">
@@ -822,7 +847,7 @@ function steps(item: Item): string | undefined {
         You’re offline. Changes stay on this device and save when you’re back.
       </p>
 
-      <p v-if="problem" class="problem" role="alert">
+      <p v-if="problem && !openItem" class="problem" role="alert">
         {{ problem }}
       </p>
 
@@ -991,7 +1016,8 @@ function steps(item: Item): string | undefined {
       :list-name="openList"
       :status="openStatus"
       :statuses="openStatuses"
-      :back-name="heading"
+      :anchor="anchor"
+      :problem="problem"
       :lists="notebook.state.lists"
       :list-key="openListKey"
       :persona-name="personaName"

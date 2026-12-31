@@ -370,7 +370,7 @@ export class Notebook {
     if (!this.isRefusedNew(item.key)) return
     throw new Error(isStep(item)
       ? 'Hypersona has not taken this step yet. Delete it and add it again.'
-      : 'Hypersona has not taken this to-do yet. Choose Try again first, in the list or the week.')
+      : 'Hypersona has not taken this to-do yet. Choose Try again first, in the list.')
   }
 
   /** The to-dos a change of the whole list or column can reach: one the server refused to add stays as it was made. */

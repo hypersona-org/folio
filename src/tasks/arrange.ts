@@ -151,6 +151,14 @@ function groupByDay(items: Item[]): Map<string, Item[]> {
   return byDay
 }
 
+/** Today, tomorrow and one more day to aim for: Friday, or Monday once Friday is as near as tomorrow. */
+export function quickDays(now: Date = new Date()): { name: string, key: string }[] {
+  const on = (days: number) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days))
+  const weekday = now.getDay()
+  const further = weekday <= 3 ? { name: 'Friday', key: on(5 - weekday) } : { name: 'Monday', key: on(8 - weekday) }
+  return [{ name: 'Today', key: on(0) }, { name: 'Tomorrow', key: on(1) }, further]
+}
+
 /** The start of a local day given as `YYYY-MM-DD`, as a stored due time (as dueFromInput does). */
 export function dueOn(key: string): string {
   const [year, month, day] = key.split('-').map(Number)

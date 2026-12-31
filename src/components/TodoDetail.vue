@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, defineComponent, h, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, h, nextTick, onMounted, ref, watch } from 'vue'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import Icon from './Icon.vue'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { BoardStatus } from '@/tasks/statuses'
 import { toneOf } from '@/tasks/statuses'
 import type { Todo } from '@/generated/todo'
-import { addedLong, dueFromInput, dueLong, dueToInput } from '@/dates'
+import { addedLong, dueFromInput, dueLabel, dueLong, dueToInput } from '@/dates'
 import type { Item, List } from '@/notebook'
 import { conflicting, isDone } from '@/notebook'
 import { sortedTags } from '@/tasks/tags'
+import { dueOn, quickDays } from '@/tasks/arrange'
+import { lookOf } from '@/tasks/look'
+import { beside } from '@/tasks/beside'
+
+// One to-do in a card beside what was pressed (round v326, screen 4.3); on a phone a sheet from the bottom.
 
 // The note's editor is Milkdown, a chunk of its own (shared with Folio Docs), so the board opens without it. Until it is
 // there, and when it cannot be fetched, the note shows as the text it is.
@@ -32,8 +38,8 @@ const props = defineProps<{
   status: BoardStatus | undefined
   /** The statuses of the to-do's list, in board order. */
   statuses: BoardStatus[]
-  /** Where the back button on a phone goes: the list or smart list the to-do was opened from. */
-  backName: string
+  /** Where the to-do was pressed, for the card to stand beside. Without it, the card stands in the middle. */
+  anchor?: DOMRect
   /** The person's lists, for moving the to-do. */
   lists: List[]
   /** The list the to-do is in, or undefined for the Inbox. */
@@ -43,6 +49,8 @@ const props = defineProps<{
   /** The raw data mode is on: the panel gets a second tab with the stored document. */
   rawData: boolean
   disabled: boolean
+  /** What went wrong with the last change, said here because the card lies over the page. */
+  problem?: string
   /** Reads the document as Hypersona keeps it, for the raw data tab. */
   stored: () => Promise<string | undefined>
 }>()
@@ -68,7 +76,7 @@ const emit = defineEmits<{
 }>()
 
 const tab = ref<'details' | 'raw'>('details')
-/** The panel takes the whole page beside the sidebar, for a long note. Wide screens only. */
+/** The card stands large in the middle, for a long note. Wide screens only. */
 const wide = ref(false)
 const name = ref(props.item.entity.data.name)
 const step = ref('')
@@ -78,12 +86,26 @@ const stepNames = ref<Record<string, string>>({})
 const note = ref<{ save?: () => void, format?: (what: NoteFormat) => void }>()
 const dateField = ref<HTMLInputElement>()
 const copied = ref(false)
-/** The list picker is open. */
-const picking = ref(false)
 const naming = ref(false)
 const newList = ref('')
 const newListField = ref<HTMLInputElement>()
-const picker = ref<HTMLElement>()
+
+const box = ref<HTMLElement>()
+const place = ref<{ left?: string, top?: string }>({})
+/** Puts the card beside what was pressed, whole on the screen. The styles for a phone and for a large card win over it. */
+function put() {
+  const card = box.value
+  if (card === undefined) return
+  const { left, top } = beside(props.anchor, { width: card.offsetWidth, height: card.offsetHeight }, { width: window.innerWidth, height: window.innerHeight })
+  place.value = { left: `${left}px`, top: `${top}px` }
+}
+onMounted(() => {
+  put()
+  box.value?.focus({ preventScroll: true })
+})
+useResizeObserver(box, put)
+useEventListener(window, 'resize', put)
+watch(() => props.anchor, put, { flush: 'post' })
 
 const todo = computed(() => props.item.entity.data)
 /** The to-do's tags (todo 1.4.0). Storage keeps them as a set, in no order, so they show by the alphabet and stay put. */
@@ -199,6 +221,13 @@ function renameStep(each: Item) {
   if (next !== '' && next !== each.entity.data.name) emit('step-rename', each, next)
 }
 
+/** The name is one line of text too, which wraps. */
+function typeName(event: Event) {
+  const field = event.target as HTMLTextAreaElement
+  if (field.value.includes('\n')) field.value = name.value = field.value.replace(/\s+/g, run => run.includes('\n') ? ' ' : run)
+  grow(field)
+}
+
 /** A step is one line of text: a line break typed or pasted becomes a space. */
 function typeStep(each: Item, event: Event) {
   const field = event.target as HTMLTextAreaElement
@@ -255,33 +284,27 @@ function changeNote(next: string) {
   emit('change', { description: next === '' ? undefined : next })
 }
 
-async function openPicker() {
-  picking.value = true
-  naming.value = false
-  await nextTick()
-  picker.value?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus()
+/** The days a to-do is most often put on. Any other has the calendar of the device. */
+const days = computed(() => quickDays())
+const day = computed(() => dueToInput(todo.value.due))
+const otherDay = computed(() => day.value !== '' && !days.value.some(each => each.key === day.value))
+
+function moveTo(container: string) {
+  if (container !== (props.listKey ?? '')) emit('move', container === '' ? undefined : container)
 }
 
-function closePicker() {
-  picking.value = false
-  naming.value = false
-  newList.value = ''
-}
-
-function moveTo(container: string | undefined) {
-  closePicker()
-  if (container !== props.listKey) emit('move', container)
-}
-
-async function startNewList() {
-  naming.value = true
+/** The menu gives the focus back to its button when it closes; after New list it goes to the name. */
+async function toNewList(event: Event) {
+  if (!naming.value) return
+  event.preventDefault()
   await nextTick()
   newListField.value?.focus()
 }
 
 function moveToNewList() {
   const title = newList.value.trim()
-  closePicker()
+  naming.value = false
+  newList.value = ''
   if (title !== '') emit('move-new', title)
 }
 
@@ -293,310 +316,269 @@ async function copy() {
 </script>
 
 <template>
-  <aside class="detail" :class="{ wide }" aria-label="To-do" @keydown.esc="close">
-    <header class="phone-bar">
-      <button type="button" class="back" @click="close">
-        <Icon name="back" :size="24" /> {{ backName }}
+  <div class="detail-veil" @pointerdown.self="close" />
+  <section ref="box" class="detail" :class="{ wide }" :style="place" role="dialog" aria-label="To-do" tabindex="-1" @keydown.esc="close">
+    <header class="detail-head">
+      <button
+        type="button"
+        class="tick"
+        role="checkbox"
+        :aria-checked="done"
+        aria-label="Done"
+        :disabled="disabled"
+        @click="$emit('done', !done)"
+      >
+        <Icon v-if="done" name="tick" :size="16" />
+      </button>
+      <textarea
+        v-model="name"
+        v-grow
+        class="title-field"
+        rows="1"
+        aria-label="Name of the to-do"
+        maxlength="500"
+        :disabled="disabled"
+        @input="typeName"
+        @blur="rename"
+        @keydown.enter="endStep"
+      />
+      <button type="button" class="detail-tool close" aria-label="Close" @click="close">
+        <Icon name="close" :size="18" />
       </button>
     </header>
 
-    <div class="card">
-      <p class="detail-crumb">
-        <span>{{ listName }}<template v-if="status"> · {{ status.name }}</template></span>
-        <button type="button" class="expand" :aria-pressed="wide" :aria-label="wide ? 'Show beside the board' : 'Expand'" @click="wide = !wide">
-          <Icon name="expand" :size="18" />
-        </button>
-        <button type="button" class="close" aria-label="Close" @click="close">
-          <Icon name="close" :size="18" />
-        </button>
+    <p v-if="problem" class="detail-problem" role="alert">
+      {{ problem }}
+    </p>
+    <section v-if="item.conflict" class="conflict" aria-labelledby="conflict-title">
+      <h3 id="conflict-title">
+        Changed in two places
+      </h3>
+      <p v-if="deletedHere">
+        You deleted this here, but another app changed it. Pick what to keep.
       </p>
-      <div class="detail-title">
-        <button
-          type="button"
-          class="tick large"
-          role="checkbox"
-          :aria-checked="done"
-          aria-label="Done"
-          :disabled="disabled"
-          @click="$emit('done', !done)"
-        >
-          <Icon v-if="done" name="tick" :size="18" />
-        </button>
-        <input
-          v-model="name"
-          class="title-field"
-          aria-label="Name of the to-do"
-          maxlength="500"
-          :disabled="disabled"
-          @blur="rename"
-          @keydown.enter="($event.target as HTMLInputElement).blur()"
-        >
-        <button
-          type="button"
-          class="star large"
-          :class="{ on: todo.starred }"
-          :aria-pressed="todo.starred === true"
-          aria-label="Star"
-          :disabled="disabled"
-          @click="$emit('change', { starred: !todo.starred })"
-        >
-          <Icon name="star-row" :size="24" />
-        </button>
-      </div>
-
-      <section v-if="item.conflict" class="conflict" aria-labelledby="conflict-title">
-        <h3 id="conflict-title">
-          Changed in two places
-        </h3>
-        <p v-if="deletedHere">
-          You deleted this here, but another app changed it. Pick what to keep.
-        </p>
-        <p v-else>
-          Another app changed this while you were editing. Pick the one to keep.
-        </p>
-        <div class="versions">
-          <div class="version">
-            <span class="version-label">Theirs · shown now</span>
-            <dl>
-              <template v-for="clash in clashes" :key="clash.field">
-                <dt>{{ clash.label }}</dt>
-                <dd>{{ clash.theirs }}</dd>
-              </template>
-            </dl>
-            <button type="button" class="row-button" :disabled="disabled" @click="$emit('keep-theirs')">
-              Keep theirs
-            </button>
-          </div>
-          <div class="version mine">
-            <span class="version-label">Yours</span>
-            <dl>
-              <template v-if="deletedHere">
-                <dt>This to-do</dt>
-                <dd>Deleted</dd>
-              </template>
-              <template v-for="clash in clashes" :key="clash.field">
-                <dt>{{ clash.label }}</dt>
-                <dd>{{ clash.mine }}</dd>
-              </template>
-            </dl>
-            <button type="button" class="row-button primary" :disabled="disabled" @click="$emit('use-mine')">
-              {{ deletedHere ? 'Delete it' : 'Use mine' }}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <div v-if="rawData" class="tabs" role="tablist">
-        <button type="button" role="tab" :aria-selected="tab === 'details'" @click="tab = 'details'">
-          Details
-        </button>
-        <button type="button" role="tab" :aria-selected="tab === 'raw'" @click="tab = 'raw'">
-          Raw data
-        </button>
-      </div>
-
-      <div v-if="showRaw" class="raw">
-        <p>
-          This is the whole to-do, as kept in your {{ personaName }} persona. Any app or assistant you allow reads the
-          same one. Folio Tasks keeps a copy on this device, so it opens at once.
-        </p>
-        <pre role="textbox" aria-readonly="true" aria-multiline="true" aria-label="The stored to-do" tabindex="0">{{ storedText }}</pre>
-        <div class="raw-actions">
-          <button type="button" @click="copy">
-            {{ copied ? 'Copied' : 'Copy' }}
+      <p v-else>
+        Another app changed this while you were editing. Pick the one to keep.
+      </p>
+      <div class="versions">
+        <div class="version">
+          <span class="version-label">Theirs · shown now</span>
+          <dl>
+            <template v-for="clash in clashes" :key="clash.field">
+              <dt>{{ clash.label }}</dt>
+              <dd>{{ clash.theirs }}</dd>
+            </template>
+          </dl>
+          <button type="button" class="row-button" :disabled="disabled" @click="$emit('keep-theirs')">
+            Keep theirs
           </button>
-          <a :href="`${issuer}/admin/kinds`" target="_blank" rel="noopener">Open in Hypersona</a>
+        </div>
+        <div class="version mine">
+          <span class="version-label">Yours</span>
+          <dl>
+            <template v-if="deletedHere">
+              <dt>This to-do</dt>
+              <dd>Deleted</dd>
+            </template>
+            <template v-for="clash in clashes" :key="clash.field">
+              <dt>{{ clash.label }}</dt>
+              <dd>{{ clash.mine }}</dd>
+            </template>
+          </dl>
+          <button type="button" class="row-button primary" :disabled="disabled" @click="$emit('use-mine')">
+            {{ deletedHere ? 'Delete it' : 'Use mine' }}
+          </button>
         </div>
       </div>
+    </section>
 
-      <div v-show="!showRaw" class="detail-body">
-        <div v-if="status" class="field status-field">
-          <Icon name="board" :size="20" />
-          <span class="field-label">Status</span>
-          <DropdownMenu>
-            <DropdownMenuTrigger as-child>
-              <button type="button" class="field-value status-value" :aria-label="`Status: ${status.name}. Change the status`" :disabled="disabled">
-                <span class="tag" :class="toneOf(status.color)">{{ status.name }}</span>
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" class="min-w-44">
-              <DropdownMenuRadioGroup :model-value="status.key" @update:model-value="pickStatus">
-                <DropdownMenuRadioItem v-for="each in statuses" :key="each.key" :value="each.key">
-                  <span class="block size-2 rounded-full" :style="{ background: each.color ?? '#787774' }" />
-                  {{ each.name }}
-                </DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-        <div class="field">
-          <Icon name="calendar" :size="20" />
-          <span class="field-label">Due</span>
+    <div v-if="rawData" class="detail-tabs" role="tablist">
+      <button type="button" role="tab" :aria-selected="tab === 'details'" @click="tab = 'details'">
+        Details
+      </button>
+      <button type="button" role="tab" :aria-selected="tab === 'raw'" @click="tab = 'raw'">
+        Raw data
+      </button>
+    </div>
+
+    <div v-if="showRaw" class="detail-raw">
+      <p>
+        This is the whole to-do, as kept in your {{ personaName }} persona. Any app or assistant you allow reads the
+        same one. Folio Tasks keeps a copy on this device, so it opens at once.
+      </p>
+      <pre role="textbox" aria-readonly="true" aria-multiline="true" aria-label="The stored to-do" tabindex="0">{{ storedText }}</pre>
+      <div class="detail-raw-actions">
+        <button type="button" @click="copy">
+          {{ copied ? 'Copied' : 'Copy' }}
+        </button>
+        <a :href="`${issuer}/admin/kinds`" target="_blank" rel="noopener">Open in Hypersona</a>
+      </div>
+    </div>
+
+    <div v-show="!showRaw" class="detail-body">
+      <dl class="detail-facts">
+        <dt>When</dt>
+        <dd class="detail-pills">
+          <button v-for="each in days" :key="each.key" type="button" class="detail-pill" :aria-pressed="day === each.key" :disabled="disabled" @click="$emit('change', { due: dueOn(each.key) })">
+            {{ each.name }}
+          </button>
           <!--
-            The date field lies over the label and takes the tap itself. Safari on iOS opens its date picker only for a
+            The date field lies over the words and takes the tap itself. Safari on iOS opens its date picker only for a
             tap on the field: it ignores showPicker() and focus() on a field that is hidden or that gets no pointer.
           -->
-          <span class="field-value due" :class="{ unset: todo.due === undefined }">
-            <span aria-hidden="true">{{ todo.due === undefined ? 'Add a due date' : dueLong(todo.due) }}</span>
+          <span class="detail-pill detail-day" :class="{ on: otherDay }">
+            <Icon name="calendar" :size="14" />
+            <span aria-hidden="true">{{ otherDay ? dueLabel(todo.due!) : 'Other' }}</span>
             <input
               ref="dateField"
               type="date"
               class="date-field"
               aria-label="Due date"
-              :value="dueToInput(todo.due)"
+              :value="day"
               :disabled="disabled"
               @click="pickDate"
               @change="setDue"
             >
           </span>
-          <button v-if="todo.due !== undefined && !disabled" type="button" class="clear" aria-label="Take the due date off" @click="$emit('change', { due: undefined })">
-            <Icon name="close" :size="16" />
+          <button v-if="todo.due !== undefined && !disabled" type="button" class="detail-pill detail-no-day" aria-label="Take the due date off" @click="$emit('change', { due: undefined })">
+            <Icon name="close" :size="14" />
           </button>
-        </div>
-        <div class="field list-field" :class="{ picking }">
-          <Icon name="list" :size="20" />
-          <span class="field-label">List</span>
-          <button
-            type="button"
-            class="field-value list-value"
-            aria-haspopup="dialog"
-            :aria-expanded="picking"
-            :aria-label="`List: ${listName}. Move to another list`"
-            :disabled="disabled"
-            @click="picking ? closePicker() : openPicker()"
-          >
-            {{ listName }}
-            <Icon name="chevron-down" :size="16" />
-          </button>
-        </div>
-        <div class="field tags-field">
-          <Icon name="tag" :size="20" />
-          <span class="field-label">Tags</span>
-          <span class="field-value tags-value">
-            <span v-for="each in tags" :key="each" class="tag green tag-chip">
-              {{ each }}
-              <button v-if="!disabled" type="button" :aria-label="`Take the tag ${each} off`" @click="removeTag(each)">
-                <Icon name="close" :size="12" />
+        </dd>
+        <template v-if="status">
+          <dt>State</dt>
+          <dd class="detail-pills" role="group" aria-label="State">
+            <button v-for="each in statuses" :key="each.key" type="button" class="detail-pill detail-state" :aria-pressed="each.key === status.key" :disabled="disabled" @click="pickStatus(each.key)">
+              <span class="column-dot" :class="toneOf(each.color)" />{{ each.name }}
+            </button>
+          </dd>
+        </template>
+        <dt>List</dt>
+        <dd>
+          <form v-if="naming" class="detail-select" @submit.prevent="moveToNewList">
+            <Icon name="plus" :size="15" />
+            <input ref="newListField" v-model="newList" aria-label="Name of the new list" placeholder="Name of the list" maxlength="200" @blur="moveToNewList" @keydown.esc.stop="naming = false; newList = ''">
+          </form>
+          <DropdownMenu v-else>
+            <DropdownMenuTrigger as-child>
+              <button type="button" class="detail-select list-value" :aria-label="`List: ${listName}. Move to another list`" :disabled="disabled">
+                <Icon v-if="listKey === undefined" name="inbox" :size="15" />
+                <span v-else aria-hidden="true">{{ lookOf(listName).icon }}</span>
+                <span class="list-value-name">{{ listName }}</span>
+                <Icon name="chevron-down" :size="16" />
               </button>
-            </span>
-            <input
-              v-model="tag"
-              class="tag-field"
-              aria-label="Add a tag"
-              :placeholder="tags.length === 0 ? 'Add a tag' : ''"
-              maxlength="64"
-              :disabled="disabled"
-              @keydown="onTagKey"
-              @blur="addTag"
-            >
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" class="max-h-80 min-w-60" @close-auto-focus="toNewList">
+              <DropdownMenuRadioGroup :model-value="listKey ?? ''" @update:model-value="moveTo($event as string)">
+                <DropdownMenuRadioItem value="">
+                  Inbox
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem v-for="list in lists" :key="list.container" :value="list.container">
+                  <span aria-hidden="true">{{ lookOf(list.title).icon }}</span> {{ list.title }}
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem @select="naming = true">
+                <Icon name="plus" :size="15" /> New list
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </dd>
+        <dt>Tags</dt>
+        <dd class="detail-pills">
+          <span v-for="each in tags" :key="each" class="detail-pill tag-chip">
+            {{ each }}
+            <button v-if="!disabled" type="button" :aria-label="`Take the tag ${each} off`" @click="removeTag(each)">
+              <Icon name="close" :size="12" />
+            </button>
           </span>
-        </div>
-        <div v-if="picking" class="picker-scrim" @click="closePicker" />
-        <div
-          v-if="picking"
-          ref="picker"
-          class="list-picker"
-          role="dialog"
-          aria-label="Move to"
-          @keydown.esc.stop="closePicker"
-        >
-          <span class="grabber" aria-hidden="true" />
-          <p class="picker-head">
-            <span class="wide">Move to</span>
-            <span class="narrow">Move “{{ todo.name }}” to</span>
-          </p>
-          <button type="button" class="option" :aria-current="listKey === undefined" @click="moveTo(undefined)">
-            <span>Inbox</span><span v-if="listKey === undefined" class="here">Now here</span>
-          </button>
-          <button
-            v-for="list in lists"
-            :key="list.container"
-            type="button"
-            class="option"
-            :aria-current="listKey === list.container"
-            @click="moveTo(list.container)"
+          <input
+            v-model="tag"
+            class="tag-field"
+            aria-label="Add a tag"
+            placeholder="Add a tag"
+            maxlength="64"
+            :disabled="disabled"
+            @keydown="onTagKey"
+            @blur="addTag"
           >
-            <span>{{ list.title }}</span><span v-if="listKey === list.container" class="here">Now here</span>
+        </dd>
+      </dl>
+
+      <section class="detail-steps" aria-label="Steps">
+        <p v-if="steps.length > 0" class="detail-steps-count">
+          {{ stepsDone }} of {{ steps.length }} {{ steps.length === 1 ? 'step' : 'steps' }} done
+        </p>
+        <ul>
+          <li v-for="each in steps" :key="each.key" class="detail-step" :class="{ done: isDone(each) }">
+            <button
+              type="button"
+              class="tick small"
+              role="checkbox"
+              :aria-checked="isDone(each)"
+              :aria-label="`Done: ${each.entity.data.name}`"
+              :disabled="disabled"
+              @click="$emit('step-done', each, !isDone(each))"
+            >
+              <Icon v-if="isDone(each)" name="tick" :size="14" />
+            </button>
+            <textarea
+              v-grow
+              class="detail-step-name"
+              rows="1"
+              :value="stepName(each)"
+              :aria-label="`Step: ${each.entity.data.name}`"
+              maxlength="500"
+              :disabled="disabled"
+              @input="typeStep(each, $event)"
+              @blur="renameStep(each)"
+              @keydown.enter="endStep"
+            />
+            <button v-if="!disabled" type="button" class="detail-off" :aria-label="`Delete the step: ${each.entity.data.name}`" @click="$emit('step-remove', each)">
+              <Icon name="close" :size="16" />
+            </button>
+          </li>
+        </ul>
+        <form class="detail-step add-step" @submit.prevent="addStep">
+          <Icon name="plus" :size="15" />
+          <input v-model="step" aria-label="Add a step" placeholder="Add a step" maxlength="500" :disabled="disabled">
+        </form>
+      </section>
+
+      <section class="detail-note" aria-label="Note">
+        <NoteEditor ref="note" :markdown="todo.description ?? ''" :disabled="disabled" @change="changeNote" />
+        <div class="detail-note-tools">
+          <button type="button" class="bold" aria-label="Bold" :disabled="disabled" @mousedown.prevent="format('bold')" @click="$event.detail === 0 && format('bold')">
+            B
           </button>
-          <hr>
-          <form v-if="naming" class="option option-new" @submit.prevent="moveToNewList">
-            <input ref="newListField" v-model="newList" aria-label="Name of the new list" placeholder="Name of the list" maxlength="200">
-          </form>
-          <button v-else type="button" class="option option-new" @click="startNewList">
-            <Icon name="plus" :size="16" /> New list…
+          <button type="button" class="italic" aria-label="Italic" :disabled="disabled" @mousedown.prevent="format('italic')" @click="$event.detail === 0 && format('italic')">
+            I
           </button>
-          <button type="button" class="cancel" @click="closePicker">
-            Cancel
+          <button type="button" aria-label="Bulleted list" :disabled="disabled" @mousedown.prevent="format('bullets')" @click="$event.detail === 0 && format('bullets')">
+            <Icon name="list" :size="16" />
           </button>
         </div>
-
-        <section class="steps">
-          <h3>
-            Steps<template v-if="steps.length > 0">
-              · {{ stepsDone }} of {{ steps.length }}
-            </template>
-          </h3>
-          <ul>
-            <li v-for="each in steps" :key="each.key" class="step" :class="{ done: isDone(each) }">
-              <button
-                type="button"
-                class="tick small"
-                role="checkbox"
-                :aria-checked="isDone(each)"
-                :aria-label="`Done: ${each.entity.data.name}`"
-                :disabled="disabled"
-                @click="$emit('step-done', each, !isDone(each))"
-              >
-                <Icon v-if="isDone(each)" name="tick" :size="14" />
-              </button>
-              <textarea
-                v-grow
-                class="step-name"
-                rows="1"
-                :value="stepName(each)"
-                :aria-label="`Step: ${each.entity.data.name}`"
-                maxlength="500"
-                :disabled="disabled"
-                @input="typeStep(each, $event)"
-                @blur="renameStep(each)"
-                @keydown.enter="endStep"
-              />
-              <button v-if="!disabled" type="button" class="clear" :aria-label="`Delete the step: ${each.entity.data.name}`" @click="$emit('step-remove', each)">
-                <Icon name="close" :size="16" />
-              </button>
-            </li>
-          </ul>
-          <form class="step add-step" @submit.prevent="addStep">
-            <span class="tick small ghost" />
-            <input v-model="step" aria-label="Add a step" placeholder="Add a step…" maxlength="500" :disabled="disabled">
-          </form>
-        </section>
-
-        <section class="note">
-          <div class="note-head">
-            <h3>Note</h3>
-            <div class="tools">
-              <button type="button" class="bold" aria-label="Bold" :disabled="disabled" @mousedown.prevent="format('bold')">
-                B
-              </button>
-              <button type="button" class="italic" aria-label="Italic" :disabled="disabled" @mousedown.prevent="format('italic')">
-                I
-              </button>
-              <button type="button" aria-label="Bulleted list" :disabled="disabled" @mousedown.prevent="format('bullets')">
-                <Icon name="list" :size="16" />
-              </button>
-            </div>
-          </div>
-          <NoteEditor ref="note" :markdown="todo.description ?? ''" :disabled="disabled" @change="changeNote" />
-        </section>
-      </div>
-
-      <footer class="detail-foot">
-        <span>{{ addedLong(todo.dateCreated) }}<template v-if="saved"> · {{ saved }}</template></span>
-        <button type="button" class="delete" aria-label="Delete this to-do" :disabled="disabled" @click="$emit('remove')">
-          <Icon name="delete" :size="20" />
-        </button>
-      </footer>
+      </section>
     </div>
-  </aside>
+
+    <footer class="detail-foot">
+      <span class="detail-saved">{{ addedLong(todo.dateCreated) }}<template v-if="saved"> · {{ saved }}</template></span>
+      <button
+        type="button"
+        class="detail-tool star"
+        :class="{ on: todo.starred }"
+        :aria-pressed="todo.starred === true"
+        aria-label="Star"
+        :disabled="disabled"
+        @click="$emit('change', { starred: !todo.starred })"
+      >
+        <Icon name="star-row" :size="18" />
+      </button>
+      <button type="button" class="detail-tool expand" :aria-pressed="wide" aria-label="Large" title="Large" @click="wide = !wide">
+        <Icon name="expand" :size="17" />
+      </button>
+      <button type="button" class="detail-tool delete" aria-label="Delete this to-do" :disabled="disabled" @click="$emit('remove')">
+        <Icon name="delete" :size="18" />
+      </button>
+    </footer>
+  </section>
 </template>

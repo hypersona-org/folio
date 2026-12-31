@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Item } from '@/notebook'
-import { arrange, buckets, calendarMonth, detailFor, dueOn, dueWithin } from './arrange'
+import { arrange, buckets, calendarMonth, detailFor, dueOn, dueWithin, quickDays } from './arrange'
 
 const NOW = new Date(2026, 10, 20, 9, 30) // Friday 20 November 2026, local
 
@@ -108,5 +108,17 @@ describe('dueWithin', () => {
 describe('dueOn', () => {
   it('stores a picked day as the start of that local day', () => {
     expect(dueOn('2026-11-26')).toBe(new Date(2026, 10, 26).toISOString())
+  })
+})
+
+describe('The days offered on a to-do', () => {
+  const offered = (day: number) => quickDays(new Date(2026, 11, day, 18)).map(each => `${each.name} ${each.key.slice(-2)}`)
+
+  it('are today, tomorrow and Friday, or Monday when Friday is here or past', () => {
+    // 27 December 2026 is a Sunday.
+    expect(offered(27)).toEqual(['Today 27', 'Tomorrow 28', 'Friday 01'])
+    expect(offered(30)).toEqual(['Today 30', 'Tomorrow 31', 'Friday 01'])
+    expect(offered(31)).toEqual(['Today 31', 'Tomorrow 01', 'Monday 04'])
+    expect(offered(26)).toEqual(['Today 26', 'Tomorrow 27', 'Monday 28'])
   })
 })

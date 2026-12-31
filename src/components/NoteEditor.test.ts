@@ -39,9 +39,9 @@ describe('the note of a to-do', () => {
     expect(body.findAll('ul li').map(item => item.text())).toEqual(['Genovese', 'Thai'])
   })
 
-  it('says "Add a note…" only while the note is empty', async () => {
+  it('says "Anything worth knowing" only while the note is empty', async () => {
     const { wrapper, view } = await opened('')
-    expect(wrapper.get('.note-body p').attributes('data-placeholder')).toBe('Add a note…')
+    expect(wrapper.get('.note-body p').attributes('data-placeholder')).toBe('Anything worth knowing')
     view.dispatch(view.state.tr.insertText('Basil'))
     await wrapper.vm.$nextTick()
     expect(wrapper.get('.note-body p').attributes('data-placeholder')).toBeUndefined()

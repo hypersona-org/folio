@@ -84,7 +84,6 @@ button:disabled {
   outline-offset: 2px;
 }
 
-.card :focus-visible,
 .persona-menu :focus-visible,
 .todo-row :focus-visible {
   outline-color: var(--violet);
@@ -124,13 +123,6 @@ button:disabled {
   border-radius: 10px;
   background: rgb(20 32 58 / 90%);
   font-size: 15px;
-}
-
-.small {
-  max-width: 326px;
-  font-size: 13px;
-  line-height: 18px;
-  color: rgb(255 255 255 / 85%);
 }
 
 .preview {
@@ -618,17 +610,6 @@ button.menu-item:hover {
   background: var(--grey);
 }
 
-.tick.large {
-  width: 24px;
-  height: 24px;
-  border-radius: 5px;
-}
-
-.tick.small {
-  width: 18px;
-  height: 18px;
-}
-
 .tick.ghost {
   opacity: 0.5;
 }
@@ -695,301 +676,6 @@ button.menu-item:hover {
   flex: 1;
   height: 1px;
   background: rgb(255 255 255 / 30%);
-}
-
-/* One to-do */
-
-.detail {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  width: 464px;
-  margin: 32px 40px 32px 0;
-  min-height: 0;
-}
-
-.card {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-radius: 16px;
-  background: rgb(255 255 255 / 97%);
-  box-shadow: 0 12px 32px rgb(20 31 59 / 28%);
-  color: var(--ink);
-  overflow: hidden;
-}
-
-.detail-title {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 22px 24px 18px;
-  border-bottom: 1px solid rgb(37 21 64 / 10%);
-}
-
-.title-field {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  font: 600 22px/28px var(--display);
-}
-
-.detail-title .star {
-  margin: -4px;
-}
-
-.close {
-  display: none;
-}
-
-.tabs {
-  display: flex;
-  gap: 20px;
-  padding: 0 24px;
-  border-bottom: 1px solid rgb(37 21 64 / 10%);
-}
-
-.tabs button {
-  padding: 10px 0 8px;
-  border-bottom: 2px solid transparent;
-  font-size: 14px;
-  color: rgb(37 21 64 / 60%);
-}
-
-.tabs button[aria-selected='true'] {
-  border-color: var(--ink);
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.detail-body,
-.raw {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.detail-body {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-}
-
-.field {
-  position: relative;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 48px;
-  padding: 0 24px;
-  border-bottom: 1px solid rgb(37 21 64 / 10%);
-}
-
-.field > .icon {
-  color: #6b6480;
-}
-
-.field-label {
-  width: 84px;
-  color: rgb(37 21 64 / 65%);
-}
-
-.field-value {
-  flex: 1;
-  font-weight: 500;
-}
-
-.field-value.due {
-  position: relative;
-  color: var(--blue);
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-}
-
-.field-value.unset {
-  font-weight: 400;
-  color: rgb(37 21 64 / 50%);
-}
-
-.field-value.due:focus-within {
-  outline: 2px solid var(--blue);
-  outline-offset: -4px;
-  border-radius: 6px;
-}
-
-/* Lies over the label, unseen, so a tap lands on the field itself. 16 px stops Safari on iOS zooming in on focus. */
-.date-field {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  margin: 0;
-  border: 0;
-  padding: 0;
-  font-size: 16px;
-  opacity: 0;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-}
-
-.date-field:disabled {
-  cursor: default;
-}
-
-.clear {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  color: rgb(37 21 64 / 45%);
-}
-
-.clear:hover {
-  background: rgb(37 21 64 / 8%);
-  color: var(--ink);
-}
-
-.steps,
-.note {
-  padding: 16px 24px;
-}
-
-.steps {
-  flex: none;
-  border-bottom: 1px solid rgb(37 21 64 / 10%);
-}
-
-.card h3 {
-  font-weight: 600;
-  font-size: 11px;
-  line-height: 14px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgb(37 21 64 / 55%);
-}
-
-.steps h3 {
-  margin-bottom: 8px;
-}
-
-.step {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  margin-top: 8px;
-}
-
-.step-name {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  outline: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  resize: none;
-}
-
-.step.done .step-name {
-  color: rgb(37 21 64 / 50%);
-  text-decoration: line-through;
-}
-
-.step .clear,
-.field .clear {
-  opacity: 0;
-}
-
-/*
- * Only where there is a real pointer: on a touch screen, Safari on iOS treats a tap that reveals content on hover as
- * a hover only, so ticking a step took two taps. There the buttons always show.
- */
-@media (hover: hover) {
-  .step:hover .clear,
-  .field:hover .clear {
-    opacity: 1;
-  }
-}
-
-@media (hover: none) {
-  .step .clear,
-  .field .clear {
-    opacity: 1;
-  }
-}
-
-.card .clear:focus-visible {
-  opacity: 1;
-}
-
-.add-step input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: none;
-}
-
-.card input::placeholder {
-  color: rgb(37 21 64 / 50%);
-}
-
-.note {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 160px;
-}
-
-.note-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.tools {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: rgb(37 21 64 / 60%);
-}
-
-.tools button {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  font-size: 14px;
-}
-
-.tools button:hover:not(:disabled) {
-  background: rgb(37 21 64 / 8%);
-  color: var(--ink);
-}
-
-.tools .bold {
-  font-weight: 700;
-}
-
-.tools .italic {
-  font-family: Georgia, serif;
-  font-style: italic;
 }
 
 .note-body {
@@ -1077,71 +763,6 @@ button.menu-item:hover {
   color: rgb(37 21 64 / 60%);
 }
 
-.detail-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 48px;
-  padding: 0 24px;
-  border-top: 1px solid rgb(37 21 64 / 10%);
-  font-size: 13px;
-  color: rgb(37 21 64 / 60%);
-}
-
-.delete {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  margin-right: -6px;
-  border-radius: 6px;
-  color: #6b6480;
-}
-
-.delete:hover:not(:disabled) {
-  background: rgb(208 69 62 / 10%);
-  color: #d0453e;
-}
-
-.raw {
-  padding: 18px 24px;
-}
-
-.raw p {
-  font-size: 14px;
-  line-height: 21px;
-  color: rgb(37 21 64 / 75%);
-}
-
-.raw pre {
-  margin: 14px 0;
-  padding: 16px;
-  border-radius: 12px;
-  background: var(--night);
-  color: #fff;
-  font: 400 12.5px/20px var(--mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.raw-actions {
-  display: flex;
-  gap: 20px;
-}
-
-.raw-actions button,
-.raw-actions a {
-  font-weight: 500;
-  font-size: 14px;
-  color: var(--blue);
-  text-decoration: none;
-}
-
-.raw-actions :hover {
-  text-decoration: underline;
-}
-
 /* The connection ended: the to-dos stay, dimmed, behind one card. */
 
 .board.lost > :not(.lost-card) {
@@ -1170,64 +791,6 @@ button.menu-item:hover {
   line-height: 22px;
 }
 
-/* Moving a to-do: the List field opens a picker of lists (THU-476, round v38). */
-
-.list-value {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  margin-left: -8px;
-  padding: 0 8px;
-  border-radius: 6px;
-  text-align: left;
-}
-
-.list-value .icon {
-  color: rgb(37 21 64 / 55%);
-}
-
-.list-field.picking {
-  background: rgb(37 21 64 / 4%);
-}
-
-@media (hover: hover) {
-  .list-value:hover:not(:disabled) {
-    background: rgb(37 21 64 / 6%);
-  }
-}
-
-.picker-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-}
-
-.list-picker {
-  position: absolute;
-  top: 102px;
-  left: 140px;
-  z-index: 21;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 280px;
-  max-height: calc(100% - 118px);
-  padding: 8px;
-  overflow-y: auto;
-  border: 1px solid rgb(37 21 64 / 10%);
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 12px 32px rgb(20 13 51 / 22%);
-}
-
-.list-picker .grabber,
-.list-picker .narrow,
-.list-picker .cancel {
-  display: none;
-}
-
 .picker-head {
   margin: 0;
   padding: 6px 12px;
@@ -1236,67 +799,6 @@ button.menu-item:hover {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-
-.list-picker .option {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 8px;
-  text-align: left;
-}
-
-.list-picker .option > span:first-child {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.list-picker .option[aria-current='true'] {
-  background: rgb(37 21 64 / 6%);
-  font-weight: 500;
-}
-
-.list-picker .option:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: -2px;
-}
-
-@media (hover: hover) {
-  .list-picker button.option:hover {
-    background: rgb(46 94 158 / 10%);
-  }
-}
-
-.list-picker .here {
-  color: rgb(37 21 64 / 55%);
-  font-size: 13px;
-  font-weight: 400;
-}
-
-.list-picker hr {
-  width: 100%;
-  margin: 4px 0;
-  border: 0;
-  border-top: 1px solid rgb(37 21 64 / 10%);
-}
-
-.list-picker .option-new {
-  color: var(--blue);
-}
-
-.list-picker .option-new input {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--ink);
-  font-size: 16px;
 }
 
 .move-note {
@@ -1327,39 +829,6 @@ button.menu-item:hover {
 /* On a phone the picker is a sheet from the bottom. */
 
 @media (max-width: 899px) {
-  .picker-scrim {
-    background: rgb(20 32 58 / 45%);
-  }
-
-  .list-picker {
-    position: fixed;
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: auto;
-    max-height: 85vh;
-    padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
-    border: 0;
-    border-radius: 20px 20px 0 0;
-  }
-
-  .list-picker .grabber {
-    display: block;
-    align-self: center;
-    width: 36px;
-    height: 5px;
-    border-radius: 3px;
-    background: rgb(37 21 64 / 20%);
-  }
-
-  .list-picker .wide {
-    display: none;
-  }
-
-  .list-picker .narrow {
-    display: inline;
-  }
 
   .picker-head {
     padding: 14px 8px 10px;
@@ -1369,42 +838,8 @@ button.menu-item:hover {
     text-transform: none;
   }
 
-  .list-picker .option {
-    min-height: 52px;
-    border-radius: 10px;
-    font-size: 17px;
-  }
-
-  .list-picker .here {
-    font-size: 15px;
-  }
-
-  .list-picker .cancel {
-    display: block;
-    flex: none;
-    height: 50px;
-    margin-top: 8px;
-    border-radius: 12px;
-    background: rgb(37 21 64 / 7%);
-    font-size: 17px;
-    font-weight: 500;
-    text-align: center;
-  }
-
   .move-note {
     bottom: calc(16px + env(safe-area-inset-bottom));
-  }
-}
-
-/* Between a phone and a wide screen the open to-do lies over the list. */
-
-@media (max-width: 1239px) and (min-width: 900px) {
-  .detail {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    margin: 24px;
   }
 }
 
@@ -1416,17 +851,8 @@ button.menu-item:hover {
     align-items: stretch;
   }
 
-  .small {
-    max-width: none;
-  }
-
   .list-item.current {
     background: none;
-  }
-
-  .detail-title {
-    gap: 10px;
-    padding: 20px 18px 16px;
   }
 
   .board {
@@ -1436,8 +862,7 @@ button.menu-item:hover {
   }
 
   .sidebar,
-  .todos,
-  .detail {
+  .todos {
     display: none;
     width: auto;
     min-height: 100vh;
@@ -1447,8 +872,7 @@ button.menu-item:hover {
   }
 
   .pane-lists .sidebar,
-  .pane-list .todos,
-  .pane-todo .detail {
+  .pane-list .todos {
     display: flex;
     flex-direction: column;
   }
@@ -1634,78 +1058,6 @@ button.menu-item:hover {
   gap: 10px;
   height: 38px;
   padding: 0 12px;
-}
-
-.conflict {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 20px;
-  background: #fff4e3;
-  color: var(--ink);
-}
-
-.conflict h3 {
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.conflict p {
-  font-size: 14px;
-  line-height: 20px;
-  color: #403850;
-}
-
-.versions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.version {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  border: 1px solid #e6d6b8;
-  border-radius: 8px;
-  background: #fff;
-}
-
-.version.mine {
-  border: 1.5px solid var(--violet);
-}
-
-.version-label {
-  font-weight: 600;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #6b7280;
-}
-
-.version dl {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 4px 0;
-  flex: 1;
-}
-
-.version dt {
-  font-size: 13px;
-  color: #6b7280;
-}
-
-.version dd {
-  font-weight: 500;
-  font-size: 15px;
-  color: var(--blue);
-  overflow-wrap: anywhere;
-}
-
-.version .row-button {
-  width: 100%;
 }
 
 @media (max-width: 899px) {
