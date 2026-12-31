@@ -8,6 +8,7 @@ import { LostAccess, Notebook } from '@/notebook'
 import type { Config, Persona } from '@/session'
 import { clientIdOf } from '@/session'
 import { HeldDeletes, heldKey } from '@/suite/held'
+import { useSideList } from '@/suite/side'
 import { useSuite } from '@/suite/suite'
 import { Writers } from './writers'
 
@@ -44,7 +45,8 @@ const writers = new Writers({
   open: request,
   ...(props.remember === undefined ? {} : { remember: props.remember }),
 })
-notebook.value.opened.catch((error: unknown) => {
+const side = useSideList(props.client, props.sync === undefined ? {} : { sync: props.sync })
+notebook.value.opened.then(() => side.start(), (error: unknown) => {
   if (error instanceof LostAccess) lose()
   else suite.fail(error)
 })

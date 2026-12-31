@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { Button } from '@/components/ui/button'
 import Icon from '@/components/Icon.vue'
-import type { Folder, Page } from './library'
+import type { Folder, Page } from './pages'
 
 // The person's pages in the sidebar, with their own icons, in the folders they are in. In Docs a press opens the page;
 // elsewhere each page is a link to it.

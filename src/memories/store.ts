@@ -1,11 +1,7 @@
 import { reactive } from 'vue'
-import type { Client, FileData } from '@hypersona-org/sdk'
+import type { Client } from '@hypersona-org/sdk'
 import { LwsError } from '@hypersona-org/sdk'
-import type { FailedWrite, Row, Synced, SyncOptions } from '@hypersona-org/sdk/sync'
-import { openFileSync } from '@hypersona-org/sdk/sync'
-import { shownTitle } from '@/docs/details'
-import { documentKind } from '@/docs/library'
-import { HOME as DOCS_HOME } from '@/docs/vocab'
+import type { FailedWrite, Row, Synced } from '@hypersona-org/sdk/sync'
 import type { MemoryData, MemoryKind, SyncOverrides } from './memory'
 import { MEMORIES, YOU, forgetMemories, groupOf, kindAddress, openMemories, plain, split, writerName } from './memory'
 
@@ -25,17 +21,10 @@ export interface Memory {
   problem?: { kind: 'failed' | 'conflict', text: string }
 }
 
-/** A page of Folio Docs, for the sidebar. */
-export interface DocLink {
-  resource: string
-  title: string
-}
-
 interface State {
   /** `refused`: the person has not let Folio see memories. */
   phase: 'loading' | 'refused' | 'ready'
   memories: Memory[]
-  pages: DocLink[]
   /** A new memory the server refused, also one refused before a reload. */
   refused?: string
   offline: boolean
@@ -55,11 +44,10 @@ const statusOf = (error: unknown) => (error instanceof LwsError ? error.status :
 
 /** What assistants remember about the person, kept on this device by the SDK's offline-first sync. */
 export class MemoryStore {
-  readonly state: State = reactive({ phase: 'loading', memories: [], pages: [], offline: false })
+  readonly state: State = reactive({ phase: 'loading', memories: [], offline: false })
   private readonly client: Client
   private readonly options: MemoryStoreOptions
   private memories?: Synced<MemoryData>
-  private docs?: Synced<FileData<{ title: string }>>
   private readonly stops: (() => void)[] = []
   private closed = false
 
@@ -78,7 +66,6 @@ export class MemoryStore {
    * memories, and show the copy on this device, also after the person took the access back.
    */
   async open(): Promise<void> {
-    this.openDocs()
     if (!await this.allowed()) {
       if (this.closed) return
       this.state.phase = 'refused'
@@ -118,15 +105,6 @@ export class MemoryStore {
   /** The person took the access back: the copy on this device goes too. */
   private async forgetCopy(): Promise<void> {
     await forgetMemories(this.client, this.options.sync).catch(() => undefined)
-  }
-
-  /** The pages of Folio Docs for the sidebar: the copy Docs itself keeps. The page works without them. */
-  private openDocs(): void {
-    const docs = openFileSync(this.client, documentKind, { container: DOCS_HOME, folders: true, ...this.options.sync } as SyncOptions<FileData<{ title: string }>>)
-    this.docs = docs as unknown as Synced<FileData<{ title: string }>>
-    docs.ready.catch(() => undefined)
-    const rows = docs.rows.subscribeChanges(() => this.rebuildPages())
-    this.stops.push(() => rows.unsubscribe())
   }
 
   keyOf(key: string): string {
@@ -198,14 +176,13 @@ export class MemoryStore {
   /** Removes the copies on this device and the changes still waiting, as when the person disconnects. */
   async forget(): Promise<void> {
     this.close()
-    await Promise.all([this.memories === undefined ? this.forgetCopy() : this.memories.disconnect(), this.docs?.disconnect()])
+    await (this.memories === undefined ? this.forgetCopy() : this.memories.disconnect())
   }
 
   close(): void {
     this.closed = true
     this.stops.splice(0).forEach(stop => stop())
     this.memories?.close()
-    this.docs?.close()
   }
 
   /** The first new memory the server refused: it has no row to say so on. The SDK keeps it on the device. */
@@ -244,11 +221,5 @@ export class MemoryStore {
       ...(data.learned === undefined ? {} : { learned: data.learned }),
       ...(problem === undefined ? {} : { problem }),
     }
-  }
-
-  private rebuildPages(): void {
-    this.state.pages = (this.docs!.rows.toArray as Row<FileData<{ title: string }>>[])
-      .flatMap(row => (row.resource === undefined ? [] : [{ resource: row.resource, title: shownTitle({ ...(row.data.title === undefined ? {} : { title: row.data.title }), mentions: [] }, row.data.body) }]))
-      .sort((a, b) => a.title.localeCompare(b.title))
   }
 }

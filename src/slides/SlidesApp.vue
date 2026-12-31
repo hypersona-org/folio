@@ -2,6 +2,7 @@
 import ShareButton from '@/sharing/ShareButton.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
+import { useSideList } from '@/suite/side'
 import { useSuite } from '@/suite/suite'
 import type { Client, OAuthSession } from '@hypersona-org/sdk'
 import { bearerFetch } from '@hypersona-org/sdk'
@@ -717,6 +718,7 @@ function onKey(event: KeyboardEvent) {
 }
 
 const offline = computed(() => store.state.offline)
+const side = useSideList(props.client, { todos: true, ...(props.sync === undefined ? {} : { sync: props.sync }) })
 suite.beforeDisconnect(() => held.owes ? held.finish(opening).then(() => store.flush()) : undefined)
 suite.onDisconnect(() => {
   held.forget()
@@ -724,7 +726,7 @@ suite.onDisconnect(() => {
 })
 
 onMounted(() => {
-  void load()
+  void load().finally(() => side.start())
   window.addEventListener('keydown', onKey)
   window.addEventListener('beforeunload', flush)
   window.addEventListener('pagehide', endDelete)

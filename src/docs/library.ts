@@ -12,31 +12,13 @@ import { todoShape } from '@/generated/todo'
 import type { Holder } from '@/suite/held'
 import { rowNamed } from '@/suite/held'
 import type { LinkedDeck, LinkedTodo, TaskList } from './links'
-import { toggled, withDeck } from './links'
-import type { Details } from './details'
+import { linkedTodos, toggled, withDeck } from './links'
 import { shownTitle } from './details'
-import { markdownOf, parse, withFront } from './frontmatter'
-import type { PageFront } from './frontmatter'
+import { markdownOf, withFront } from './frontmatter'
+import type { Body, Folder, Page, PageFields } from './pages'
+import { HOME_KEY, documentKind, foldersOf, frontOf, pageOf } from './pages'
 import type { Reply, Suggestion } from './suggestions'
-import { COVER, DECK, EARLIER_TODOS, HOME, ICON, MENTIONS, PAGE, TASKS_HOME, TITLE } from './vocab'
-
-/** A page: one Markdown file of the Document kind. */
-export interface Page {
-  /** Stays the same from the moment the page is added: its address once stored, a temporary key before. */
-  key: string
-  /** The stored file, once the server has it. Suggestions name the page by it. */
-  resource?: string
-  /** The folder the page is in: a folder's key, `HOME_KEY` for the Docs folder itself, or undefined outside it. */
-  folder?: string
-  title: string
-  details: Details
-}
-
-export interface Folder {
-  /** The folder's key: its address once stored. */
-  container: string
-  title: string
-}
+import { DECK, EARLIER_TODOS, HOME, TASKS_HOME, TITLE } from './vocab'
 
 /** A person from the people package, as a mention shows them. */
 export interface Person {
@@ -81,29 +63,6 @@ interface State {
 
 /** Thrown when the server no longer accepts the app's token. */
 export class LostAccess extends Error {}
-
-/** The key `Page.folder` holds for a page directly in the Docs folder. */
-export const HOME_KEY = 'home'
-
-type PageFields = { title: string, mentions: string[], image: string, icon: string }
-type Body = FileData<PageFields>
-
-/**
- * A Folio Docs page as a file: Markdown, with its title, mentions, cover and icon in its metadata. The cover is
- * `schema:image` (a picture's IRI) and the icon `doc:icon` (an emoji), both declared since docs 1.1.0. The title, icon
- * and cover are in the file's front matter too, for a person the page is shared with (THU-1181, `frontmatter.ts`).
- */
-export const documentKind: FileKind<PageFields> = {
-  iri: PAGE,
-  name: 'Document',
-  mediaType: 'text/markdown',
-  details: {
-    title: { iri: TITLE, kind: 'string', required: false, minLength: 1 },
-    mentions: { iri: MENTIONS, kind: 'iri', required: false, many: true },
-    image: { iri: COVER, kind: 'iri', required: false },
-    icon: { iri: ICON, kind: 'string', required: false, minLength: 1 },
-  },
-}
 
 /** A Folio Slides deck as Docs reads it: only its title, never its slides. */
 const deckKind: FileKind<{ title: string }> = {
@@ -495,21 +454,7 @@ export class Library {
   }
 
   private pageOf(row: Row<Body>): Page {
-    const front = frontOf(row)
-    const details: Details = {
-      ...(front.title === undefined ? {} : { title: front.title }),
-      mentions: row.data.mentions ?? [],
-      ...(front.image === undefined ? {} : { cover: front.image }),
-      ...(front.icon === undefined ? {} : { icon: front.icon }),
-    }
-    const folder = row.elsewhere ? undefined : row.folder === undefined ? HOME_KEY : this.shown(row.folder)
-    return {
-      key: this.shown(row.key),
-      ...(row.resource === undefined ? {} : { resource: row.resource }),
-      ...(folder === undefined ? {} : { folder }),
-      title: shownTitle(details, markdownOf(row.data.body)),
-      details,
-    }
+    return pageOf(row, key => this.shown(key))
   }
 
   private rebuild(): void {
@@ -521,9 +466,7 @@ export class Library {
       const now = this.pages.currentKey(key)
       if (now !== key) this.firstKeys.set(now, key)
     }
-    this.state.folders = (this.pages.folders.toArray as SyncedFolder[])
-      .map(folder => ({ container: this.shown(folder.key), title: folder.title || 'Untitled folder' }))
-      .sort(byTitle(folder => folder.title))
+    this.state.folders = foldersOf(this.pages.folders.toArray as SyncedFolder[], key => this.shown(key))
     this.state.pages = (this.pages.rows.toArray as Row<Body>[]).map(row => this.pageOf(row))
       .filter(page => !this.hidden.has(page.key) && !this.hidden.has(page.resource ?? page.key))
       .sort(byTitle(page => page.title))
@@ -532,16 +475,7 @@ export class Library {
     this.state.people = (this.people.rows.toArray as Row<StoredPerson>[])
       .map(row => ({ id: row.key, resource: row.resource ?? row.key, name: row.data.name }))
       .sort(byTitle(person => person.name))
-    this.state.todos = (this.todos.rows.toArray as Row<StoredTodo>[])
-      .filter(row => row.data.stepOf === undefined)
-      .map(row => ({
-        id: row.resource ?? row.key,
-        name: row.data.name,
-        done: row.data.actionStatus === 'CompletedActionStatus',
-        ...(row.data.due === undefined ? {} : { due: row.data.due }),
-        ...(row.folder === undefined ? {} : { list: row.folder }),
-      }))
-      .sort(byTitle(todo => todo.name))
+    this.state.todos = linkedTodos(this.todos.rows.toArray as Row<StoredTodo>[]).sort(byTitle(todo => todo.name))
     this.state.lists = (this.todos.folders.toArray as SyncedFolder[])
       .map(folder => ({ container: folder.key, title: folder.title }))
       .sort(byTitle(list => list.title))
@@ -554,21 +488,6 @@ export class Library {
       .filter(suggestion => suggestion.before !== undefined || suggestion.after !== undefined)
       .sort((a, b) => (a.created ?? '').localeCompare(b.created ?? ''))
   }
-}
-
-/**
- * The page's title, icon and cover: from the metadata first, where an assistant or another app sets them and which
- * Hypersona's own lists and search use, and from the file's front matter where the metadata has none (a page shared
- * with the person, whose metadata stays closed, or a file from another app). The next save writes them into the file.
- */
-function frontOf(row: Row<Body> | undefined): PageFront {
-  if (row === undefined) return {}
-  const { fields } = parse(row.data.body ?? '')
-  const pick = (key: keyof PageFront, stored: string | undefined) => {
-    const value = stored !== undefined && stored !== '' ? stored : fields[key]
-    return value === undefined || value === '' ? {} : { [key]: value }
-  }
-  return { ...pick('title', row.data.title), ...pick('icon', row.data.icon), ...pick('image', row.data.image) }
 }
 
 /** A stored suggestion as the screens show it. */

@@ -1,4 +1,6 @@
+import type { Row } from '@hypersona-org/sdk/sync'
 import { daysFromToday } from '@/dates'
+import type { Todo as StoredTodo } from '@/generated/todo'
 
 /**
  * What a page links to besides people: to-dos from Folio Tasks and a deck from Folio Slides. Every link is one
@@ -28,6 +30,19 @@ export interface LinkedDeck {
   /** The deck's address, the IRI a page mentions. */
   id: string
   title: string
+}
+
+/** The stored to-dos as a page or a count needs them. The steps of a to-do are not to-dos of their own. */
+export function linkedTodos(rows: readonly Row<StoredTodo>[]): LinkedTodo[] {
+  return rows
+    .filter(row => row.data.stepOf === undefined)
+    .map(row => ({
+      id: row.resource ?? row.key,
+      name: row.data.name,
+      done: row.data.actionStatus === 'CompletedActionStatus',
+      ...(row.data.due === undefined ? {} : { due: row.data.due }),
+      ...(row.folder === undefined ? {} : { list: row.folder }),
+    }))
 }
 
 /** The to-dos that are due today or were due before, the oldest first. */

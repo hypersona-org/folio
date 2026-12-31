@@ -11,7 +11,7 @@ import DropColumn from './tasks/DropColumn.vue'
 import TodoCard from './tasks/TodoCard.vue'
 import { WRITERS_KEY } from './tasks/writers'
 import { leftKey } from './docs/left'
-import { heldKey } from './suite/held'
+import { UNDO_FOR, heldKey } from './suite/held'
 import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
 import { FOLIO_PURPOSE, folioAccess, memoriesAccess } from './suite/parts'
 
@@ -1985,16 +1985,14 @@ describe('The suite', () => {
     server.config = { issuer: BASE, parts: PARTS }
     const board = await connected()
     await add(board, 'Fresh basil for Sunday')
-    const stored = () => [...server.op.storage.resources.values()].filter(each => each.kind === 'data' && each.body.includes('Fresh basil')).length
+    const kept = () => [...server.op.storage.resources].filter(([, each]) => each.kind === 'data' && each.body.includes('Fresh basil'))
+    const stored = () => kept().length
     await until(() => stored() === 1, 'the to-do stored')
-    await row(board, 'Fresh basil for Sunday').get('.row-main').trigger('click')
-    // The page goes, and what it still hands over goes with it.
-    server.hold = (_, init) => init.method === 'DELETE' ? new Promise(() => undefined) : undefined
-    await board.get('.delete').trigger('click')
-    await until(() => board.findAll('.todo-row').length === 0, 'the to-do gone from the screen')
     board.unmount()
     app = undefined
-    server.hold = undefined
+    // The browser left before the delete reached the copy on this device, so only the note is there.
+    const [[path]] = kept() as [[string, unknown]]
+    window.localStorage.setItem(heldKey('tasks', PERSONA), JSON.stringify({ [new URL(path, BASE).href]: Date.now() + UNDO_FOR }))
     address(`${ORIGIN}/slides`)
     const slides = open(0, go)
     await until(() => slides.find('.part-slides button.persona-switch').exists(), 'Slides')
@@ -2031,6 +2029,19 @@ describe('The suite', () => {
     await slides.findAll('[role="menuitem"]').find(item => item.text().includes('Switch persona'))!.trigger('click')
     await until(() => sent !== '', 'the trip to Hypersona')
     expect(there).toBe(0)
+  })
+
+  it('sends a delete of Tasks before a disconnect on Home (THU-1436)', async () => {
+    const { slides, stored } = await awayFromADelete()
+    slides.unmount()
+    app = undefined
+    address(`${ORIGIN}/`)
+    const home = open()
+    await until(() => home.find('.home').exists(), 'Home')
+    await home.get('button.persona-switch').trigger('click')
+    await home.get('.menu-danger[role="menuitem"]').trigger('click')
+    await until(() => home.find('.welcome').exists(), 'the page before Connect')
+    expect(stored()).toBe(0)
   })
 
   it('forgets the last words of a page on a disconnect, also when Folio opened on Tasks (THU-1435)', async () => {

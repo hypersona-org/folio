@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { Client, OAuthSession } from '@hypersona-org/sdk'
-import Icon from '@/components/Icon.vue'
 import type { Config, Persona } from '@/session'
 import AgentMark from '@/suite/AgentMark.vue'
 import FolioShell from '@/suite/FolioShell.vue'
-import { partHref, useSuite } from '@/suite/suite'
+import { useSideList } from '@/suite/side'
+import { useSuite } from '@/suite/suite'
 import type { Finder } from '@/suite/switcher'
 import { found } from '@/suite/switcher'
 import type { MemoryKind, SyncOverrides } from './memory'
@@ -32,6 +32,7 @@ const store = new MemoryStore(props.client, {
   ...(props.sync === undefined ? {} : { sync: props.sync }),
 })
 const { state } = store
+const side = useSideList(props.client, { todos: true, ...(props.sync === undefined ? {} : { sync: props.sync }) })
 suite.onDisconnect(() => store.forget())
 
 const personaName = computed(() => props.persona.name ?? 'this persona')
@@ -39,6 +40,7 @@ const initial = computed(() => (props.persona.name ?? 'You').trim().charAt(0).to
 const phonePane = ref<'side' | 'main'>('main')
 
 onMounted(async () => {
+  side.start()
   try {
     await store.open()
   }
@@ -153,10 +155,6 @@ function historyHref(memory: Memory): string | undefined {
   if (memory.resource === undefined) return undefined
   return `${props.config.issuer}/admin/things/${new URL(memory.resource).pathname.split('/').at(-1)}`
 }
-function docHref(resource: string): string | undefined {
-  const base = partHref(props.config, 'docs', props.persona)
-  return base === undefined ? undefined : `${base}#${encodeURIComponent(resource)}`
-}
 
 const finder: Finder = (query) => {
   if (state.phase !== 'ready') return []
@@ -179,16 +177,6 @@ const finder: Finder = (query) => {
 
 <template>
   <FolioShell :trail="['Memories']" :finder="finder" v-model:phone-pane="phonePane" :offline="state.offline">
-    <template v-if="state.pages.length > 0" #pages>
-      <ul class="folio-pages">
-        <li v-for="doc in state.pages" :key="doc.resource">
-          <a class="folio-nav" :href="docHref(doc.resource)">
-            <Icon name="page" :size="16" /><span class="folio-nav-name">{{ doc.title }}</span>
-          </a>
-        </li>
-      </ul>
-    </template>
-
     <main ref="page" class="mem">
       <button class="mem-back" type="button" @click="phonePane = 'side'">
         ‹ Folio

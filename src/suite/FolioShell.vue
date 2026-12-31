@@ -13,6 +13,9 @@ import { found, shortcutLabel } from './switcher'
 import { PARTS } from './parts'
 import { partHref, useSuite } from './suite'
 import PersonaSwitcher from './PersonaSwitcher.vue'
+import { useSide } from './side'
+import PageList from '@/docs/PageList.vue'
+import type { Page } from '@/docs/pages'
 import { returned, withoutOutcome } from '@/sharing/share'
 import '@/sharing/share.css'
 import folder from './icons/folder.svg'
@@ -49,6 +52,9 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ 'raw-data': [value: boolean], 'update:phonePane': [pane: 'side' | 'main'], 'new-page': [] }>()
 
 const suite = useSuite()
+/** The pages and the count of due to-dos, in a part that does not read them for itself. */
+const side = useSide()
+const dueNow = computed(() => props.due ?? side?.due)
 
 /** The places of the sidebar, in the order of the approved screens (v326). The pages of Docs stand under them. */
 const PLACES = [
@@ -99,6 +105,7 @@ async function copyAddress() {
 const hrefOf = (id: PartId) => suite.config.part === id ? undefined : partHref(suite.config, id, suite.persona)
 const places = computed(() => PLACES.map(place => ({ ...place, current: suite.config.part === place.id, href: hrefOf(place.id) })))
 const pagesHref = computed(() => hrefOf('docs'))
+const pageLink = (page: Page) => `${pagesHref.value}#${encodeURIComponent(page.resource ?? page.key)}`
 /** Where a new page starts: Docs asks for its name. In Docs itself the part hears `new-page`. */
 const newPageHref = computed(() => pagesHref.value === undefined ? undefined : `${pagesHref.value}#new`)
 
@@ -208,7 +215,7 @@ function find(query: string): SwitcherGroup[] {
           >
             <Icon :name="place.icon" />
             <span class="folio-nav-name">{{ place.label }}</span>
-            <span v-if="place.id === 'tasks' && due" class="folio-due">{{ due }}<span class="switcher-hidden"> due</span></span>
+            <span v-if="place.id === 'tasks' && dueNow" class="folio-due">{{ dueNow }}<span class="switcher-hidden"> due</span></span>
           </component>
           <div v-if="place.current && $slots.own" class="folio-own">
             <slot name="own" />
@@ -227,7 +234,8 @@ function find(query: string): SwitcherGroup[] {
         </a>
       </div>
       <slot name="pages">
-        <a v-if="pagesHref !== undefined" class="folio-nav" :href="pagesHref">
+        <PageList v-if="side !== undefined && pagesHref !== undefined && side.pages.length > 0" :folders="side.folders" :pages="side.pages" :home="side.home" :link="pageLink" />
+        <a v-else-if="pagesHref !== undefined" class="folio-nav" :href="pagesHref">
           <Icon name="page" />
           <span class="folio-nav-name">All pages</span>
         </a>
