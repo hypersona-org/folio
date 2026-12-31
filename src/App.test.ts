@@ -1980,6 +1980,62 @@ describe('The suite', () => {
     expect([...server.outbox.values.keys()]).toEqual([])
   })
 
+  /** Folio open in two tabs, the first one in Docs. What the second one says reaches the first when `hear` is called. */
+  async function twoTabs() {
+    server.config = { issuer: BASE, parts: PARTS }
+    await connected()
+    app!.unmount()
+    address(`${ORIGIN}/docs`)
+    const first = open()
+    app = undefined
+    await until(() => first.find('.part-docs button.persona-switch').exists(), 'Docs')
+    await disconnectIn('tasks')
+    const newValue = server.remembered.get('folio.device')!
+    await until(() => server.remembered.get('folio.device') === undefined, 'everything gone')
+    const hear = () => window.dispatchEvent(new StorageEvent('storage', { key: 'folio.device', newValue }))
+    return { first, hear }
+  }
+
+  it('follows a disconnect in another tab, and keeps nothing after it', async () => {
+    const { first, hear } = await twoTabs()
+    window.dispatchEvent(new StorageEvent('storage', { key: 'folio.device', newValue: JSON.stringify({ personas: [PERSONA] }) }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'folio.last', newValue: 'docs' }))
+    expect(first.find('.part-docs').exists()).toBe(true)
+    // What this tab had left before it heard of it.
+    server.remembered.set(leftKey(PERSONA), '{}')
+    hear()
+    await until(() => first.find('.welcome').exists(), 'the page before Connect')
+    await until(() => !server.remembered.has(leftKey(PERSONA)), 'the note gone')
+    expect([...server.device.values.keys()]).toEqual([])
+    first.unmount()
+  })
+
+  it('leaves a newer connection alone when it hears late of a disconnect in another tab', async () => {
+    const { first, hear } = await twoTabs()
+    app?.unmount()
+    app = undefined
+    address(`${ORIGIN}/`)
+    await connected()
+    const names = await everyPart()
+    await fill(names)
+    app!.unmount()
+    app = undefined
+    const old = first.get('.part-docs button.persona-switch').element
+    hear()
+    await until(() => first.find('.part-docs button.persona-switch').exists() && first.get('.part-docs button.persona-switch').element !== old, 'Docs again')
+    expect(names.filter(name => !server.device.values.has(name))).toEqual([])
+    first.unmount()
+  })
+
+  it('forgets where the to-dos live and what was opened last, whichever part the person disconnects in', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    await connected()
+    await until(() => homes().length === 2, 'where the statuses live')
+    for (const part of ['tasks', 'docs', 'slides', 'memories']) server.remembered.set(`folio.recent.${part}`, '[]')
+    await disconnectIn('docs')
+    await until(() => server.remembered.size === 0, 'nothing remembered')
+  })
+
   it('clears the personas the person worked in before, too', async () => {
     server.config = { issuer: BASE, parts: PARTS }
     await connected()

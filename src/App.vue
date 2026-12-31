@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { computed, defineAsyncComponent, provide, reactive, ref, shallowRef, onBeforeUnmount, onMounted } from 'vue'
+import { computed, defineAsyncComponent, nextTick, provide, reactive, ref, shallowRef, onBeforeUnmount, onMounted } from 'vue'
 import type { OAuthSession, PersonaChangedDetail, Remembered, SessionStore, StartOptions } from '@hypersona-org/sdk'
 import { PERSONA_CHANGED_EVENT } from '@hypersona-org/sdk'
 import BoardSkeleton from '@/components/BoardSkeleton.vue'
@@ -17,7 +17,7 @@ import { moveToNewVersion } from '@/suite/version'
 import { forgetMemories } from '@/memories/memory'
 import TasksApp from '@/tasks/TasksApp.vue'
 import { WRITERS_KEY } from '@/tasks/writers'
-import { Device } from '@/suite/device'
+import { Device, disconnectsElsewhere } from '@/suite/device'
 import SignedOut from '@/signed-out/SignedOut.vue'
 import { legalName } from '@/legal/path'
 
@@ -151,11 +151,7 @@ onMounted(async () => {
     document.title = config.value.home ? 'Folio' : PARTS[config.value.part].name
     // The browser's bar takes the part's page colour; index.html starts with Folio's.
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PARTS[config.value.part].background)
-    session.value = makeSession(config.value, window.location.origin, storage(), props.fetch)
-    session.value.addEventListener(PERSONA_CHANGED_EVENT, (event) => {
-      // A new page loads the new persona's data only, so nothing of the old one is left to clear.
-      switchedTo.value = (event as CustomEvent<PersonaChangedDetail>).detail.connection.name ?? 'another persona'
-    })
+    session.value = openSession(config.value)
     await device().finish(config.value.issuer)
     if (isCallback(window.location.href)) {
       const href = window.location.href
@@ -193,6 +189,15 @@ onMounted(async () => {
     else fail(error)
   }
 })
+
+function openSession(to: Config): OAuthSession {
+  const opened = makeSession(to, window.location.origin, storage(), props.fetch)
+  opened.addEventListener(PERSONA_CHANGED_EVENT, (event) => {
+    // A new page loads the new persona's data only, so nothing of the old one is left to clear.
+    switchedTo.value = (event as CustomEvent<PersonaChangedDetail>).detail.connection.name ?? 'another persona'
+  })
+  return opened
+}
 
 function open() {
   who.value = session.value ? personaOf(session.value) : undefined
@@ -451,16 +456,41 @@ function disconnect() {
   // Whichever part this is, nothing of any part stays on this device, and changes that still wait go too. The open part
   // clears its own first; the others are not loaded, so Folio clears them.
   const own = Promise.allSettled(forgets.splice(0).map(async forget => forget()))
-  if (client.value !== undefined && config.value !== undefined) {
-    void device().forget(client.value.base, client.value.persona, config.value.part, own)
-  }
+  const ended = client.value
+  // Before the other tabs hear of it: they look whether there is a connection (`endedElsewhere`).
+  session.value?.disconnect()
+  if (ended !== undefined && config.value !== undefined) void device().forget(ended.base, ended.persona, config.value.part, own)
   // Tasks and Docs keep these, and Folio may have opened on another part.
   memory()?.removeItem(WRITERS_KEY)
-  session.value?.disconnect()
+  showWelcome()
+}
+
+function showWelcome() {
   who.value = undefined
   note.value = undefined
   phase.value = 'welcome'
 }
+
+/**
+ * The person disconnected in another tab: this one stops too, and keeps nothing here again. A tab that slept hears it
+ * late, and the person may have connected again since: what that connection keeps on this device stays, and is shown.
+ */
+async function endedElsewhere(event: StorageEvent) {
+  const on = who.value
+  if (on === undefined || config.value === undefined || !disconnectsElsewhere(event)) return
+  const since = openSession(config.value)
+  const again = personaOf(since) !== undefined
+  const own = forgets.splice(0)
+  if (!again) own.forEach(forget => void forget())
+  session.value = since
+  showWelcome()
+  await nextTick()
+  // A page that closes can leave its last words.
+  device().forgetNotes([on.id])
+  if (again) open()
+}
+onMounted(() => window.addEventListener('storage', endedElsewhere))
+onBeforeUnmount(() => window.removeEventListener('storage', endedElsewhere))
 
 function manage() {
   window.open(`${config.value?.issuer}/admin/apps`, '_blank', 'noopener')

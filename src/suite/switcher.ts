@@ -70,12 +70,15 @@ export function excerpt(text: string, query: string, around = 22): string | unde
   return `“${from > 0 ? '…' : ''}${flat.slice(from, to).trim()}${to < flat.length ? '…' : ''}”`
 }
 
+/** Where the browser keeps what was opened last in one part. A disconnect in any part takes it away. */
+export const recentKey = (part: string) => `folio.recent.${part}`
+
 /**
  * What was opened last in this app on this device, newest first, for the Recent group. A convenience of this browser
  * only: when its storage is closed the things keep the order the app gives them.
  */
 export function recents(part: string, storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = safeStorage()) {
-  const key = `folio.recent.${part}`
+  const key = recentKey(part)
   const read = (): string[] => {
     try {
       const kept: unknown = JSON.parse(storage?.getItem(key) ?? '[]')

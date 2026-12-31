@@ -13,6 +13,8 @@ import type { SyncOverrides } from '@/memories/memory'
 import { HOME as TASKS_HOME, STATUSES } from '@/notebook'
 import { DECK_FOLDER } from '@/slides/access'
 import type { FolioPartId } from './parts'
+import { FOLIO_PARTS } from './parts'
+import { recentKey } from './switcher'
 
 /**
  * What the parts of Folio keep on this device, so a disconnect in one of them clears them all. A part is loaded only
@@ -45,9 +47,21 @@ export const COPIES: readonly Copy[] = [
   { parts: ['memories'], open: files(memoryFile.iri, memoryFile.name, MEMORIES_HOME) },
 ]
 
-/** Removes copies and the changes in them that still wait. It asks Hypersona nothing: the connection is over. */
+/** A client that asks Hypersona nothing: the connection is over. */
+const closedClient = (base: string, persona: string) => createClient({ base, persona, fetch: () => Promise.reject(new TypeError('Disconnected')) })
+
+/** Forgets where the to-dos and their statuses live, which Tasks keeps so that it opens quicker. */
+async function forgetHomes(base: string, persona: string, remember: Remembered): Promise<void> {
+  const closed = closedClient(base, persona)
+  await Promise.allSettled([
+    closed.shape(todoShape, { container: TASKS_HOME, remember }).then(home => home.forget()),
+    closed.shape(statusShape, { container: STATUSES, remember }).then(home => home.forget()),
+  ])
+}
+
+/** Removes copies and the changes in them that still wait. */
 async function forgetCopies(copies: readonly Copy[], base: string, persona: string, options: SyncOverrides): Promise<void> {
-  const closed = createClient({ base, persona, fetch: () => Promise.reject(new TypeError('Disconnected')) })
+  const closed = closedClient(base, persona)
   await Promise.allSettled(copies.map(async ({ open }) => {
     const synced = open(closed, { ...options, live: false })
     synced.ready.catch(() => undefined)
@@ -61,6 +75,22 @@ const DEVICE_KEY = 'folio.device'
 interface Kept {
   personas: string[]
   leaving?: boolean
+}
+
+/** Whether another tab of Folio says that the person disconnects there. */
+export function disconnectsElsewhere({ key, newValue }: StorageEvent): boolean {
+  return key === DEVICE_KEY && parsed(newValue).leaving === true
+}
+
+function parsed(text: string | null | undefined): Kept {
+  try {
+    const kept = JSON.parse(text ?? '{}') as Partial<Kept> | null
+    const personas = Array.isArray(kept?.personas) ? kept.personas.filter(id => typeof id === 'string') : []
+    return { personas, ...(kept?.leaving === true ? { leaving: true } : {}) }
+  }
+  catch {
+    return { personas: [] }
+  }
 }
 
 export class Device {
@@ -85,36 +115,43 @@ export class Device {
   async forget(base: string, persona: string, part: FolioPartId, own: Promise<unknown>): Promise<void> {
     const personas = [...new Set([...this.read().personas, persona])]
     this.write({ personas, leaving: true })
-    personas.forEach(id => this.remember?.removeItem(leftKey(id)))
+    this.forgetNotes(personas)
     const isOpen = (copy: Copy) => copy.parts.includes(part)
     await Promise.all([
       ...personas.map(id => forgetCopies(id === persona ? COPIES.filter(copy => !isOpen(copy)) : COPIES, base, id, this.options)),
       own.then(() => forgetCopies(COPIES.filter(isOpen), base, persona, this.options)),
+      this.forgetHomes(base, personas),
     ])
-    this.done()
+    this.done(personas)
   }
 
   /** Finishes a disconnect whose tab was closed before everything was gone. Folio opens nothing before this. */
   async finish(base: string): Promise<void> {
     const { personas, leaving } = this.read()
     if (leaving !== true) return
-    await Promise.all(personas.map(id => forgetCopies(COPIES, base, id, this.options)))
-    this.done()
+    await Promise.all([...personas.map(id => forgetCopies(COPIES, base, id, this.options)), this.forgetHomes(base, personas)])
+    this.done(personas)
   }
 
-  private done(): void {
+  /** The last words of pages that a closing tab left for these personas. */
+  forgetNotes(personas: readonly string[]): void {
+    personas.forEach(id => this.remember?.removeItem(leftKey(id)))
+  }
+
+  private async forgetHomes(base: string, personas: readonly string[]): Promise<void> {
+    const { remember } = this
+    if (remember !== undefined) await Promise.all(personas.map(id => forgetHomes(base, id, remember)))
+  }
+
+  /** The notes once more: another tab may have closed, and left one, before it heard of the disconnect. */
+  private done(personas: readonly string[]): void {
+    this.forgetNotes(personas)
+    FOLIO_PARTS.forEach(part => this.remember?.removeItem(recentKey(part)))
     this.remember?.removeItem(DEVICE_KEY)
   }
 
   private read(): Kept {
-    try {
-      const kept = JSON.parse(this.remember?.getItem(DEVICE_KEY) ?? '{}') as Partial<Kept> | null
-      const personas = Array.isArray(kept?.personas) ? kept.personas.filter(id => typeof id === 'string') : []
-      return { personas, ...(kept?.leaving === true ? { leaving: true } : {}) }
-    }
-    catch {
-      return { personas: [] }
-    }
+    return parsed(this.remember?.getItem(DEVICE_KEY))
   }
 
   private write(kept: Kept): void {
