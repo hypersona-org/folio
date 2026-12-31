@@ -18,6 +18,7 @@ import type { SideOptions } from './side'
 import { SideList, useSideList } from './side'
 import type { Suite } from './suite'
 import { SUITE } from './suite'
+import { recents } from './switcher'
 
 const leaderElection = { requestLeadership: async () => true, releaseLeadership: () => undefined, isLeader: () => true, onLeadershipChange: () => () => undefined }
 let wrapper: VueWrapper | undefined
@@ -70,7 +71,7 @@ function part(options: SideOptions = {}, more: { parts?: Config['parts'], due?: 
 
 const pages = () => wrapper!.findAll('a.page-link')
 
-describe('the pages and the count of to-dos in the sidebar of another part', () => {
+describe('what another part shows of the rest of Folio', () => {
   it('waits for the part, then links to every page in its folder and says how many to-dos are due', async () => {
     const { side, plan, server } = part({ todos: true })
     await new Promise(resolve => setTimeout(resolve, 30))
@@ -84,6 +85,34 @@ describe('the pages and the count of to-dos in the sidebar of another part', () 
     expect(wrapper!.get('.folio-due').text()).toBe('2 due')
     expect(wrapper!.findAll('.folio-side .folio-nav-name').map(each => each.text())).not.toContain('All pages')
     expect(server.log.filter(line => !/^(GET|HEAD) /.test(line) && !line.includes('/types/search'))).toEqual([])
+  })
+
+  it('finds what lives in the other parts, by its words too, and offers what was opened last before anything is typed', async () => {
+    const { side, plan, deck } = part({ todos: true, decks: true })
+    recents('home').touch(deck)
+    recents('home').touch(plan)
+    side.start()
+    await until(() => pages().length > 0 && wrapper!.find('.folio-due').exists())
+    await wrapper!.get('button.folio-search').trigger('click')
+    await flushPromises()
+    const rows = () => [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
+    const field = document.body.querySelector<HTMLInputElement>('.switcher input')!
+    const type = async (text: string) => {
+      field.value = text
+      field.dispatchEvent(new Event('input'))
+      await flushPromises()
+    }
+    await until(() => rows().length > 3)
+    expect(rows().slice(0, 1).map(row => row.getAttribute('aria-label'))).toEqual(['Garden plan for spring, Garden'])
+    expect(rows().map(row => row.getAttribute('aria-label'))).toContain('New page')
+    await type('ladder')
+    expect(rows().map(row => row.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Return the ladder, Garden tasks, /)])
+    expect(rows()[0]!.getAttribute('href')).toMatch(/^http:\/\/tasks\.test\/.*#http/)
+    // The settings at the top of a deck are not its words.
+    await type('marp')
+    expect(rows()).toEqual([])
+    await type('three beds')
+    expect(rows()[0]!.getAttribute('aria-label')).toMatch(/^Garden plan for spring, “.*three beds/)
   })
 
   it('leaves out what was deleted a moment ago in Docs and To-dos', async () => {
@@ -121,9 +150,9 @@ describe('the pages and the count of to-dos in the sidebar of another part', () 
   })
 
   it('keeps nothing on the device after a disconnect, and does not start after it', async () => {
-    const { side, device, forgets } = part({ todos: true })
+    const { side, device, forgets } = part({ todos: true, decks: true })
     side.start()
-    await until(() => pages().length > 0 && wrapper!.find('.folio-due').exists() && device.store.values.size === 2)
+    await until(() => pages().length > 0 && wrapper!.find('.folio-due').exists() && device.store.values.size === 3)
     await Promise.all(forgets.map(forget => forget()))
     expect([...device.store.values.keys()]).toEqual([])
     side.start()

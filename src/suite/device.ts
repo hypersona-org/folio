@@ -44,7 +44,7 @@ export const COPIES: readonly Copy[] = [
   { parts: ['home', 'tasks', 'docs', 'slides', 'memories'], open: files(PAGE, 'Document', DOCS_HOME) },
   { parts: ['home', 'docs', 'slides'], open: things(suggestionShape) },
   { parts: ['home', 'docs'], open: things(personShape) },
-  { parts: ['home', 'docs'], open: files(DECK, 'Deck') },
+  { parts: ['home', 'tasks', 'docs', 'memories'], open: files(DECK, 'Deck') },
   { parts: ['slides'], open: files(DECK, 'Deck', DECK_FOLDER) },
   { parts: ['memories'], open: files(memoryFile.iri, memoryFile.name, MEMORIES_HOME) },
 ]

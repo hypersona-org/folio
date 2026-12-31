@@ -7,7 +7,7 @@ import FolioShell from '@/suite/FolioShell.vue'
 import { useSideList } from '@/suite/side'
 import { useSuite } from '@/suite/suite'
 import type { Finder } from '@/suite/switcher'
-import { found } from '@/suite/switcher'
+import { DO, found } from '@/suite/switcher'
 import type { MemoryKind, SyncOverrides } from './memory'
 import { KINDS, OTHER, day } from './memory'
 import type { Memory } from './store'
@@ -32,7 +32,7 @@ const store = new MemoryStore(props.client, {
   ...(props.sync === undefined ? {} : { sync: props.sync }),
 })
 const { state } = store
-const side = useSideList(props.client, { todos: true, ...(props.sync === undefined ? {} : { sync: props.sync }) })
+const side = useSideList(props.client, { todos: true, decks: true, ...(props.sync === undefined ? {} : { sync: props.sync }) })
 suite.onDisconnect(() => store.forget())
 
 const personaName = computed(() => props.persona.name ?? 'this persona')
@@ -162,7 +162,7 @@ const finder: Finder = (query) => {
     id: `memory-${memory.key}`,
     title: memory.text,
     hint: memory.group,
-    tile: 'violet' as const,
+    icon: 'spark' as const,
     run: () => {
       tab.value = ALL
       phonePane.value = 'main'
@@ -171,7 +171,7 @@ const finder: Finder = (query) => {
     },
   }))
   const title = query === '' ? 'New memory' : `New memory “${query}”`
-  return [{ label: 'Memories', items }, { label: 'Actions', items: [{ id: 'new-memory', title, tile: 'plus' as const, run: () => write(query) }] }]
+  return [{ label: 'Memories', items }, { label: DO, items: [{ id: 'new-memory', title, icon: 'plus' as const, run: () => write(query) }] }]
 }
 </script>
 

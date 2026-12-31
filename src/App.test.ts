@@ -66,6 +66,19 @@ async function add(board: VueWrapper, name: string) {
   await until(() => board.findAll('.todo-row .row-title').some(row => row.text() === name), `the to-do ${name}`)
 }
 
+/** What Find shows for what is typed in it: the name of each row. */
+async function inFind(typed: string): Promise<string[]> {
+  if (document.body.querySelector('.switcher') === null) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))
+    await flushPromises()
+  }
+  const field = document.body.querySelector<HTMLInputElement>('.switcher input')!
+  field.value = typed
+  field.dispatchEvent(new Event('input'))
+  await flushPromises()
+  return [...document.body.querySelectorAll('.switcher [role="option"]')].map(row => row.getAttribute('aria-label')!)
+}
+
 /** The note's editor, once its chunk is there. */
 async function note(board: VueWrapper): Promise<EditorView> {
   const editor = () => board.findComponent(NoteEditor)
@@ -1759,6 +1772,40 @@ describe('The board', () => {
     const again = open()
     await until(() => again.find('.board:not(.skeleton)').exists(), 'the to-dos')
     await until(() => again.find('.todos h1').text() === 'Garden tasks', 'the linked list open')
+  })
+
+  it('opens the to-do that Find links from another part, in its list and also without the copy on this device', async () => {
+    const board = await connected()
+    await board.get('.new-list').trigger('click')
+    await board.get('.new-list-form input').setValue('Garden tasks')
+    await board.get('.new-list-form').trigger('submit')
+    await until(() => board.find('.todos h1').text() === 'Garden tasks', 'the new list')
+    await board.get('.new-button').trigger('click')
+    await board.get('.card-new input').setValue('Order the glass')
+    await board.get('.card-new').trigger('submit')
+    const made = () => [...server.op.storage.resources.entries()].find(([, each]) => String(each.body).includes('Order the glass'))?.[0]
+    await until(() => made() !== undefined, 'the stored to-do')
+    await until(() => [...server.device.values.values()].some(each => each.includes(made()!)), 'the to-do in the copy on this device')
+    for (const known of [true, false]) {
+      if (!known) server.device.values.clear()
+      address(`${ORIGIN}/tasks#${encodeURIComponent(made()!)}`)
+      const again = open()
+      await until(() => again.find('.detail').exists(), 'the linked to-do open')
+      expect(again.get<HTMLInputElement>('.detail [aria-label="Name of the to-do"]').element.value).toBe('Order the glass')
+      expect(again.get('.todos h1').text()).toBe('Garden tasks')
+      again.unmount()
+    }
+  })
+
+  it('finds a to-do with that name before those that only say it in their note, and one that is open before one that is done', async () => {
+    await connected()
+    const inbox = JSON.parse(server.remembered.get(homes()[0]!)!) as { id: string }
+    server.addFromElsewhere(inbox.id, 'Old glass away', { actionStatus: 'CompletedActionStatus' })
+    for (let n = 0; n < 9; n++) server.addFromElsewhere(inbox.id, `Errand ${n}`, { description: 'Next to the glass.' })
+    server.addFromElsewhere(inbox.id, 'Zinc and glass')
+    const again = open()
+    await until(() => again.text().includes('Zinc and glass'), 'the to-dos from elsewhere')
+    expect((await inFind('glass')).slice(0, 3)).toEqual(['Zinc and glass, Inbox · Not started', 'Old glass away, Inbox · Done', expect.stringMatching(/^Errand \d, “Next to the glass.”$/)])
   })
 
   it('keeps the filter chosen on this device, and shows it on the button', async () => {

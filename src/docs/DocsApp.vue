@@ -27,10 +27,11 @@ import { dueTag, linkedLists, listTitle, sortMentions, dueTodos } from './links'
 import FolioShell from '@/suite/FolioShell.vue'
 import PageList from './PageList.vue'
 import { pictureLoader } from './pictures'
-import { HeldDeletes, UNDO_FOR, heldKey } from '@/suite/held'
+import { HeldDeletes, UNDO_FOR, heldKey, heldNames } from '@/suite/held'
+import type { Things } from '@/suite/find'
 import type { StoredDetails } from '@/suite/stored'
 import type { Finder } from '@/suite/switcher'
-import { addressOf, excerpt, found, recents } from '@/suite/switcher'
+import { DO, MOST, addressOf, matches, recents } from '@/suite/switcher'
 import Icon from '@/components/Icon.vue'
 import { partHref, useSuite } from '@/suite/suite'
 import type { LibraryOptions, Opened, Person } from './library'
@@ -69,6 +70,15 @@ const library = new Library(props.client, {
 })
 const state = library.state
 const due = computed(() => dueTodos(state.todos).length)
+/** What To-dos and Slides deleted a moment ago, while its Undo still counts: read again when the person comes back to this tab. */
+const heldElsewhere = () => new Set((['tasks', 'slides'] as const).flatMap(part => heldNames(heldKey(part, props.persona.id))))
+const gone = ref(heldElsewhere())
+useEventListener(document, 'visibilitychange', () => { gone.value = heldElsewhere() })
+/** What Find looks through besides the pages, which it opens in place. */
+const things = computed<Things>(() => ({
+  todos: state.todos.filter(todo => !gone.value.has(todo.id)), lists: state.lists,
+  decks: state.decks.filter(deck => !gone.value.has(deck.id)), text: id => library.text(id),
+}))
 const left = leftWords(props.persona.id)
 /** A deleted page waits here while the note offers Undo. */
 const held = new HeldDeletes(heldKey('docs', props.persona.id), library.holder)
@@ -804,16 +814,15 @@ function finishAdding() {
 
 /** What the quick switcher finds in Folio Docs: the pages by name, and what can be made. */
 const finder: Finder = (query) => {
-  const matching = state.pages
-    .map(p => ({ p, named: found(p.title, query), inside: excerpt(library.read(p).markdown, query) }))
-    .filter(each => each.named || each.inside !== undefined)
+  const matching = matches(state.pages, query, p => p.title, p => library.read(p).markdown)
   // Nothing typed: the pages opened last on this device come first, as Recent.
-  const pages = (query === '' ? recent.sort(matching, each => each.p.key) : matching).slice(0, 8).map(({ p, named, inside }) => ({
+  const pages = (query === '' ? recent.sort(matching, each => each.thing.key) : matching).slice(0, MOST).map(({ thing: p, inside }) => ({
     id: `page-${p.key}`,
     title: p.title,
     // Found by its title: the folder it is in. Found by its text: the words around what was typed.
-    hint: named ? (state.folders.find(folder => folder.container === p.folder)?.title ?? 'Page') : inside,
-    tile: 'green' as const,
+    hint: inside ?? state.folders.find(folder => folder.container === p.folder)?.title ?? 'Page',
+    icon: 'page' as const,
+    ...(p.details.icon === undefined ? {} : { face: p.details.icon }),
     address: addressOf(p.resource ?? p.key),
     run: () => open(p),
   }))
@@ -822,20 +831,20 @@ const finder: Finder = (query) => {
     ? []
     : query === ''
       ? [
-          { id: 'new-page', title: 'New page', tile: 'plus' as const, run: () => void startAdding({ kind: 'page', folder: home }) },
-          { id: 'new-folder', title: 'New folder', tile: 'plus' as const, run: () => void startAdding({ kind: 'folder' }) },
+          { id: 'new-page', title: 'New page', icon: 'plus' as const, run: () => void startAdding({ kind: 'page', folder: home }) },
+          { id: 'new-folder', title: 'New folder', icon: 'plus' as const, run: () => void startAdding({ kind: 'folder' }) },
         ]
       : [{
           id: 'new-page-named',
           title: `New page “${query}”`,
-          tile: 'plus' as const,
+          icon: 'plus' as const,
           run: () => {
             adding.value = { kind: 'page', folder: home }
             addName.value = query
             finishAdding()
           },
         }]
-  return [{ label: query === '' ? 'Recent' : 'Pages', items: pages }, { label: 'Actions', items: actions }]
+  return [{ label: query === '' ? 'Recent' : 'Pages', items: pages }, { label: DO, items: actions }]
 }
 
 const titleField = ref<HTMLInputElement>()
@@ -1128,7 +1137,7 @@ watch(() => state.suggestions, (list) => {
     </div>
   </DefineMore>
 
-  <FolioShell :trail="trail" :details="stored" :finder="finder" v-model:phone-pane="phonePane" :offline="state.offline" :due="due" @new-page="startAdding({ kind: 'page', folder: state.home })">
+  <FolioShell :trail="trail" :details="stored" :finder="finder" v-model:phone-pane="phonePane" :offline="state.offline" :due="due" :things="things" @new-page="startAdding({ kind: 'page', folder: state.home })">
     <template #pages>
       <PageList :folders="state.folders" :pages="state.pages" :home="state.home" :current="page?.key" @open="open" @add="startAdding({ kind: 'page', folder: $event })" />
       <form v-if="adding" class="side-form" @submit.prevent="finishAdding">

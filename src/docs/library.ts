@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import type { Client, FileData, FileKind } from '@hypersona-org/sdk'
+import type { Client } from '@hypersona-org/sdk'
 import { LwsError } from '@hypersona-org/sdk'
 import type { Folder as SyncedFolder, Row, Synced, SyncOptions, SyncStatus } from '@hypersona-org/sdk/sync'
 import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
@@ -14,13 +14,12 @@ import type { ClashBases } from './bases'
 import { clashBases } from './bases'
 import type { LinkedDeck, LinkedTodo, TaskList } from './links'
 import { linkedTodos, toggled, withDeck } from './links'
-import { shownTitle } from './details'
 import { markdownOf, withFront } from './frontmatter'
 import { openPages, openTodos } from './open'
-import type { Body, Folder, Page, PageFields } from './pages'
-import { HOME_KEY, foldersOf, frontOf, pageOf } from './pages'
+import type { Body, DeckBody, Folder, Page, PageFields } from './pages'
+import { HOME_KEY, deckKind, foldersOf, frontOf, linkedDecks, pageOf } from './pages'
+import { wordsOf } from '@/slides/deck'
 import type { Reply, Suggestion } from './suggestions'
-import { DECK, TITLE } from './vocab'
 
 /** A person from the people package, as a mention shows them. */
 export interface Person {
@@ -66,16 +65,6 @@ interface State {
 /** Thrown when the server no longer accepts the app's token. */
 export class LostAccess extends Error {}
 
-/** A Folio Slides deck as Docs reads it: only its title, never its slides. */
-const deckKind: FileKind<{ title: string }> = {
-  iri: DECK,
-  name: 'Deck',
-  mediaType: 'text/markdown',
-  details: {
-    title: { iri: TITLE, kind: 'string', required: false, minLength: 1 },
-  },
-}
-
 export interface LibraryOptions {
   /** Called when the server no longer accepts the app's token. Changes wait on this device until it connects again. */
   onLost?: () => void
@@ -95,7 +84,7 @@ export class Library {
   private readonly suggestions: Synced<StoredSuggestion>
   private readonly people: Synced<StoredPerson>
   private readonly todos: Synced<StoredTodo>
-  private readonly decks: Synced<FileData<{ title: string }>>
+  private readonly decks: Synced<DeckBody>
   private readonly stops: (() => void)[] = []
   /** The page whose suggestions show. */
   private showing?: string
@@ -129,7 +118,7 @@ export class Library {
     // A to-do line the person types in a page is added to the Inbox, directly in the folder of the to-dos (round v56).
     // Decks are only read: Folio Slides keeps them.
     this.todos = openTodos(client, shared)
-    this.decks = openFileSync(client, deckKind, { anywhere: true, ...shared } as SyncOptions<FileData<{ title: string }>>)
+    this.decks = openFileSync(client, deckKind, { anywhere: true, ...shared } as SyncOptions<DeckBody>)
     for (const synced of this.all()) {
       const rows = synced.rows.subscribeChanges(() => this.rebuild())
       this.stops.push(() => rows.unsubscribe(), synced.onStatus(() => this.rebuild()))
@@ -215,6 +204,13 @@ export class Library {
   /** The page's Markdown as the editor shows it: without the front matter, which Docs keeps for itself. */
   read(page: Page): Opened {
     return { page, markdown: markdownOf(this.row(page)?.data.body ?? '') }
+  }
+
+  /** The words of a page or a deck, by its key or address, for Find. */
+  text(id: string): string {
+    const page = this.pages.rows.get(this.pages.currentKey(id)) as Row<Body> | undefined
+    const deck = this.decks.rows.get(id) as Row<DeckBody> | undefined
+    return page === undefined ? wordsOf(deck?.data.body ?? '') : markdownOf(page.data.body ?? '')
   }
 
   /** Where the page stands with the server. */
@@ -494,9 +490,7 @@ export class Library {
     this.state.lists = (this.todos.folders.toArray as SyncedFolder[])
       .map(folder => ({ container: folder.key, title: folder.title }))
       .sort(byTitle(list => list.title))
-    this.state.decks = (this.decks.rows.toArray as Row<FileData<{ title: string }>>[])
-      .map(row => ({ id: row.resource ?? row.key, title: row.data.title ?? shownTitle({ mentions: [] }, row.data.body).replace(/^Untitled$/, 'Untitled deck') }))
-      .sort(byTitle(deck => deck.title))
+    this.state.decks = linkedDecks(this.decks.rows.toArray as Row<DeckBody>[])
     this.state.suggestions = (this.suggestions.rows.toArray as Row<StoredSuggestion>[])
       .filter(row => this.showing !== undefined && row.data.about === this.showing)
       .map(suggestionOf)

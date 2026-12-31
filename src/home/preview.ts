@@ -6,11 +6,12 @@ const ASIDE = 0xE000
 const setAside = (_all: string, char: string) => String.fromCharCode(ASIDE + char.charCodeAt(0))
 const putBack = (text: string) => text.replace(/[\uE021-\uE07E]/g, char => String.fromCharCode(char.charCodeAt(0) - ASIDE))
 
-/** A line without the marks of Markdown and HTML. An underscore inside a word, as in snake_case, is no mark. */
+/** A line without the marks of Markdown and HTML. An underscore inside a word, as in snake_case, is no mark, and an address stays. */
 const unmarked = (line: string) => putBack(line
   .replace(ESCAPED, setAside)
   .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/, '')
   .replace(/^\[[ xX]\]\s+/, '')
+  .replace(/<((?:[a-z][a-z\d+.-]*:|[^\s<>@]+@)[^\s<>]*)>/gi, '$1')
   .replace(/<br\s*\/?>/gi, ' ')
   .replace(/<\/?[a-z][^<>]*>/gi, '')
   .replace(/[*`~]|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '')).trim()

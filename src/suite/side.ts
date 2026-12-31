@@ -2,26 +2,33 @@ import type { InjectionKey } from 'vue'
 import { inject, onBeforeUnmount, provide, reactive } from 'vue'
 import type { Client } from '@hypersona-org/sdk'
 import type { Folder as SyncedFolder, Row, Synced, SyncOptions } from '@hypersona-org/sdk/sync'
+import { openFileSync } from '@hypersona-org/sdk/sync'
 import type { ClashBases } from '@/docs/bases'
 import { clashBases } from '@/docs/bases'
-import type { LinkedTodo } from '@/docs/links'
+import { markdownOf } from '@/docs/frontmatter'
+import { wordsOf } from '@/slides/deck'
+import type { LinkedDeck, LinkedTodo, TaskList } from '@/docs/links'
 import { dueTodos, linkedTodos } from '@/docs/links'
 import { openPages, openTodos } from '@/docs/open'
-import type { Body, Folder, Page } from '@/docs/pages'
-import { HOME_KEY, foldersOf, pageOf } from '@/docs/pages'
+import type { Body, DeckBody, Folder, Page } from '@/docs/pages'
+import { HOME_KEY, deckKind, foldersOf, linkedDecks, pageOf } from '@/docs/pages'
 import type { Todo } from '@/generated/todo'
+import type { Things } from './find'
 import { heldKey, heldNames } from './held'
 import { partHref, useSuite } from './suite'
 
 /**
- * What the sidebar shows of the other parts (round v326): the person's pages in their folders, and how many to-dos are
- * due. Home and Docs read both themselves; the other parts read them here, from the copy those parts keep on this
- * device, and change nothing. What another part could not send yet goes out from here.
+ * What the sidebar and Find show of the other parts (round v326): the person's pages in their folders, how many to-dos
+ * are due, and what Find looks through. Home and Docs read all of it themselves; the other parts read it here, from the
+ * copy those parts keep on this device, and change nothing. What another part could not send yet goes out from here.
  */
 export interface SideState {
   home: string
   folders: Folder[]
   pages: Page[]
+  todos: LinkedTodo[]
+  lists: TaskList[]
+  decks: LinkedDeck[]
   /** Undefined until the to-dos were read, or when the part counts them itself. */
   due?: number
 }
@@ -29,16 +36,19 @@ export interface SideState {
 export interface SideOptions {
   /** Reads the to-dos too, for a part that does not have them. */
   todos?: boolean
+  /** Reads the decks too, likewise. */
+  decks?: boolean
   /** Replaces where the device copies are kept, for tests. */
   sync?: Partial<SyncOptions<unknown>>
 }
 
 export class SideList {
-  readonly state: SideState = reactive({ home: HOME_KEY, folders: [], pages: [] })
+  readonly state: SideState = reactive({ home: HOME_KEY, folders: [], pages: [], todos: [], lists: [], decks: [] })
   private readonly client: Client
   private readonly options: SideOptions
   private pages?: Synced<Body>
   private todos?: Synced<Todo>
+  private decks?: Synced<DeckBody>
   private readonly stops: (() => void)[] = []
   private readonly bases: ClashBases
   private closed = false
@@ -60,14 +70,24 @@ export class SideList {
     // Undo in another tab brings a page back, and the day can change while the part is open.
     const again = () => {
       this.showPages()
-      this.count()
+      this.showTodos()
+      this.showDecks()
     }
     document.addEventListener('visibilitychange', again)
     this.stops.push(() => document.removeEventListener('visibilitychange', again))
-    if (this.options.todos !== true) return
+    if (this.options.todos === true) this.readTodos()
+    if (this.options.decks !== true) return
+    const decks = openFileSync(this.client, deckKind, { anywhere: true, ...this.options.sync } as SyncOptions<DeckBody>)
+    this.decks = decks
+    this.follow(decks, () => this.showDecks())
+  }
+
+  private readTodos(): void {
     const todos = openTodos(this.client, this.options.sync)
     this.todos = todos
-    this.follow(todos, () => this.count())
+    this.follow(todos, () => this.showTodos())
+    const lists = todos.folders.subscribeChanges(() => this.showTodos())
+    this.stops.push(() => lists.unsubscribe())
   }
 
   /** Shows what is there now and after each change. A read that fails leaves the sidebar with its links only. */
@@ -88,15 +108,34 @@ export class SideList {
       .sort((a, b) => a.title.localeCompare(b.title))
   }
 
-  private count(): void {
+  private showTodos(): void {
     if (this.todos === undefined) return
     const gone = this.held('tasks')
-    const due: LinkedTodo[] = dueTodos(linkedTodos(this.todos.rows.toArray as Row<Todo>[]))
-    this.state.due = due.filter(todo => !gone.has(todo.id)).length
+    this.state.todos = linkedTodos(this.todos.rows.toArray as Row<Todo>[]).filter(todo => !gone.has(todo.id))
+    this.state.lists = (this.todos.folders.toArray as SyncedFolder[]).map(folder => ({ container: folder.key, title: folder.title }))
+    this.state.due = dueTodos(this.state.todos).length
+  }
+
+  private showDecks(): void {
+    if (this.decks === undefined) return
+    const gone = this.held('slides')
+    this.state.decks = linkedDecks(this.decks.rows.toArray as Row<DeckBody>[]).filter(deck => !gone.has(deck.id))
+  }
+
+  /** What Find looks through. */
+  get things(): Things {
+    const { folders, pages, todos, lists, decks } = this.state
+    return { folders, pages, todos, lists, decks, text: id => this.text(id) }
+  }
+
+  private text(id: string): string {
+    const page = this.pages?.rows.get(id) as Row<Body> | undefined
+    const deck = this.decks?.rows.get(id) as Row<DeckBody> | undefined
+    return page === undefined ? wordsOf(deck?.data.body ?? '') : markdownOf(page.data.body ?? '')
   }
 
   /** What another part deleted a moment ago, while its Undo still counts. */
-  private held(part: 'docs' | 'tasks'): Set<string> {
+  private held(part: 'docs' | 'tasks' | 'slides'): Set<string> {
     return new Set(heldNames(heldKey(part, this.client.persona)))
   }
 
@@ -104,7 +143,7 @@ export class SideList {
   async forget(): Promise<void> {
     this.close()
     this.bases.forget()
-    await Promise.all([this.pages?.disconnect(), this.todos?.disconnect()])
+    await Promise.all([this.pages?.disconnect(), this.todos?.disconnect(), this.decks?.disconnect()])
   }
 
   close(): void {
@@ -112,10 +151,11 @@ export class SideList {
     this.stops.splice(0).forEach(stop => stop())
     this.pages?.close()
     this.todos?.close()
+    this.decks?.close()
   }
 }
 
-const SIDE: InjectionKey<SideState> = Symbol('side')
+const SIDE: InjectionKey<SideList> = Symbol('side')
 
 /**
  * Gives the Folio shell of this part the pages and the count. The part calls `start` when its own things show. Where
@@ -125,10 +165,10 @@ export function useSideList(client: Client, options: SideOptions = {}): { start:
   const suite = useSuite()
   if (partHref(suite.config, 'docs', suite.persona) === undefined) return { start: () => undefined }
   const side = new SideList(client, options)
-  provide(SIDE, side.state)
+  provide(SIDE, side)
   suite.onDisconnect(() => side.forget())
   onBeforeUnmount(() => side.close())
   return side
 }
 
-export const useSide = (): SideState | undefined => inject(SIDE, undefined)
+export const useSide = (): SideList | undefined => inject(SIDE, undefined)

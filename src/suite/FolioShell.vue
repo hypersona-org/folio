@@ -8,8 +8,10 @@ import ShortcutsList from './ShortcutsList.vue'
 import Icon from '@/components/Icon.vue'
 import type { PartId } from './parts'
 import type { StoredDetails } from './stored'
-import type { Finder, SwitcherGroup } from './switcher'
-import { found, shortcutLabel } from './switcher'
+import type { Finder, SwitcherGroup, SwitcherItem } from './switcher'
+import { DO, found, shortcutLabel } from './switcher'
+import type { Place, Things } from './find'
+import { findThings, recentThings } from './find'
 import { PARTS } from './parts'
 import { partHref, useSuite } from './suite'
 import PersonaSwitcher from './PersonaSwitcher.vue'
@@ -34,10 +36,12 @@ const props = withDefaults(defineProps<{
   /** With it the last entry of `trail` opens the details of the stored thing. */
   details?: StoredDetails
   /**
-   * What the quick switcher finds in this part for what is typed: its own things and what it can make. The shell adds
-   * the other apps.
+   * What Find has in this part for what is typed: its own things, which open in place, and what it can make. The shell
+   * adds what lives in the other parts.
    */
   finder?: Finder
+  /** What Find looks through besides, in a part that reads the other parts' things for itself. */
+  things?: Things
   /** Shows the persona menu's raw data switch, for a part that has one. */
   rawSwitch?: boolean
   rawData?: boolean
@@ -54,7 +58,7 @@ const emit = defineEmits<{ 'raw-data': [value: boolean], 'update:phonePane': [pa
 const suite = useSuite()
 /** The pages and the count of due to-dos, in a part that does not read them for itself. */
 const side = useSide()
-const dueNow = computed(() => props.due ?? side?.due)
+const dueNow = computed(() => props.due ?? side?.state.due)
 
 /** The places of the sidebar, in the order of the approved screens (v326). The pages of Docs stand under them. */
 const PLACES = [
@@ -63,13 +67,13 @@ const PLACES = [
   { id: 'slides', label: 'Slides', icon: 'deck' },
   { id: 'memories', label: 'Memories', icon: 'spark' },
 ] as const
-/** What the switcher opens from another part. */
+/** What Find opens from another part. */
 const APPS = [
-  { id: 'home', label: 'Home', tile: 'green' },
-  { id: 'tasks', label: 'To-dos', tile: 'purple' },
-  { id: 'docs', label: 'Pages', tile: 'green' },
-  { id: 'slides', label: 'Slides', tile: 'pink' },
-  { id: 'memories', label: 'Memories', tile: 'violet' },
+  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'tasks', label: 'To-dos', icon: 'todos' },
+  { id: 'docs', label: 'Pages', icon: 'page' },
+  { id: 'slides', label: 'Slides', icon: 'deck' },
+  { id: 'memories', label: 'Memories', icon: 'spark' },
 ] as const
 
 const personaName = computed(() => suite.persona.name ?? 'Your persona')
@@ -171,19 +175,36 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 // Home's own find field opens it as well.
 defineExpose({ search: () => { if (!suite.lost) searching.value = true } })
 
+const placeOf: Place = (part, id) => {
+  const base = hrefOf(part)
+  return base === undefined ? undefined : `${base}#${encodeURIComponent(id)}`
+}
+
+/** What can be done from anywhere: a new page, and on a computer the list of keys. */
+function doable(own: readonly SwitcherItem[], query: string): SwitcherItem[] {
+  const items: SwitcherItem[] = [...own]
+  if (newPageHref.value !== undefined && found('New page', query)) items.push({ id: 'new-page', title: 'New page', icon: 'plus', href: newPageHref.value })
+  if (!phone() && found('Keyboard shortcuts', query)) items.push({ id: 'shortcuts', title: 'Keyboard shortcuts', icon: 'keys', keys: '?', run: () => { shortcuts.value = true } })
+  return items
+}
+
+/** Things of other parts that stand under Recent, after those of this part. */
+const RECENT_ELSEWHERE = 4
+
 function find(query: string): SwitcherGroup[] {
+  const own = props.finder?.(query) ?? []
+  const groups = own.filter(group => group.label !== DO).map(group => ({ ...group, items: [...group.items] }))
+  const things = props.things ?? side?.things
+  if (things !== undefined && query !== '') groups.push(...findThings(things, query, placeOf))
+  else if (things !== undefined) {
+    const recent = groups.find(group => group.label === 'Recent')
+    if (recent === undefined) groups.push({ label: 'Recent', items: recentThings(things, placeOf, 8, true) })
+    else recent.items.push(...recentThings(things, placeOf, RECENT_ELSEWHERE))
+  }
   const others = APPS
-    .map(app => ({ id: `app-${app.id}`, title: `Open ${app.label}`, tile: app.tile, href: hrefOf(app.id) }))
+    .map(app => ({ id: `app-${app.id}`, title: `Open ${app.label}`, icon: app.icon, href: hrefOf(app.id) }))
     .filter(app => app.href !== undefined && found(app.title, query))
-  const keys = !phone() && found('Keyboard shortcuts', query)
-    ? [{ id: 'shortcuts', title: 'Keyboard shortcuts', tile: 'plus' as const, keys: '?', run: () => { shortcuts.value = true } }]
-    : []
-  // The shortcuts row closes the app's own actions, as in the frame; an app without any still gets it.
-  const own = (props.finder?.(query) ?? []).map(group => ({ ...group, items: [...group.items] }))
-  const actions = own.find(group => group.label === 'Actions')
-  if (actions === undefined) own.push({ label: 'Actions', items: keys })
-  else actions.items.push(...keys)
-  return [...own, { label: 'Go to', items: others }]
+  return [...groups, { label: DO, items: doable(own.find(group => group.label === DO)?.items ?? [], query) }, { label: 'Go to', items: others }]
 }
 
 </script>
@@ -241,7 +262,7 @@ function find(query: string): SwitcherGroup[] {
           </a>
         </div>
         <slot name="pages">
-          <PageList v-if="side !== undefined && pagesHref !== undefined && side.pages.length > 0" :folders="side.folders" :pages="side.pages" :home="side.home" :link="pageLink" />
+          <PageList v-if="side !== undefined && pagesHref !== undefined && side.state.pages.length > 0" :folders="side.state.folders" :pages="side.state.pages" :home="side.state.home" :link="pageLink" />
           <a v-else-if="pagesHref !== undefined" class="folio-nav" :href="pagesHref">
             <Icon name="page" />
             <span class="folio-nav-name">All pages</span>

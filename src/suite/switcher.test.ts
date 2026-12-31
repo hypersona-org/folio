@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { excerpt, found, marked, recents, shortcutLabel } from './switcher'
+import { excerpt, found, marked, matches, recents, shortcutLabel } from './switcher'
 
 describe('finding by name in the quick switcher', () => {
   it('finds a title that holds every typed word, in any order and case', () => {
@@ -40,6 +40,18 @@ describe('finding by text in the quick switcher', () => {
     const text = '## Beds\n\nAfter the beans of last summer, the onions and **garlic** go in bed 2 this year, by the shed.'
     expect(excerpt(text, 'garlic')).toBe('“…summer, the onions and garlic go in bed 2 this year,…”')
     expect(excerpt('Garlic bread', 'garlic')).toBe('“Garlic bread”')
+  })
+
+  it('finds words with a hyphen as they are written', () => {
+    expect(excerpt('The follow-up is on 2027-02-01.', 'follow-up')).toContain('follow up')
+    expect(excerpt('The follow-up is on 2027-02-01.', '2027-02-01')).toContain('2027 02 01')
+    expect(excerpt('The onions go in bed 2', '-')).toBeUndefined()
+  })
+
+  it('puts the things with that name first, then those that say it, each in the order they had', () => {
+    const things = [['a', 'garlic'], ['b garlic', ''], ['c', ''], ['d', 'the garlic'], ['e garlic', 'garlic']] as const
+    expect(matches(things, 'garlic', each => each[0], each => each[1]).map(({ thing, inside }) => [thing[0], inside])).toEqual([['b garlic', undefined], ['e garlic', undefined], ['a', '“garlic”'], ['d', '“the garlic”']])
+    expect(matches(things, '', each => each[0], each => each[1])).toHaveLength(5)
   })
 
   it('has nothing for a text without every typed word, or when nothing is typed', () => {

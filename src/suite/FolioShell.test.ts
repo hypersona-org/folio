@@ -93,7 +93,7 @@ describe('the quick switcher of the Folio shell', () => {
   const finder: Finder = query => [{
     label: 'Pages',
     items: ['Garden plan', 'Weekend'].filter(title => found(title, query)).map(title => ({
-      id: title, title, hint: 'Page', tile: 'green' as const, run: () => opened.push(title),
+      id: title, title, hint: 'Page', icon: 'page' as const, run: () => opened.push(title),
     })),
   }]
   const options = () => [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
@@ -160,8 +160,8 @@ describe('the quick switcher of the Folio shell', () => {
     const withAddress: Finder = () => [{
       label: 'Recent',
       items: [
-        { id: 'plan', title: 'Garden plan', hint: 'Page', tile: 'green', address: '/#plan', run: () => opened.push('Garden plan') },
-        { id: 'new', title: 'New to-do', tile: 'plus', keys: 'N', run: () => opened.push('new') },
+        { id: 'plan', title: 'Garden plan', hint: 'Page', icon: 'page', address: '/#plan', run: () => opened.push('Garden plan') },
+        { id: 'new', title: 'New to-do', icon: 'plus', keys: 'N', run: () => opened.push('new') },
       ],
     }]
     const wrapper = shell({ finder: withAddress })

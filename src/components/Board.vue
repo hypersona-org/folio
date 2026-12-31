@@ -16,7 +16,7 @@ import type { HeldDeletes } from '@/suite/held'
 import { UNDO_FOR } from '@/suite/held'
 import type { StoredDetails } from '@/suite/stored'
 import type { Finder } from '@/suite/switcher'
-import { addressOf, excerpt, found, recents } from '@/suite/switcher'
+import { DO, MOST, addressOf, found, matches, recents } from '@/suite/switcher'
 import boardIcon from '@/suite/icons/board.svg'
 import columnPlus from '@/suite/icons/column-plus.svg'
 import { lookOf } from '@/tasks/look'
@@ -62,6 +62,8 @@ const selection = ref<Selection>({ smart: 'inbox' })
 const opened = ref<string>()
 const rawData = ref(false)
 const showCompleted = ref(false)
+/** The lists opened last on this device, for Find. */
+const recent = recents('tasks')
 const draft = ref('')
 const naming = ref(false)
 const listName = ref('')
@@ -359,9 +361,10 @@ async function undoMove() {
   })
 }
 /**
- * Another part links a list as `#<list address, encoded>` (Folio Docs' Tasks property). Once the lists are known, that
- * list opens; an address that is not one of the lists is ignored. A list made on this device keeps the key it was made
- * with, also in the copy kept on the device, so the link is matched against its stored address as well as its key.
+ * Another part links a list as `#<list address, encoded>` (Folio Docs' Tasks property), and Find links a to-do the same
+ * way. Once it is known, the list opens, or the to-do in its list; an address that is neither is ignored. What was made
+ * on this device keeps the key it was made with, also in the copy kept on the device, so the link is matched against its
+ * stored address as well as its key.
  */
 const linked = (() => {
   try {
@@ -373,11 +376,15 @@ const linked = (() => {
 })()
 if (linked !== undefined) {
   let followed = false
-  const stop = watch(() => props.notebook.state.lists, lists => {
+  const stop = watch(() => [props.notebook.state.lists, props.notebook.state.items, props.notebook.state.loaded] as const, ([lists, items, loaded]) => {
+    if (followed) return
     const list = lists.find(each => each.container === linked || each.address === linked)
-    if (followed || list === undefined) return
+    const item = items.find(each => (each.key === linked || each.entity.resource === linked) && each.entity.data.stepOf === undefined)
+    // The list of the to-do can still be on its way.
+    if (list === undefined && (item === undefined || (item.container !== undefined && listOf(item) === undefined && !loaded))) return
     followed = true
-    choose({ list: list.container })
+    if (list !== undefined) choose({ list: list.container })
+    else openInList(item!)
   }, { immediate: true })
   onBeforeUnmount(() => stop())
 }
@@ -414,6 +421,18 @@ function show(item: Item) {
   pane.value = 'todo'
 }
 
+/** The list a to-do is in; undefined for the Inbox. */
+function listOf(item: Item) {
+  return props.notebook.state.lists.find(list => list.container === item.container)
+}
+
+/** Opens a to-do where it is: in its list or in the Inbox. */
+function openInList(item: Item) {
+  const list = listOf(item)
+  choose(list === undefined ? { smart: 'inbox' } : { list: list.container })
+  show(item)
+}
+
 function close() {
   opened.value = undefined
   pane.value = 'list'
@@ -444,12 +463,6 @@ async function add(status?: BoardStatus) {
   await run(() => props.notebook.add(name, container, { ...detailFor(selection.value), ...placed }))
 }
 
-/**
- * What the quick switcher finds in Folio Tasks: to-dos by name once something is typed, the lists, and what can be
- * made. A to-do opens in its own list, so the board behind it is the one it is on.
- */
-const recent = recents('tasks')
-
 /** N starts a new to-do, as the switcher's row says, unless the person is typing or a dialog is open. */
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (event.key.toLowerCase() !== 'n' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return
@@ -460,27 +473,26 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   void startNew()
 })
 
+/**
+ * What Find has in To-dos: to-dos by name and by note once something is typed, the lists, and what can be made. A to-do
+ * opens in its own list, so the board behind it is the one it is on.
+ */
 const finder: Finder = (query) => {
   const lists = props.notebook.state.lists
-  const listOf = (item: Item) => lists.find(list => list.container === item.container)
   const todos = query === ''
     ? []
-    : props.notebook.state.items
-        .map(item => ({ item, named: found(item.entity.data.name, query), noted: excerpt(item.entity.data.description ?? '', query) }))
-        .filter(each => each.item.entity.data.stepOf === undefined && (each.named || each.noted !== undefined))
-        .slice(0, 8)
-        .map(({ item, named, noted }) => {
+    : matches(props.notebook.state.items.filter(item => item.entity.data.stepOf === undefined).sort((a, b) => Number(isDone(a)) - Number(isDone(b))), query, item => item.entity.data.name, item => item.entity.data.description ?? '')
+        .slice(0, MOST)
+        .map(({ thing: item, inside }) => {
           const list = listOf(item)
           return {
             id: `todo-${item.key}`,
             title: item.entity.data.name,
             // Found by its name: where it is and where it stands. Found by its note: the words around what was typed.
-            hint: named ? [list?.title ?? 'Inbox', statusOf(item.entity.data, props.notebook.statusesOf(list?.container))?.name].filter(Boolean).join(' · ') : noted,
-            tile: 'purple' as const,
-            run: () => {
-              choose(list === undefined ? { smart: 'inbox' } : { list: list.container })
-              show(item)
-            },
+            hint: inside ?? [list?.title ?? 'Inbox', statusOf(item.entity.data, props.notebook.statusesOf(list?.container))?.name].filter(Boolean).join(' · '),
+            icon: 'todos' as const,
+            address: item.entity.resource === undefined ? undefined : addressOf(item.entity.resource),
+            run: () => openInList(item),
           }
         })
   // A list says how many to-dos are still open in it, as its row in the sidebar does.
@@ -488,26 +500,26 @@ const finder: Finder = (query) => {
   const every = [
     { id: 'list-inbox', title: 'Inbox', hint: listHint({ smart: 'inbox' }), run: () => choose({ smart: 'inbox' }) },
     ...lists.map(list => ({ id: `list-${list.container}`, title: list.title, hint: listHint({ list: list.container }), address: list.address === undefined ? undefined : addressOf(list.address), run: () => choose({ list: list.container }) })),
-  ].filter(place => found(place.title, query)).map(place => ({ ...place, tile: 'purple' as const }))
+  ].filter(place => found(place.title, query)).map(place => ({ ...place, icon: 'list' as const }))
   // Nothing typed: the lists opened last on this device come first, as Recent.
   const places = query === '' ? recent.sort(every, place => place.id).slice(0, 6) : every
   const actions = props.lost
     ? []
     : query === ''
       ? [
-          { id: 'new-todo', title: 'New to-do', tile: 'plus' as const, keys: 'N', run: () => void startNew() },
-          { id: 'new-list', title: 'New list', tile: 'plus' as const, run: () => void startList() },
+          { id: 'new-todo', title: 'New to-do', icon: 'plus' as const, keys: 'N', run: () => void startNew() },
+          { id: 'new-list', title: 'New list', icon: 'plus' as const, run: () => void startList() },
         ]
       : [{
           id: 'new-todo-named',
           title: `New to-do “${query}” in ${heading.value}`,
-          tile: 'plus' as const,
+          icon: 'plus' as const,
           run: () => {
             draft.value = query
             void add()
           },
         }]
-  return [{ label: 'To-dos', items: todos }, { label: query === '' ? 'Recent' : 'Lists', items: places }, { label: 'Actions', items: actions }]
+  return [{ label: 'To-dos', items: todos }, { label: query === '' ? 'Recent' : 'Lists', items: places }, { label: DO, items: actions }]
 }
 
 /** A new to-do has no properties to take out: only the values that are there go into it. */
