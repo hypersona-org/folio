@@ -91,6 +91,9 @@ const who = shallowRef<Persona>()
 const switchedTo = ref<string>()
 /** What parts clear on this device before a disconnect. */
 const forgets: (() => unknown)[] = []
+const finishes: (() => Promise<unknown> | undefined)[] = []
+/** How long a disconnect waits at most for the last changes to be stored, in ms. */
+const LAST_CHANGES = 3000
 
 /** What Folio keeps on this device, over all its parts and personas. */
 const device = () => new Device(memory(), props.sync)
@@ -452,7 +455,9 @@ async function leave(from: OAuthSession | undefined, how: StartOptions, memories
   }
 }
 
-function disconnect() {
+async function disconnect() {
+  const last = finishes.splice(0).map(finish => finish()).filter(each => each !== undefined)
+  if (last.length > 0) await Promise.race([Promise.allSettled(last), new Promise(resolve => setTimeout(resolve, LAST_CHANGES))])
   // Whichever part this is, nothing of any part stays on this device, and changes that still wait go too. The open part
   // clears its own first; the others are not loaded, so Folio clears them.
   const own = Promise.allSettled(forgets.splice(0).map(async forget => forget()))
@@ -481,6 +486,7 @@ async function endedElsewhere(event: StorageEvent) {
   const since = openSession(config.value)
   const again = personaOf(since) !== undefined
   const own = forgets.splice(0)
+  finishes.length = 0
   if (!again) own.forEach(forget => void forget())
   session.value = since
   showWelcome()
@@ -515,6 +521,7 @@ const suite = reactive({
   manage,
   disconnect,
   onDisconnect: (forget: () => unknown) => { forgets.push(forget) },
+  beforeDisconnect: (finish: () => Promise<unknown> | undefined) => { finishes.push(finish) },
 }) as unknown as Suite
 provide(SUITE, suite)
 

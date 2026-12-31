@@ -7,7 +7,7 @@ import { garden } from './test/garden'
 import Editor from './Editor.vue'
 import { TASKS_HOME, TODO } from './vocab'
 import { docsHarness } from './test/mount'
-import { BASE, StandIn } from './test/stand-in'
+import { BASE, PERSONA, StandIn } from './test/stand-in'
 import { MemoryStore, Network } from '@/test/server'
 
 // Runs against the in-memory stand-in (src/docs/test/stand-in.ts), not a real server.
@@ -46,7 +46,7 @@ const leaderElection = { requestLeadership: async () => true, releaseLeadership:
 let network: Network
 let device: { store: MemoryStore, outbox: MemoryStore }
 
-async function openGarden(refreshEvery = 0, refused: string[] = [], before?: (story: ReturnType<typeof garden>) => void): Promise<ReturnType<typeof garden>> {
+async function openGarden(refreshEvery = 0, refused: string[] = [], before?: (story: ReturnType<typeof garden>) => void, shown = '.tc-del'): Promise<ReturnType<typeof garden>> {
   const story = garden()
   before?.(story)
   window.location.hash = encodeURIComponent(story.plan)
@@ -54,7 +54,7 @@ async function openGarden(refreshEvery = 0, refused: string[] = [], before?: (st
   device = { store: new MemoryStore(), outbox: new MemoryStore() }
   const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery }
   wrapper = mount(docsHarness(refusingTodoCreates(refusing(story.server.fetch, refused)), sync).Harness, { attachTo: document.body })
-  for (let i = 0; i < 100 && wrapper.find('.tc-del').exists() === false; i++) await settle()
+  for (let i = 0; i < 100 && wrapper.find(shown).exists() === false; i++) await settle()
   return story
 }
 
@@ -1051,14 +1051,83 @@ describe('Folio Docs', () => {
     expect(page.find('.page-title').text()).toBe('Shed checklist')
   })
 
-  it('deletes a page only after a second click', async () => {
-    const { server, plan } = await openGarden()
-    await wrapper!.find('.more .icon-button').trigger('click')
-    await wrapper!.find('.more-menu .danger').trigger('click')
-    expect(server.resources.has(plan)).toBe(true)
-    await wrapper!.find('.more-menu .danger.strong').trigger('click')
-    await settle()
-    expect(server.resources.has(plan)).toBe(false)
+  describe('deleting a page', () => {
+    const HELD = `folio-docs-held:${PERSONA}`
+    const toast = () => wrapper!.find('.docs-toast')
+    const titles = () => wrapper!.findAll('.page-link').map(link => link.text())
+    /** Deletes the open page from its menu, with the clock in the test's hands from there. */
+    async function remove() {
+      await wrapper!.get('.more .icon-button').trigger('click')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+      await wrapper!.get('.more-menu .danger').trigger('click')
+      await settle()
+    }
+
+    it('takes the page away at once and offers Undo, and deletes it when the note goes', async () => {
+      const { server, plan } = await openGarden()
+      await remove()
+      expect(toast().text()).toContain('Deleted “Garden plan for spring”')
+      expect(toast().get('.toast-action').text()).toBe('Undo')
+      expect(titles()).not.toContain('Garden plan for spring')
+      expect(wrapper!.get('.page-title').text()).not.toBe('Garden plan for spring')
+      expect(server.resources.has(plan)).toBe(true)
+      expect(writes(server)).toEqual([])
+      await vi.advanceTimersByTimeAsync(6000)
+      await vi.waitFor(() => expect(server.resources.has(plan)).toBe(false))
+      expect(toast().exists()).toBe(false)
+    })
+
+    it('brings the page back on Undo, with its address and what was typed last', async () => {
+      const { server, plan } = await openGarden()
+      const view = (wrapper!.findComponent(Editor).vm as unknown as { view: () => EditorView }).view()
+      view.dispatch(view.state.tr.insertText('Just before. ', 1))
+      await remove()
+      await toast().get('.toast-action').trigger('click')
+      await settle()
+      expect(toast().exists()).toBe(false)
+      expect(wrapper!.get('.page-title').text()).toBe('Garden plan for spring')
+      expect(wrapper!.get('.ProseMirror').text()).toContain('Just before. This year')
+      await vi.advanceTimersByTimeAsync(10_000)
+      await settle()
+      expect(server.body(plan)).toContain('Just before. This year')
+      expect(writes(server).filter(write => write.startsWith('DELETE'))).toEqual([])
+      expect(window.localStorage.getItem(HELD)).toBeNull()
+    })
+
+    it('deletes the page on the next visit when the tab was closed while Undo showed', async () => {
+      const { plan } = await openGarden()
+      await remove()
+      window.dispatchEvent(new Event('pagehide'))
+      await settle()
+      expect(toast().exists()).toBe(false)
+      expect(Object.keys(JSON.parse(window.localStorage.getItem(HELD)!) as object)).toEqual([plan])
+      wrapper!.unmount()
+      // The device kept nothing else: the story starts over with the page as it was, as after a delete that came too late.
+      const again = await openGarden(0, [], ({ server }) => expect(server.resources.has(plan)).toBe(true), '.page-title')
+      expect(titles()).not.toContain('Garden plan for spring')
+      await vi.advanceTimersByTimeAsync(10_000)
+      await vi.waitFor(() => expect(again.server.resources.has(plan)).toBe(false))
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(window.localStorage.getItem(HELD)).toBeNull()
+    })
+
+    it('deletes it once the connection is back when the person was offline, and undoes it offline too', async () => {
+      const { server, plan } = await openGarden()
+      server.offline = true
+      await remove()
+      await toast().get('.toast-action').trigger('click')
+      await settle()
+      expect(titles()).toContain('Garden plan for spring')
+      await wrapper!.get('.more .icon-button').trigger('click')
+      await wrapper!.get('.more-menu .danger').trigger('click')
+      await vi.advanceTimersByTimeAsync(6000)
+      await settle()
+      expect(titles()).not.toContain('Garden plan for spring')
+      expect(server.resources.has(plan)).toBe(true)
+      server.offline = false
+      network.notifyOnline()
+      await vi.waitFor(() => expect(server.resources.has(plan)).toBe(false))
+    })
   })
 
   describe('links to Folio Tasks and Folio Slides', () => {
@@ -1460,7 +1529,6 @@ describe('Folio Docs', () => {
     expect(wrapper!.findAll('.page-link').length).toBeGreaterThan(1)
     await wrapper!.get('.more .icon-button').trigger('click')
     await wrapper!.get('.more-menu .danger').trigger('click')
-    await wrapper!.get('.more-menu .danger.strong').trigger('click')
     await settle()
     expect(wrapper!.get('.page-title').text()).not.toBe(title)
     expect(wrapper!.findAll('.page-link').map(link => link.text())).not.toContain(title)

@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import FolioShell from '@/suite/FolioShell.vue'
+import type { HeldDeletes } from '@/suite/held'
+import { UNDO_FOR } from '@/suite/held'
 import type { StoredDetails } from '@/suite/stored'
 import type { Finder } from '@/suite/switcher'
 import { addressOf, excerpt, found, recents } from '@/suite/switcher'
@@ -29,11 +31,13 @@ import TodoCard from '@/tasks/TodoCard.vue'
 import DropColumn from '@/tasks/DropColumn.vue'
 import type { Filter, Sort } from '@/tasks/arrange'
 import { FILTERS, SORTS, arrange, dueOn } from '@/tasks/arrange'
-import type { Item, Notebook, Removed, Selection, SmartList } from '@/notebook'
+import type { Item, Notebook, Selection, SmartList } from '@/notebook'
 import { HOME, LostAccess, detailFor, isDone, openCount, shown, title } from '@/notebook'
 
 const props = defineProps<{
   notebook: Notebook
+  /** Where a deleted to-do waits while the note offers Undo. */
+  held: HeldDeletes
   /** Who added and finished the to-dos. */
   writers: Writers
   personaName: string
@@ -333,8 +337,7 @@ async function move(item: Item, container: string | undefined) {
     const next = props.notebook.move(item, container)
     if (opened.value === item.key) opened.value = next.key
     clearTimeout(movedTimer)
-    clearTimeout(deletedTimer)
-    deleted.value = undefined
+    endDelete()
     moved.value = { key: next.key, name: next.entity.data.name, to: listTitle(container), from }
     movedTimer = setTimeout(() => { moved.value = undefined }, 6000)
   })
@@ -539,9 +542,16 @@ async function addList() {
   await run(async () => choose({ list: props.notebook.addList(name).container }))
 }
 
-/** The last delete, with Undo, for a few seconds. */
-const deleted = ref<Removed>()
+/** What the last delete is called, while its note offers Undo. The delete itself waits as long (THU-1436). */
+const deleted = ref<string>()
 let deletedTimer: ReturnType<typeof setTimeout> | undefined
+/** Ends the time for Undo: what was deleted goes for good. */
+function endDelete() {
+  clearTimeout(deletedTimer)
+  deleted.value = undefined
+  props.held.commit()
+}
+useEventListener(window, 'pagehide', endDelete)
 onBeforeUnmount(() => clearTimeout(deletedTimer))
 
 async function remove(item: Item, shut = true) {
@@ -550,19 +560,17 @@ async function remove(item: Item, shut = true) {
   moved.value = undefined
   if (shut) close()
   await run(() => {
-    const kept = props.notebook.snapshot(item)
-    props.notebook.remove(item)
-    clearTimeout(deletedTimer)
-    deleted.value = kept
-    deletedTimer = setTimeout(() => { deleted.value = undefined }, 6000)
+    endDelete()
+    props.held.hold(item.entity.resource ?? item.key)
+    deleted.value = item.entity.data.name
+    deletedTimer = setTimeout(() => { deleted.value = undefined }, UNDO_FOR)
   })
 }
 
-async function undoDelete() {
-  const last = deleted.value
+function undoDelete() {
   clearTimeout(deletedTimer)
   deleted.value = undefined
-  if (last !== undefined) await run(() => { props.notebook.restore(last) })
+  props.held.undo()
 }
 
 function steps(item: Item): string | undefined {
@@ -1028,24 +1036,6 @@ function steps(item: Item): string | undefined {
 
     <div v-if="notebook.state.checking" class="refresh-line" role="progressbar" aria-label="Checking for changes" />
 
-    <p v-if="note" class="switch-note" role="status">
-      Now working in {{ note }}
-    </p>
-
-    <p v-else-if="moved" class="switch-note move-note" role="status">
-      <span>Moved “{{ moved.name }}” to {{ moved.to }}</span>
-      <button type="button" @click="undoMove">
-        Undo
-      </button>
-    </p>
-
-    <p v-else-if="deleted" class="switch-note move-note" role="status">
-      <span>Deleted “{{ deleted.data.name }}”</span>
-      <button type="button" @click="undoDelete">
-        Undo
-      </button>
-    </p>
-
     <section v-if="lost" class="lost-card" role="alertdialog" aria-labelledby="lost-title">
       <h2 id="lost-title">
         Folio Tasks lost access to your to-dos.
@@ -1054,5 +1044,25 @@ function steps(item: Item): string | undefined {
       <ConnectButton label="Connect again" :busy="busy" @connect="$emit('connect')" />
     </section>
   </div>
+
+    <template #note>
+      <p v-if="note" class="switch-note" role="status">
+        Now working in {{ note }}
+      </p>
+
+      <p v-else-if="moved" class="switch-note move-note" role="status">
+        <span>Moved “{{ moved.name }}” to {{ moved.to }}</span>
+        <button type="button" @click="undoMove">
+          Undo
+        </button>
+      </p>
+
+      <p v-else-if="deleted" class="switch-note move-note" role="status">
+        <span>Deleted “{{ deleted }}”</span>
+        <button type="button" @click="undoDelete">
+          Undo
+        </button>
+      </p>
+    </template>
   </FolioShell>
 </template>

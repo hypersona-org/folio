@@ -36,6 +36,11 @@ export interface Suite {
   disconnect: () => void
   /** Runs before a disconnect, so a part can clear what it keeps on this device. */
   onDisconnect: (forget: () => unknown) => void
+  /**
+   * Runs first on a disconnect, for what the person did and Folio has not sent yet, such as a delete that still offers
+   * Undo. The disconnect waits a few seconds at most for what it returns.
+   */
+  beforeDisconnect: (finish: () => Promise<unknown> | undefined) => void
 }
 
 export const SUITE: InjectionKey<Suite> = Symbol('suite')

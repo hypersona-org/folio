@@ -5,6 +5,8 @@ import type { Row, Synced, SyncOptions, SyncStatus } from '@hypersona-org/sdk/sy
 import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
 import type { Suggestion as StoredSuggestion } from '@/generated/suggestion'
 import { suggestionShape } from '@/generated/suggestion'
+import type { Holder } from '@/suite/held'
+import { rowNamed } from '@/suite/held'
 import { IMAGE, KIND_OF, KINDS, MediaStore } from '@/suite/media'
 import { DECK_FOLDER } from './access'
 import { parseDeck, starterDeck } from './deck'
@@ -119,6 +121,8 @@ export class Decks {
    * key. The SDK takes either key.
    */
   private readonly own = new Set<string>()
+  /** The decks a held delete leaves out, by address or by key. */
+  private readonly hidden = new Set<string>()
   private readonly firstKeys = new Map<string, string>()
 
   private shown(key: string): string {
@@ -169,12 +173,23 @@ export class Decks {
   }
 
   /**
-   * Deletes a deck's Markdown file, on this device at once and on the server in the background. The pictures and files
-   * it links to are files of their own and stay.
+   * What `HeldDeletes` does with a deck, by its address, or by its key while it has none. Only the deck's Markdown file
+   * goes: the pictures and files it links to are files of their own and stay.
    */
-  remove(key: string): void {
-    this.decks.remove(key)
-    this.rebuild()
+  readonly holder: Holder = {
+    hide: (name) => {
+      this.hidden.add(name)
+      this.rebuild()
+    },
+    show: (name) => {
+      this.hidden.delete(name)
+      this.rebuild()
+    },
+    remove: (name) => {
+      const row = rowNamed(this.decks, name)
+      if (row !== undefined) this.decks.remove(row.key)
+    },
+    nameNow: name => rowNamed(this.decks, name)?.resource ?? this.decks.currentKey(name),
   }
 
   /** The suggestions agents left on a deck, oldest first. */
@@ -220,6 +235,7 @@ export class Decks {
     }
     this.state.decks = (this.decks.rows.toArray as Row<Body>[])
       .map(row => ({ ...summaryOf(row), key: this.shown(row.key) }))
+      .filter(deck => !this.hidden.has(deck.key) && !this.hidden.has(deck.resource ?? deck.key))
       .sort((a, b) => a.title.localeCompare(b.title))
     this.state.saves = Object.fromEntries(this.state.decks.map(deck => [deck.key, this.status(deck.key)]))
     const byDeck: Record<string, Suggestion[]> = {}

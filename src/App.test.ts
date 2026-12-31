@@ -11,6 +11,7 @@ import DropColumn from './tasks/DropColumn.vue'
 import TodoCard from './tasks/TodoCard.vue'
 import { WRITERS_KEY } from './tasks/writers'
 import { leftKey } from './docs/left'
+import { heldKey } from './suite/held'
 import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
 import { FOLIO_PURPOSE, folioAccess, memoriesAccess } from './suite/parts'
 
@@ -86,6 +87,8 @@ beforeEach(() => {
 afterEach(() => {
   app?.unmount()
   app = undefined
+  window.localStorage.removeItem(`folio-tasks-held:${PERSONA}`)
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -561,18 +564,26 @@ describe('One to-do', () => {
     expect(board.get('.raw-actions button').text()).toBe('Copied')
   })
 
+  /** The clock is in the test's hands from here, so a delete waits only as long as the test says. */
+  const holdClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+
   it('deletes a to-do with its steps', async () => {
     const board = await opened()
     await board.get('.add-step input').setValue('A step')
     await board.get('.add-step').trigger('submit')
     await until(() => board.findAll('.steps li').length === 1)
+    await until(() => stored().length === 2, 'the step stored')
+    holdClock()
     await board.get('.delete').trigger('click')
     await until(() => board.find('.empty').exists())
     expect(board.find('.detail').exists()).toBe(false)
+    expect(stored()).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(board.find('.move-note').exists()).toBe(false)
     await until(() => [...server.op.storage.resources.values()].every(resource => resource.kind !== 'data'), 'both deleted on the server')
   })
 
-  it('offers Undo after a delete, which brings the to-do back with its steps and what it held', async () => {
+  it('offers Undo after a delete, which brings the to-do back with its steps and what it held, at its own address', async () => {
     const board = await opened()
     const name = 'Fresh basil for Sunday'
     await board.get('.add-step input').setValue('A step')
@@ -580,15 +591,19 @@ describe('One to-do', () => {
     await until(() => board.findAll('.steps li').length === 1)
     await board.get('.detail .star').trigger('click')
     await until(() => stored().some(body => body.includes('"starred"')), 'the star stored')
+    await until(() => stored().length === 2, 'the step stored')
+    const addresses = () => [...server.op.storage.resources].filter(([, resource]) => resource.kind === 'data').map(([iri]) => iri)
+    const before = addresses()
+    holdClock()
     await board.get('.delete').trigger('click')
     await until(() => board.find('.empty').exists())
     expect(board.get('.move-note').text()).toContain(`Deleted “${name}”`)
-    await until(() => stored().length === 0, 'both deleted on the server')
 
     await board.get('.move-note button').trigger('click')
     expect(board.find('.move-note').exists()).toBe(false)
     expect(names(board)).toEqual([name])
-    await until(() => stored().length === 2, 'both stored again')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(addresses()).toEqual(before)
     const back = stored().map(body => JSON.parse(body) as Record<string, unknown>)
     const parent = back.find(each => each.name === name)!
     expect(parent).toMatchObject({ starred: true })
@@ -603,13 +618,58 @@ describe('One to-do', () => {
     await board.get('.add-step').trigger('submit')
     await until(() => board.findAll('.steps li').length === 1)
     await until(() => stored().length === 2, 'the step stored')
+    holdClock()
     await board.get('.steps .clear').trigger('click')
     await until(() => board.findAll('.steps li').length === 0)
     expect(board.find('.detail').exists()).toBe(true)
     expect(board.get('.move-note').text()).toContain('Deleted “A step”')
     await board.get('.move-note button').trigger('click')
     await until(() => board.findAll('.steps li').length === 1)
-    await until(() => stored().length === 2, 'the step stored again')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(stored()).toHaveLength(2)
+  })
+
+  it('deletes a to-do that was made a moment ago, which gets its address while Undo shows', async () => {
+    const board = await opened()
+    await until(() => stored().length === 1, 'the to-do stored')
+    let release: () => void = () => {}
+    server.hold = (_, init) => init.method === 'POST' ? new Promise(resolve => release = resolve) : undefined
+    await add(board, 'Lemons')
+    await row(board, 'Lemons').get('.row-main').trigger('click')
+    holdClock()
+    await board.get('.delete').trigger('click')
+    await until(() => names(board).length === 1)
+    server.hold = undefined
+    release()
+    await until(() => stored().length === 2, 'the new to-do stored')
+    expect(names(board)).toEqual(['Fresh basil for Sunday'])
+    await vi.advanceTimersByTimeAsync(6000)
+    await until(() => stored().length === 1, 'the new to-do deleted')
+    expect(stored()[0]).toContain('Fresh basil for Sunday')
+  })
+
+  it('deletes on the next visit what was deleted just before the tab closed', async () => {
+    const board = await opened()
+    await until(() => stored().length === 1, 'the to-do stored')
+    const [iri] = [...server.op.storage.resources].find(([, resource]) => resource.kind === 'data')!
+    window.localStorage.setItem(`folio-tasks-held:${PERSONA}`, JSON.stringify({ [iri]: 0 }))
+    board.unmount()
+    const again = open()
+    await until(() => stored().length === 0, 'the to-do deleted')
+    expect(again.text()).not.toContain('Fresh basil for Sunday')
+  })
+
+  it('still deletes a to-do when the person disconnects while Undo shows', async () => {
+    const board = await opened()
+    await until(() => stored().length === 1, 'the to-do stored')
+    await board.get('.delete').trigger('click')
+    await until(() => board.find('.empty').exists())
+    expect(stored()).toHaveLength(1)
+    await board.get('.persona-switch').trigger('click')
+    await board.get('.menu-danger').trigger('click')
+    await until(() => board.find('.welcome').exists())
+    expect(stored()).toHaveLength(0)
+    expect(window.localStorage.getItem(`folio-tasks-held:${PERSONA}`)).toBeNull()
   })
 
   it('keeps a new step\'s field, and the cursor in it, when the server stores the step', async () => {
@@ -1924,11 +1984,12 @@ describe('The suite', () => {
     server.config = { issuer: BASE, parts: PARTS }
     const board = await connected()
     const { id } = (board.vm as unknown as { who: { id: string } }).who
-    server.remembered.set(leftKey(id), '{}')
+    const notes = [leftKey(id), heldKey('tasks', id), heldKey('docs', id), heldKey('slides', id)]
+    notes.forEach(note => server.remembered.set(note, '{}'))
     await board.get('button.persona-switch').trigger('click')
     await board.get('.menu-danger[role="menuitem"]').trigger('click')
     expect(board.find('.welcome').exists()).toBe(true)
-    expect(server.remembered.has(leftKey(id))).toBe(false)
+    expect(notes.filter(note => server.remembered.has(note))).toEqual([])
   })
 
   /** Opens every part once and answers the name of each copy they look for on this device. */
@@ -2002,10 +2063,11 @@ describe('The suite', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: 'folio.last', newValue: 'docs' }))
     expect(first.find('.part-docs').exists()).toBe(true)
     // What this tab had left before it heard of it.
-    server.remembered.set(leftKey(PERSONA), '{}')
+    const notes = [leftKey(PERSONA), heldKey('tasks', PERSONA), heldKey('docs', PERSONA), heldKey('slides', PERSONA)]
+    notes.forEach(note => server.remembered.set(note, '{}'))
     hear()
     await until(() => first.find('.welcome').exists(), 'the page before Connect')
-    await until(() => !server.remembered.has(leftKey(PERSONA)), 'the note gone')
+    await until(() => !notes.some(note => server.remembered.has(note)), 'the notes gone')
     expect([...server.device.values.keys()]).toEqual([])
     first.unmount()
   })

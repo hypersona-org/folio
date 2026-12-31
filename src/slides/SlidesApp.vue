@@ -41,7 +41,6 @@ import { openAudience } from './audience'
 import PhoneSheet from './PhoneSheet.vue'
 import NewDeckDialog from './NewDeckDialog.vue'
 import LayoutPicker from './LayoutPicker.vue'
-import DeleteDeckDialog from './DeleteDeckDialog.vue'
 import type { LayoutKey, ThemeKey } from './templates'
 import { addLayoutAfter, DECK_THEMES, renameDeck, setTheme, themeOf } from './templates'
 import {
@@ -56,6 +55,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { HeldDeletes, UNDO_FOR, heldKey } from '@/suite/held'
 import { backdrop } from '@/suite/scrim'
 import imageIcon from './icons/image.svg'
 import videoIcon from './icons/video.svg'
@@ -289,7 +289,9 @@ function openDeck(key: string) {
 
 async function load() {
   try {
-    await store.open()
+    const opening = store.open()
+    void held.resume(opening)
+    await opening
     // Folio Docs links a page to a deck by the deck's address after the #.
     let wanted = ''
     try {
@@ -340,7 +342,10 @@ async function load() {
 const making = ref<{ name?: string }>()
 /** The layout picker, while it is open: after which slide it adds (none: at the end), and the card it sits beside. */
 const picking = ref<{ after?: number, anchor?: DOMRect }>()
-const deleting = ref(false)
+/** The deck just deleted, while the note at the bottom offers Undo. The delete itself waits as long (THU-1436). */
+const deleted = ref<{ key: string, title: string }>()
+let deletedTimer: ReturnType<typeof setTimeout> | undefined
+const held = new HeldDeletes(heldKey('slides', props.persona.id), store.holder)
 /** The name being typed in the top bar, or on a phone in the rename sheet, while the deck is renamed. */
 const renaming = ref<string>()
 const renameEmpty = ref(false)
@@ -422,20 +427,35 @@ function chooseTheme(key: ThemeKey) {
   flush()
 }
 
-function askDelete() {
+/**
+ * Deletes the open deck's file; the pictures and files it links to stay. The list then opens the next deck, or says
+ * there are none.
+ */
+function deleteDeck() {
   menuOpen.value = false
   phoneMenu.value = false
-  deleting.value = true
+  const gone = deck.value
+  if (gone === undefined) return
+  // What was typed last is in the deck that Undo brings back.
+  flush()
+  endDelete()
+  deleted.value = { key: gone.key, title: deckName.value }
+  deletedTimer = setTimeout(endDelete, UNDO_FOR)
+  held.hold(gone.resource ?? gone.key)
 }
 
-/** Deletes the open deck's file. The list then opens the next deck, or says there are none. */
-function deleteDeck() {
-  deleting.value = false
-  const key = openKey.value
-  if (key === undefined) return
-  clearTimeout(saveTimer)
-  dirty = false
-  store.remove(key)
+/** The note goes, and with it the time to undo. */
+function endDelete() {
+  clearTimeout(deletedTimer)
+  deleted.value = undefined
+  return held.commit()
+}
+
+function undoDelete() {
+  const last = deleted.value
+  clearTimeout(deletedTimer)
+  deleted.value = undefined
+  if (last !== undefined && held.undo() && store.find(last.key) !== undefined) openDeck(last.key)
 }
 
 /** What the quick switcher finds in Folio Slides: the decks by name, and a new deck. */
@@ -676,7 +696,7 @@ function onKey(event: KeyboardEvent) {
   // The Markdown editor is in a shadow root, so the event's target is its host: look along the whole path.
   const inField = event.composedPath().some(node => node instanceof Element && node.matches('input, textarea, [contenteditable], .cm-editor'))
   if (presenting.value || presenter.value !== undefined || adding.value !== undefined || sheet.value !== undefined || inField) return
-  if (making.value !== undefined || picking.value !== undefined || deleting.value || renaming.value !== undefined || themeSheet.value) return
+  if (making.value !== undefined || picking.value !== undefined || renaming.value !== undefined || themeSheet.value) return
   if (event.key === 'F2' && !phone.value) {
     event.preventDefault()
     startRename()
@@ -692,12 +712,17 @@ function onKey(event: KeyboardEvent) {
 }
 
 const offline = computed(() => store.state.offline)
-suite.onDisconnect(() => store.forget())
+suite.beforeDisconnect(() => endDelete() ? store.flush() : undefined)
+suite.onDisconnect(() => {
+  held.forget()
+  return store.forget()
+})
 
 onMounted(() => {
   void load()
   window.addEventListener('keydown', onKey)
   window.addEventListener('beforeunload', flush)
+  window.addEventListener('pagehide', endDelete)
   window.visualViewport?.addEventListener('resize', onViewport)
   window.visualViewport?.addEventListener('scroll', onViewport)
 })
@@ -705,9 +730,12 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('beforeunload', flush)
+  window.removeEventListener('pagehide', endDelete)
   window.visualViewport?.removeEventListener('resize', onViewport)
   window.visualViewport?.removeEventListener('scroll', onViewport)
   flush()
+  clearTimeout(deletedTimer)
+  held.close()
   store.close()
   media.value.forEach(m => m.url?.startsWith('blob:') && URL.revokeObjectURL(m.url))
 })
@@ -802,7 +830,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
             New deck<kbd class="menu-key">⌥N</kbd>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem :disabled="deck === undefined" class="menu-danger" @select="askDelete">
+          <DropdownMenuItem :disabled="deck === undefined" class="menu-danger" @select="deleteDeck">
             Delete deck
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -832,7 +860,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="status !== 'ready'" @click="savePdf">Save as PDF</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" @click="newDeck()">New deck</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="status !== 'ready'" @click="phoneMenu = false; openDeckSheet('about')">About this deck</Button></li>
-              <li><Button variant="ghost" class="w-full justify-start menu-danger" role="menuitem" :disabled="deck === undefined" @click="askDelete">Delete deck</Button></li>
+              <li><Button variant="ghost" class="w-full justify-start menu-danger" role="menuitem" :disabled="deck === undefined" @click="deleteDeck">Delete deck</Button></li>
             </ul>
           </div>
         </header>
@@ -1155,8 +1183,6 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
       <LayoutPicker v-if="picking" :phone="phone" :theme="theme" :after="picking.after" :anchor="picking.anchor" @pick="addPicked" @close="picking = undefined" />
 
-      <DeleteDeckDialog v-if="deleting && deck" :title="deckName" :files="attachments.map(a => a.name)" @confirm="deleteDeck" @close="deleting = false" />
-
       <PhoneSheet v-if="phone && renaming !== undefined" label="Rename deck" @close="cancelRename">
         <form class="rename-sheet" @submit.prevent="saveRename()">
           <h2 class="sheet-title">
@@ -1233,6 +1259,15 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
         </div>
       </div>
     </div>
+
+    <template #note>
+      <p v-if="deleted" class="switch-note move-note deck-note" role="status">
+        <span>Deleted “{{ deleted.title }}”</span>
+        <button type="button" @click="undoDelete">
+          Undo
+        </button>
+      </p>
+    </template>
   </FolioShell>
 </template>
 
@@ -2064,6 +2099,11 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   /* In the Markdown view the slide being edited shows above the editor, not a long scroll below it. */
   .toolbar {
     order: -2;
+  }
+
+  /* Above the bar with the views and Present. */
+  .deck-note {
+    bottom: 88px;
   }
 
   .slide-card.compact {

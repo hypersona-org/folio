@@ -1,0 +1,161 @@
+/**
+ * A delete that waits as long as its note with Undo shows (THU-1436). Until then nothing is sent, so Undo only has to
+ * show the thing again: its address, its sharing and what links to it are as they were.
+ *
+ * A tab that is closed ends the wait. The device then has no time left to keep the delete, so what is held is also
+ * noted in the browser's local storage, and the next visit deletes it.
+ */
+export const UNDO_FOR = 6000
+/** How long the device may need to keep a change, in ms: well over what it took in a browser, some 200. */
+const KEPT_AFTER = 2000
+
+/**
+ * The row a held name stands for. A thing made a moment ago has its address before the SDK keeps it under that address,
+ * so the key alone does not find it.
+ */
+export function rowNamed<R extends { key: string, resource?: string }>(synced: { rows: { get: (key: string) => R | undefined, toArray: R[] }, currentKey: (key: string) => string }, name: string): R | undefined {
+  return synced.rows.get(synced.currentKey(name)) ?? synced.rows.toArray.find(row => row.resource === name)
+}
+
+/** Where the browser keeps the deletes one part holds for one persona. Folio takes them all away on a disconnect. */
+export const heldKey = (part: 'tasks' | 'docs' | 'slides', persona: string) => `folio-${part}-held:${persona}`
+
+export interface Holder {
+  /** Leaves the thing out of what is shown, or shows it again. */
+  hide: (name: string) => void
+  show: (name: string) => void
+  /** Deletes the thing, when it is still there. */
+  remove: (name: string) => void
+  /** What the thing is called now: one made a moment ago gets its address once the server has it. */
+  nameNow: (name: string) => string
+}
+
+export class HeldDeletes {
+  private held?: { name: string, timer: ReturnType<typeof setTimeout> }
+  private readonly timers = new Set<ReturnType<typeof setTimeout>>()
+  private closed = false
+
+  private readonly key: string
+  private readonly holder: Holder
+  private readonly storage: () => Storage
+
+  constructor(key: string, holder: Holder, storage: () => Storage = () => globalThis.localStorage) {
+    this.key = key
+    this.holder = holder
+    this.storage = storage
+  }
+
+  /** True while something can be undone. */
+  get waiting(): boolean {
+    return this.held !== undefined
+  }
+
+  /** Takes the thing away at once and deletes it when the time for Undo is over. One waits at a time. */
+  hold(name: string): void {
+    this.commit()
+    this.holder.hide(name)
+    this.note({ ...this.notes(), [name]: Date.now() + UNDO_FOR })
+    this.held = { name, timer: setTimeout(() => this.commit(), UNDO_FOR) }
+  }
+
+  /** Shows the thing again. False when it is too late. */
+  undo(): boolean {
+    if (this.held === undefined) return false
+    const { name, timer } = this.held
+    clearTimeout(timer)
+    this.held = undefined
+    this.drop(name)
+    this.holder.show(name)
+    return true
+  }
+
+  /** Deletes what is held now: the note went, or the tab goes. False when nothing is held. */
+  commit(): boolean {
+    if (this.held === undefined) return false
+    const { name, timer } = this.held
+    clearTimeout(timer)
+    this.held = undefined
+    const now = this.holder.nameNow(name)
+    if (now !== name) {
+      const { [name]: until, ...rest } = this.notes()
+      this.note({ ...rest, [now]: until ?? Date.now() })
+    }
+    this.remove(name, now)
+    return true
+  }
+
+  /**
+   * Deletes what an earlier visit still held, once the things are `ready` to be deleted. Another tab may hold it now and
+   * offer Undo, so it waits until that is over, and deletes nothing that was brought back.
+   */
+  async resume(ready: Promise<unknown>): Promise<void> {
+    const left = Object.entries(this.notes())
+    for (const [name] of left) this.holder.hide(name)
+    if (left.length === 0 || !await ready.then(() => true, () => false) || this.closed) return
+    for (const [name, until] of left) {
+      this.later(() => {
+        if (name in this.notes()) this.remove(name, name)
+        else this.holder.show(name)
+      }, Math.max(0, until + KEPT_AFTER - Date.now()))
+    }
+  }
+
+  /** Deletes what is held now and stops: another part of Folio opens. What an earlier visit held stays noted. */
+  close(): void {
+    this.commit()
+    this.closed = true
+    this.timers.forEach(timer => clearTimeout(timer))
+    this.timers.clear()
+  }
+
+  /** Stops, and removes the notes: the person disconnected. */
+  forget(): void {
+    clearTimeout(this.held?.timer)
+    this.held = undefined
+    this.close()
+    this.note({})
+  }
+
+  private remove(name: string, noted: string): void {
+    // Shown again right after: a delete Hypersona refuses brings the thing back, and then it has to be seen.
+    try {
+      this.holder.remove(name)
+    }
+    finally {
+      this.holder.show(name)
+      this.later(() => this.drop(noted), KEPT_AFTER)
+    }
+  }
+
+  private later(run: () => void, ms: number): void {
+    const timer = setTimeout(() => {
+      this.timers.delete(timer)
+      run()
+    }, ms)
+    this.timers.add(timer)
+  }
+
+  private drop(name: string): void {
+    const { [name]: _, ...rest } = this.notes()
+    this.note(rest)
+  }
+
+  private notes(): Record<string, number> {
+    try {
+      return JSON.parse(this.storage().getItem(this.key) ?? '{}') as Record<string, number>
+    }
+    catch {
+      return {}
+    }
+  }
+
+  private note(all: Record<string, number>): void {
+    try {
+      if (Object.keys(all).length === 0) this.storage().removeItem(this.key)
+      else this.storage().setItem(this.key, JSON.stringify(all))
+    }
+    catch {
+      // The browser keeps nothing for this site: a delete is then lost when the tab is closed before the note goes.
+    }
+  }
+}

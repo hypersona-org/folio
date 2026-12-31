@@ -238,6 +238,29 @@ describe('the last words of a page', { timeout: 20_000 }, () => {
     expect(again.text()).toContain('Buy string and canes.')
   })
 
+  it.each([['brings them back with Undo', true], ['takes them away for good', false]] as const)('of a refused save: a delete of the page %s', async (_, undo) => {
+    const { server, plan } = start()
+    const tab = await Tab.open(server, plan, undefined, request => request.method === 'PUT' ? forbidden() : undefined)
+    tab.after('Buy string')
+    tab.type(' and canes')
+    await vi.waitFor(() => expect(tab.note()).toContain('Could not save the page'), { timeout: 4000 })
+    await tab.wrapper.find('button[aria-label="More"]').trigger('click')
+    await tab.wrapper.find('.danger').trigger('click')
+    await settle(2500)
+    expect(tab.text()).not.toContain('Buy string')
+    expect(notes()).toMatchObject([{ mine: TEXT.replace('string', 'string and canes') }])
+    if (undo) {
+      await tab.wrapper.find('button.toast-action').trigger('click')
+      await settle()
+      expect(tab.text()).toContain('Buy string and canes.')
+      return
+    }
+    await vi.waitFor(() => expect(server.resources.has(plan)).toBe(false), { timeout: 6000 })
+    expect(notes()).toEqual([])
+    tab.leave()
+    expect(notes()).toEqual([])
+  })
+
   it('come back on a page made just before, which keeps its place once it is stored', async () => {
     const { server, plan } = start()
     let hold = false

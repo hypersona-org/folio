@@ -7,6 +7,8 @@ import type { Status } from './generated/status'
 import { statusShape } from './generated/status'
 import type { Todo } from './generated/todo'
 import { todoShape } from './generated/todo'
+import type { Holder } from './suite/held'
+import { rowNamed } from './suite/held'
 import { daysFromToday, dueToday } from './dates'
 import type { BoardStatus, Group } from './tasks/statuses'
 import { DEFAULTS, defaults, heirOf, hexOf, lastOfGroup, ordered, patchFor, statusOf } from './tasks/statuses'
@@ -230,6 +232,11 @@ export class Notebook {
     return this.synced.pending() + (this.statusSynced?.pending() ?? 0)
   }
 
+  /** Waits until every change so far is stored, or waits for the network. */
+  async flush(): Promise<void> {
+    await Promise.all([this.synced.flush(), this.statusSynced?.flush()])
+  }
+
   /** Removes the copy on this device and what the app remembered, as when the person disconnects. */
   async forget(): Promise<void> {
     const statuses = this.statusSynced
@@ -268,6 +275,9 @@ export class Notebook {
     }
   }
 
+  /** The to-dos a held delete leaves out, by address or by key. */
+  private readonly hidden = new Set<string>()
+
   private rebuild(): void {
     this.learnKeys()
     const rows = this.synced.rows.toArray as Row<Todo>[]
@@ -292,7 +302,8 @@ export class Notebook {
       this.own.add(failure.key)
       items.push(this.item(failure.wanted))
     }
-    this.state.items = items
+    const gone = new Set(items.filter(item => this.hidden.has(item.key) || this.hidden.has(item.entity.resource ?? item.key)).map(item => item.key))
+    this.state.items = items.filter(item => !gone.has(item.key) && !gone.has(item.entity.data.stepOf ?? ''))
     this.state.lists = this.synced.folders.toArray.map(folder => ({
       container: this.shown(folder.key),
       title: folder.title,
@@ -623,27 +634,25 @@ export class Notebook {
     this.rebuild()
   }
 
-  /** What a to-do and its steps hold, kept so a delete can be undone. */
-  snapshot(item: Item): Removed {
-    return {
-      container: item.container,
-      data: { ...item.entity.data },
-      steps: this.steps(item).map(step => ({ ...step.entity.data })),
-    }
-  }
-
-  /**
-   * Brings a deleted to-do back with its steps and everything it held. The old documents are gone, so it is added
-   * again under a new address, as a move does.
-   */
-  restore(removed: Removed): Item {
-    let back: Item | undefined
-    this.synced.batch(() => {
-      back = this.add(removed.data.name, removed.container, without(removed.data, 'name'))
-      for (const step of removed.steps) this.add(step.name, removed.container, { ...without(step, 'name'), stepOf: back!.key })
-    })
-    this.rebuild()
-    return this.state.items.find(each => each.key === back!.key) ?? back!
+  /** What `HeldDeletes` does with a to-do and its steps, by its address, or by its key while it has none. */
+  readonly holder: Holder = {
+    hide: (name) => {
+      this.hidden.add(name)
+      this.rebuild()
+    },
+    show: (name) => {
+      this.hidden.delete(name)
+      this.rebuild()
+    },
+    remove: (name) => {
+      // Its steps are found among what is shown.
+      this.hidden.delete(name)
+      this.rebuild()
+      const key = this.keyOf(name)
+      const item = this.state.items.find(each => each.key === key || each.entity.resource === name)
+      if (item !== undefined) this.remove(item)
+    },
+    nameNow: name => rowNamed(this.synced, name)?.resource ?? this.synced.currentKey(name),
   }
 
   /** Sends a change the server refused again. A new list that was refused too goes first: the to-do is stored in it. */
@@ -696,13 +705,6 @@ export class Notebook {
     if (item.entity.resource === undefined) return undefined
     return (await this.client.lws.read(item.entity.resource)).text
   }
-}
-
-/** A deleted to-do: where it was, what it held, and its steps. */
-export interface Removed {
-  container: string | undefined
-  data: Todo
-  steps: Todo[]
 }
 
 function without<T extends object, K extends keyof T>(value: T, key: K): Omit<T, K> {
