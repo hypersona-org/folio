@@ -68,7 +68,9 @@ const state = library.state
 const left = leftWords(props.persona.id)
 /** A deleted page waits here while the note offers Undo. */
 const held = new HeldDeletes(heldKey('docs', props.persona.id), library.holder)
-suite.beforeDisconnect(() => held.commit() ? library.flush() : undefined)
+suite.beforeDisconnect(() => held.owes ? held.finish(opening).then(() => library.flush()) : undefined)
+/** Resolves once the pages are there. */
+let opening: Promise<void> = Promise.resolve()
 suite.onDisconnect(() => {
   handed = undefined
   left.forget()
@@ -1058,7 +1060,7 @@ onMounted(async () => {
   follow()
   narrow?.addEventListener('change', follow)
   try {
-    const opening = library.open(() => dropKept(true))
+    opening = library.open(() => dropKept(true))
     void held.resume(opening)
     await opening
     void dropGone().catch(() => undefined)

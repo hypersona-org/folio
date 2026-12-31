@@ -3,7 +3,7 @@
  * show the thing again: its address, its sharing and what links to it are as they were.
  *
  * A tab that is closed ends the wait. The device then has no time left to keep the delete, so what is held is also
- * noted in the browser's local storage, and the next visit deletes it.
+ * noted in the browser's local storage, and the next visit deletes it, in whatever part of Folio that is (`owed.ts`).
  */
 export const UNDO_FOR = 6000
 /** How long the device may need to keep a change, in ms: well over what it took in a browser, some 200. */
@@ -33,6 +33,8 @@ export interface Holder {
 export class HeldDeletes {
   private held?: { name: string, timer: ReturnType<typeof setTimeout> }
   private readonly timers = new Set<ReturnType<typeof setTimeout>>()
+  /** Deleted here, while the note is still there. */
+  private readonly sent = new Set<string>()
   private closed = false
 
   private readonly key: string
@@ -48,6 +50,17 @@ export class HeldDeletes {
   /** True while something can be undone. */
   get waiting(): boolean {
     return this.held !== undefined
+  }
+
+  /** True while a delete may not be sent yet: one held here, or one that was noted before. */
+  get owes(): boolean {
+    return this.waiting || Object.keys(this.notes()).length > 0
+  }
+
+  /** When the first noted delete can be finished: no tab offers Undo for it any more. Undefined when there is none. */
+  get due(): number | undefined {
+    const all = Object.values(this.notes())
+    return all.length === 0 ? undefined : Math.min(...all) + KEPT_AFTER
   }
 
   /** Takes the thing away at once and deletes it when the time for Undo is over. One waits at a time. */
@@ -94,10 +107,29 @@ export class HeldDeletes {
     if (left.length === 0 || !await ready.then(() => true, () => false) || this.closed) return
     for (const [name, until] of left) {
       this.later(() => {
+        if (this.sent.has(name)) return
         if (name in this.notes()) this.remove(name, name)
         else this.holder.show(name)
       }, Math.max(0, until + KEPT_AFTER - Date.now()))
     }
+  }
+
+  /**
+   * Deletes everything that still waits, once the things are `ready` to be deleted: the person disconnects. Without
+   * `all` only what no tab offers Undo for any more. False when the things could not be read.
+   */
+  async finish(ready: Promise<unknown>, all = true): Promise<boolean> {
+    if (all) this.commit()
+    if (!await ready.then(() => true, () => false) || this.closed) return false
+    for (const [name, until] of Object.entries(this.notes())) {
+      if (!this.sent.has(name) && (all || until + KEPT_AFTER <= Date.now())) this.remove(name, name)
+    }
+    return true
+  }
+
+  /** Hypersona has every delete that was sent, so nothing has to be done again. */
+  done(): void {
+    for (const name of [...this.sent]) this.drop(name)
   }
 
   /** Deletes what is held now and stops: another part of Folio opens. What an earlier visit held stays noted. */
@@ -117,6 +149,7 @@ export class HeldDeletes {
   }
 
   private remove(name: string, noted: string): void {
+    this.sent.add(noted)
     // Shown again right after: a delete Hypersona refuses brings the thing back, and then it has to be seen.
     try {
       this.holder.remove(name)
@@ -136,6 +169,7 @@ export class HeldDeletes {
   }
 
   private drop(name: string): void {
+    this.sent.delete(name)
     const { [name]: _, ...rest } = this.notes()
     this.note(rest)
   }

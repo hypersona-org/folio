@@ -287,9 +287,11 @@ function openDeck(key: string) {
   status.value = 'ready'
 }
 
+/** Resolves once the decks are there. */
+let opening: Promise<void> = Promise.resolve()
 async function load() {
   try {
-    const opening = store.open()
+    opening = store.open()
     void held.resume(opening)
     await opening
     // Folio Docs links a page to a deck by the deck's address after the #.
@@ -448,7 +450,7 @@ function deleteDeck() {
 function endDelete() {
   clearTimeout(deletedTimer)
   deleted.value = undefined
-  return held.commit()
+  held.commit()
 }
 
 function undoDelete() {
@@ -712,7 +714,7 @@ function onKey(event: KeyboardEvent) {
 }
 
 const offline = computed(() => store.state.offline)
-suite.beforeDisconnect(() => endDelete() ? store.flush() : undefined)
+suite.beforeDisconnect(() => held.owes ? held.finish(opening).then(() => store.flush()) : undefined)
 suite.onDisconnect(() => {
   held.forget()
   return store.forget()

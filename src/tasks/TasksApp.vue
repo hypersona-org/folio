@@ -51,7 +51,7 @@ notebook.value.opened.catch((error: unknown) => {
 
 const held = new HeldDeletes(heldKey('tasks', props.persona.id), notebook.value.holder)
 void held.resume(notebook.value.opened)
-suite.beforeDisconnect(() => held.commit() ? notebook.value.flush() : undefined)
+suite.beforeDisconnect(() => held.owes ? held.finish(notebook.value.opened).then(() => notebook.value.flush()) : undefined)
 suite.onDisconnect(() => {
   forgotten = true
   held.forget()

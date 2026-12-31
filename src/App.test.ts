@@ -1980,6 +1980,59 @@ describe('The suite', () => {
     await until(() => window.location.pathname === '/docs' && again.find('.part-docs').exists(), 'Docs from home')
   })
 
+  /** A to-do deleted in Tasks, and Slides opened from there while the note with Undo still showed. */
+  async function awayFromADelete(go?: (href: string) => void) {
+    server.config = { issuer: BASE, parts: PARTS }
+    const board = await connected()
+    await add(board, 'Fresh basil for Sunday')
+    const stored = () => [...server.op.storage.resources.values()].filter(each => each.kind === 'data' && each.body.includes('Fresh basil')).length
+    await until(() => stored() === 1, 'the to-do stored')
+    await row(board, 'Fresh basil for Sunday').get('.row-main').trigger('click')
+    // The page goes, and what it still hands over goes with it.
+    server.hold = (_, init) => init.method === 'DELETE' ? new Promise(() => undefined) : undefined
+    await board.get('.delete').trigger('click')
+    await until(() => board.findAll('.todo-row').length === 0, 'the to-do gone from the screen')
+    board.unmount()
+    app = undefined
+    server.hold = undefined
+    address(`${ORIGIN}/slides`)
+    const slides = open(0, go)
+    await until(() => slides.find('.part-slides button.persona-switch').exists(), 'Slides')
+    expect(stored()).toBe(1)
+    return { slides, stored }
+  }
+
+  it('finishes a delete of Tasks when the person went to Slides while Undo showed (THU-1436)', async () => {
+    const { slides, stored } = await awayFromADelete()
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 9000)
+    app = undefined
+    slides.unmount()
+    open()
+    await until(() => stored() === 0, 'the to-do deleted')
+  })
+
+  it('sends a delete of Tasks before a disconnect in Slides (THU-1436)', async () => {
+    const { slides, stored } = await awayFromADelete()
+    await slides.get('button.persona-switch').trigger('click')
+    await slides.get('.menu-danger[role="menuitem"]').trigger('click')
+    await until(() => slides.find('.welcome').exists(), 'the page before Connect')
+    expect(stored()).toBe(0)
+    expect(window.localStorage.getItem(heldKey('tasks', PERSONA))).toBeNull()
+  })
+
+  it('sends a delete of Tasks before the person picks another persona in Slides (THU-1436)', async () => {
+    let sent = ''
+    let there = 0
+    const { slides, stored } = await awayFromADelete((href) => {
+      sent = href
+      there = stored()
+    })
+    await slides.get('button.persona-switch').trigger('click')
+    await slides.findAll('[role="menuitem"]').find(item => item.text().includes('Switch persona'))!.trigger('click')
+    await until(() => sent !== '', 'the trip to Hypersona')
+    expect(there).toBe(0)
+  })
+
   it('forgets the last words of a page on a disconnect, also when Folio opened on Tasks (THU-1435)', async () => {
     server.config = { issuer: BASE, parts: PARTS }
     const board = await connected()

@@ -128,6 +128,35 @@ describe('HeldDeletes', () => {
     expect(later.holder.remove).not.toHaveBeenCalled()
   })
 
+  it('finishes everything that waits before a disconnect, once each, and drops the notes when Hypersona has it', async () => {
+    part('a').held.hold('a')
+    vi.clearAllTimers()
+    const { held, holder, things } = part('a', 'b', 'c')
+    await held.resume(Promise.resolve())
+    held.hold('b')
+    expect(held.owes).toBe(true)
+    expect(await held.finish(Promise.resolve())).toBe(true)
+    expect(await held.finish(Promise.resolve())).toBe(true)
+    expect([...things]).toEqual(['c'])
+    expect(holder.remove).toHaveBeenCalledTimes(2)
+    held.done()
+    expect(held.owes).toBe(false)
+    vi.advanceTimersByTime(60_000)
+    expect(holder.remove).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves what another tab can still bring back, unless the person disconnects', async () => {
+    part('a').held.hold('a')
+    const { held, things } = part('a')
+    expect(held.due).toBeGreaterThan(Date.now() + UNDO_FOR)
+    await held.finish(Promise.resolve(), false)
+    expect(things.has('a')).toBe(true)
+    expect(await held.finish(Promise.reject(new Error('offline')))).toBe(false)
+    expect(things.has('a')).toBe(true)
+    await held.finish(Promise.resolve())
+    expect(things.has('a')).toBe(false)
+  })
+
   it('forgets what was held on a disconnect', () => {
     const { held, holder } = part('a')
     held.hold('a')
