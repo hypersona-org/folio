@@ -33,6 +33,7 @@ export function docsHarness(fetchImpl: typeof fetch, sync?: LibraryOptions['sync
     manage: () => undefined,
     disconnect: () => undefined,
     onDisconnect: () => undefined,
+    beforeDisconnect: () => undefined,
   }) as unknown as Suite & { lost: boolean }
   const Harness = defineComponent({
     setup() {

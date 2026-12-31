@@ -34,9 +34,14 @@ author: Claude
 let wrapper: VueWrapper | undefined
 afterEach(() => {
   wrapper?.unmount()
+  vi.useRealTimers()
+  window.localStorage.removeItem(HELD)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+/** Where a deck that still waits for its delete is noted. */
+const HELD = `folio-slides-held:${PERSONA}`
 
 /** A phone-sized window: the layout of the approved v53 frames. */
 function onPhone() {
@@ -72,7 +77,7 @@ async function open(fake: SlidesFake, view: 'slides' | 'markdown' = 'slides') {
   const nothing = () => undefined
   const suite: Suite = {
     config, session: {} as OAuthSession, persona, part: PARTS.slides, lost: false, busy: false,
-    lose: nothing, fail: nothing, connect: nothing, allowMemories: nothing, another: nothing, manage: nothing, disconnect: nothing, onDisconnect: nothing,
+    lose: nothing, fail: nothing, connect: nothing, allowMemories: nothing, another: nothing, manage: nothing, disconnect: nothing, onDisconnect: nothing, beforeDisconnect: nothing,
   }
   wrapper = mount(SlidesApp, {
     props: {
@@ -223,18 +228,57 @@ describe('Folio Slides', () => {
     expect(app.find('.deck-name').text()).toBe('Allotment season 2028')
   })
 
-  it('deletes a deck after the person confirms, and says the files it links to stay', async () => {
-    const fake = new SlidesFake()
-    const iri = fake.agentWrites(fake.root, AGENT_DECK)
-    const app = await open(fake)
-    ;(app.vm as unknown as { $: { setupState: { askDelete: () => void } } }).$.setupState.askDelete()
-    await settle()
-    expect(app.find('[role="alertdialog"]').text()).toContain('Delete “Allotment season 2027”?')
-    await app.find('.delete-go').trigger('click')
-    await vm(app).settle()
-    await settle()
-    expect(fake.resources.has(iri)).toBe(false)
-    expect(app.text()).toContain('No decks yet')
+  describe('deleting a deck', () => {
+    /** Deletes the open deck from the deck menu. */
+    async function remove(app: VueWrapper) {
+      await app.find('button.more[aria-label="More"]').trigger('click')
+      await settle()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+      ;[...document.querySelectorAll<HTMLElement>('.deck-menu [role="menuitem"]')].find(each => each.textContent.trim() === 'Delete deck')!.click()
+      await settle()
+    }
+
+    it('takes the deck away at once and offers Undo, and deletes it when the note goes', async () => {
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await remove(app)
+      expect(app.find('.move-note').text()).toContain('Deleted “Allotment season 2027”')
+      expect(app.text()).toContain('No decks yet')
+      expect(fake.resources.has(iri)).toBe(true)
+      await vi.advanceTimersByTimeAsync(6000)
+      await vm(app).settle()
+      await settle()
+      expect(app.find('.move-note').exists()).toBe(false)
+      expect(fake.resources.has(iri)).toBe(false)
+      expect(app.text()).toContain('No decks yet')
+    })
+
+    it('brings the deck back on Undo, with its address and what was typed last', async () => {
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      ;(app.vm as unknown as { $: { setupState: { edit: (text: string) => void } } }).$.setupState.edit(AGENT_DECK.replace('Three beds', 'Four beds'))
+      await remove(app)
+      await app.find('.move-note button').trigger('click')
+      await settle()
+      expect(titles(app)).toEqual(['Allotment season 2027', 'Four beds this season'])
+      await vi.advanceTimersByTimeAsync(10_000)
+      await vm(app).settle()
+      expect(fake.resources.get(iri)!.body).toContain('Four beds this season')
+      expect(window.localStorage.getItem(HELD)).toBeNull()
+    })
+
+    it('deletes a deck on the next visit when the tab was closed while Undo showed', async () => {
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      window.localStorage.setItem(HELD, JSON.stringify({ [iri]: Date.now() - 60_000 }))
+      const app = await open(fake)
+      await vm(app).settle()
+      await settle()
+      expect(app.text()).toContain('No decks yet')
+      expect(fake.resources.has(iri)).toBe(false)
+    })
   })
 
   it('shows a suggestion as a tracked change, and changes the deck only when the person accepts it', async () => {

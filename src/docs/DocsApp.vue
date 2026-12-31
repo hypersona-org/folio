@@ -25,6 +25,7 @@ import type { Formatting, SlashItem } from './format'
 import { slashMatches } from './format'
 import { dueTag, linkedLists, listTitle, sortMentions } from './links'
 import FolioShell from '@/suite/FolioShell.vue'
+import { HeldDeletes, UNDO_FOR, heldKey } from '@/suite/held'
 import type { StoredDetails } from '@/suite/stored'
 import type { Finder } from '@/suite/switcher'
 import { addressOf, excerpt, found, recents } from '@/suite/switcher'
@@ -65,9 +66,15 @@ const library = new Library(props.client, {
 })
 const state = library.state
 const left = leftWords(props.persona.id)
+/** A deleted page waits here while the note offers Undo. */
+const held = new HeldDeletes(heldKey('docs', props.persona.id), library.holder)
+suite.beforeDisconnect(() => held.owes ? held.finish(opening).then(() => library.flush()) : undefined)
+/** Resolves once the pages are there. */
+let opening: Promise<void> = Promise.resolve()
 suite.onDisconnect(() => {
   handed = undefined
   left.forget()
+  held.forget()
   return library.forget()
 })
 
@@ -269,7 +276,6 @@ function open(p: Page) {
   refusal.value = undefined
   popover.value = undefined
   menuOpen.value = false
-  confirming.value = false
   choosing.value = undefined
   stale.clear()
   wrote.value = false
@@ -345,6 +351,7 @@ const nameOf = (p: Page) => p.resource ?? p.key
 // opens the page again.
 useEventListener(window, 'pagehide', () => {
   saveNow()
+  endToast()
   onlyRecent()
   if (handed === undefined || handed.texts.length === 1) return leaveUnsaved()
   const { page: { key }, texts } = handed
@@ -403,6 +410,8 @@ function dropKept(first: boolean) {
  */
 function deviceHas(name: string) {
   const p = pageLeft(name)
+  // A page that waits to be deleted is not among the pages, and Undo brings it back.
+  if (p === undefined && held.waiting) return
   const words = p === undefined ? undefined : noteOf(p)?.[1]
   if (p === undefined || words === undefined || library.status(p) === 'saved') return left.drop(name)
   if (words.unsaved) return
@@ -417,6 +426,7 @@ useEventListener(window, 'storage', () => { if (state.loaded) dropKept(false) })
 async function dropGone() {
   if (left.all().length === 0) return
   await library.refresh()
+  if (held.waiting) return
   for (const [name] of left.all()) if (pageLeft(name) === undefined) left.drop(name)
 }
 
@@ -595,9 +605,29 @@ watch(saved, (status) => {
 const toast = shallowRef<{ text: string, action: string, href?: string, run?: () => void }>()
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 function showToast(next: { text: string, action: string, href?: string, run?: () => void }) {
-  clearTimeout(toastTimer)
+  // Undo of a delete stays for its whole time: only another note to undo something takes its place.
+  if (held.waiting && next.run === undefined) return
+  endToast()
   toast.value = next
-  toastTimer = setTimeout(() => { toast.value = undefined }, 6000)
+  toastTimer = setTimeout(endToast, UNDO_FOR)
+}
+/** The note goes, and with it the time to undo a delete. */
+function endToast() {
+  clearTimeout(toastTimer)
+  toast.value = undefined
+  if (held.commit()) forgetRemoved()
+}
+
+/** The page that waits to be deleted. */
+let removed: Page | undefined
+/** The words of a page that is deleted for good go too: a note would keep its text on this device. */
+function forgetRemoved() {
+  const page = removed
+  removed = undefined
+  if (page === undefined) return
+  const isIt = (name: string) => name === page.resource || library.keyOf(name) === page.key
+  for (const [name] of left.all()) if (isIt(name)) left.drop(name)
+  if (handed !== undefined && isIt(nameOf(handed.page))) handed = undefined
 }
 
 /**
@@ -822,19 +852,20 @@ function rename() {
   }
 }
 
-const confirming = ref(false)
-
 function remove() {
   const p = page.value
   menuOpen.value = false
-  confirming.value = false
   if (p === undefined) return
   const pages = inOrder.value
   const at = pages.findIndex(each => each.key === p.key)
   const next = pages[at + 1] ?? pages[at - 1]
   try {
-    pending = undefined
-    library.remove(p)
+    // What was typed last is on the page that Undo brings back, also when it could not be saved.
+    saveNow()
+    leaveUnsaved()
+    showToast({ text: `Deleted “${p.title}”`, action: 'Undo', run: () => undoRemove(p.key) })
+    held.hold(p.resource ?? p.key)
+    removed = p
     opened.value = undefined
     // The page after it opens, as it moves up in the sidebar. A phone shows the pages.
     if (next !== undefined) open(next)
@@ -843,6 +874,13 @@ function remove() {
   catch (error) {
     failed(error, 'delete the page')
   }
+}
+
+function undoRemove(key: string) {
+  if (!held.undo()) return
+  removed = undefined
+  const back = state.pages.find(each => each.key === key)
+  if (back !== undefined) open(back)
 }
 
 /** The box around the change on the page, over every line it takes; undefined when its text is no longer there. */
@@ -1002,7 +1040,6 @@ function setIcon(icon: string | undefined) {
 
 function closeMenus() {
   menuOpen.value = false
-  confirming.value = false
   choosing.value = undefined
 }
 // The page menu and the cover and icon pickers close with Esc and with a press outside them.
@@ -1023,7 +1060,9 @@ onMounted(async () => {
   follow()
   narrow?.addEventListener('change', follow)
   try {
-    await library.open(() => dropKept(true))
+    opening = library.open(() => dropKept(true))
+    void held.resume(opening)
+    await opening
     void dropGone().catch(() => undefined)
     const wanted = decodeURIComponent(window.location.hash.slice(1))
     const linked = pageLeft(wanted)
@@ -1044,12 +1083,13 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  clearTimeout(toastTimer)
   narrow?.removeEventListener('change', follow)
   saveNow()
   leaveUnsaved()
   goingTo = undefined
   clearTimeout(dropping)
+  clearTimeout(toastTimer)
+  held.close()
   library.close()
   pictures.forEach(url => URL.revokeObjectURL(url))
 })
@@ -1085,22 +1125,9 @@ watch(() => state.suggestions, (list) => {
         <a role="menuitem" class="menu-access" :href="manage" target="_blank" rel="noopener" @click="menuOpen = false">
           Who can read and suggest <span aria-hidden="true">↗</span>
         </a>
-        <template v-if="!confirming">
-          <Button type="button" role="menuitem" variant="ghost" size="sm" class="danger justify-start font-normal text-destructive hover:text-destructive" @click="confirming = true">
-            Delete page
-          </Button>
-        </template>
-        <template v-else>
-          <p class="confirm-delete">
-            Delete "{{ page.title }}"? Other apps that read your docs no longer see it either.
-          </p>
-          <Button type="button" role="menuitem" size="sm" class="danger strong justify-start bg-destructive text-white hover:bg-destructive/90" @click="remove">
-            Delete for good
-          </Button>
-          <Button type="button" role="menuitem" variant="ghost" size="sm" class="justify-start font-normal text-foreground" @click="confirming = false">
-            Keep it
-          </Button>
-        </template>
+        <Button type="button" role="menuitem" variant="ghost" size="sm" class="danger justify-start font-normal text-destructive hover:text-destructive" @click="remove">
+          Delete page
+        </Button>
       </div>
     </div>
   </DefineMore>
@@ -1422,13 +1449,16 @@ watch(() => state.suggestions, (list) => {
         The to-do stays in Folio Tasks.
       </p>
     </div>
-    <p v-if="toast" class="switch-note move-note docs-toast" :class="{ raised: showReview || (phone && formatting !== undefined) }" role="status">
-      <span>{{ toast.text }}</span>
-      <a v-if="toast.href" :href="toast.href" class="toast-action" @click="toast = undefined">{{ toast.action }}</a>
-      <button v-else type="button" class="toast-action" @click="toast.run?.(); toast = undefined">
-        {{ toast.action }}
-      </button>
-    </p>
     <PeoplePicker v-if="picker" :people="state.people" :at="picker" @pick="mention" @close="picker = undefined" />
+
+    <template #note>
+      <p v-if="toast" class="switch-note move-note docs-toast" :class="{ raised: showReview || (phone && formatting !== undefined) }" role="status">
+        <span>{{ toast.text }}</span>
+        <a v-if="toast.href" :href="toast.href" class="toast-action" @click="toast = undefined">{{ toast.action }}</a>
+        <button v-else type="button" class="toast-action" @click="toast.run?.(); toast = undefined">
+          {{ toast.action }}
+        </button>
+      </p>
+    </template>
   </FolioShell>
 </template>

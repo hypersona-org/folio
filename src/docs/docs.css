@@ -204,7 +204,6 @@ input.page-title { border: 0; outline: 0; padding: 0; width: calc(100% - 2 * var
   .part-docs button.doc-icon { font-size: 52px; width: 64px; height: 64px; }
 }
 
-.confirm-delete { padding: 8px 10px; font-size: 13px; color: var(--f-muted); max-width: 220px; line-height: 1.45; }
 
 /* Formatting controls, round v54 (THU-535): the bar over a selection, the Text menu, the slash menu, the phone row. */
 .format-bar { position: fixed; z-index: 22; display: flex; align-items: center; gap: 0; background: #fff; border: 1px solid var(--f-line); border-radius: 10px; box-shadow: 0 8px 24px rgb(15 15 15 / 0.12); padding: 4px; font: 400 14px/20px 'Inter Variable', system-ui, sans-serif; color: var(--f-text); }

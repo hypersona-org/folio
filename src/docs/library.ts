@@ -9,6 +9,8 @@ import type { Suggestion as StoredSuggestion } from '@/generated/suggestion'
 import { suggestionShape } from '@/generated/suggestion'
 import type { Todo as StoredTodo } from '@/generated/todo'
 import { todoShape } from '@/generated/todo'
+import type { Holder } from '@/suite/held'
+import { rowNamed } from '@/suite/held'
 import type { LinkedDeck, LinkedTodo, TaskList } from './links'
 import { toggled, withDeck } from './links'
 import type { Details } from './details'
@@ -146,6 +148,8 @@ export class Library {
   private readonly firstKeys = new Map<string, string>()
   /** The file each page grew from on this device, for a page whose text another app changed at the same time. */
   private readonly grewFrom = new Map<string, string>()
+  /** The pages a held delete leaves out, by address or by key. */
+  private readonly hidden = new Set<string>()
   /** The file each page was last written as on this device. */
   private readonly written = new Map<string, string>()
 
@@ -422,8 +426,21 @@ export class Library {
     if (next.join(' ') !== mentions.join(' ')) this.pages.update(page.key, { mentions: next })
   }
 
-  remove(page: Page): void {
-    this.pages.remove(page.key)
+  /** What `HeldDeletes` does with a page, by its address, or by its key while it has none. */
+  readonly holder: Holder = {
+    hide: (name) => {
+      this.hidden.add(name)
+      this.rebuild()
+    },
+    show: (name) => {
+      this.hidden.delete(name)
+      this.rebuild()
+    },
+    remove: (name) => {
+      const row = rowNamed(this.pages, name)
+      if (row !== undefined) this.pages.remove(row.key)
+    },
+    nameNow: name => rowNamed(this.pages, name)?.resource ?? this.pages.currentKey(name),
   }
 
   /** Removes a suggestion once the person accepted or rejected it. */
@@ -507,7 +524,9 @@ export class Library {
     this.state.folders = (this.pages.folders.toArray as SyncedFolder[])
       .map(folder => ({ container: this.shown(folder.key), title: folder.title || 'Untitled folder' }))
       .sort(byTitle(folder => folder.title))
-    this.state.pages = (this.pages.rows.toArray as Row<Body>[]).map(row => this.pageOf(row)).sort(byTitle(page => page.title))
+    this.state.pages = (this.pages.rows.toArray as Row<Body>[]).map(row => this.pageOf(row))
+      .filter(page => !this.hidden.has(page.key) && !this.hidden.has(page.resource ?? page.key))
+      .sort(byTitle(page => page.title))
     for (const key of this.grewFrom.keys()) if (this.pages.status(key) === 'synced') this.grewFrom.delete(key)
     this.state.saves = Object.fromEntries(this.state.pages.map(page => [page.key, this.status(page)]))
     this.state.people = (this.people.rows.toArray as Row<StoredPerson>[])

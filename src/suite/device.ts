@@ -12,6 +12,7 @@ import { HOME as MEMORIES_HOME, memoryFile } from '@/memories/memory'
 import type { SyncOverrides } from '@/memories/memory'
 import { HOME as TASKS_HOME, STATUSES } from '@/notebook'
 import { DECK_FOLDER } from '@/slides/access'
+import { heldKey } from './held'
 import type { FolioPartId } from './parts'
 import { FOLIO_PARTS } from './parts'
 import { recentKey } from './switcher'
@@ -133,9 +134,10 @@ export class Device {
     this.done(personas)
   }
 
-  /** The last words of pages that a closing tab left for these personas. */
+  /** What a closing tab left for these personas: the last words of pages, and deletes that could still be undone. */
   forgetNotes(personas: readonly string[]): void {
-    personas.forEach(id => this.remember?.removeItem(leftKey(id)))
+    const notes = personas.flatMap(id => [leftKey(id), heldKey('tasks', id), heldKey('docs', id), heldKey('slides', id)])
+    notes.forEach(note => this.remember?.removeItem(note))
   }
 
   private async forgetHomes(base: string, personas: readonly string[]): Promise<void> {

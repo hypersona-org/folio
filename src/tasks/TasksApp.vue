@@ -7,6 +7,7 @@ import type { OpenOptions } from '@/notebook'
 import { LostAccess, Notebook } from '@/notebook'
 import type { Config, Persona } from '@/session'
 import { clientIdOf } from '@/session'
+import { HeldDeletes, heldKey } from '@/suite/held'
 import { useSuite } from '@/suite/suite'
 import { Writers } from './writers'
 
@@ -48,8 +49,12 @@ notebook.value.opened.catch((error: unknown) => {
   else suite.fail(error)
 })
 
+const held = new HeldDeletes(heldKey('tasks', props.persona.id), notebook.value.holder)
+void held.resume(notebook.value.opened)
+suite.beforeDisconnect(() => held.owes ? held.finish(notebook.value.opened).then(() => notebook.value.flush()) : undefined)
 suite.onDisconnect(() => {
   forgotten = true
+  held.forget()
   writers.forget()
   return notebook.value.forget()
 })
@@ -65,7 +70,9 @@ function lose() {
 
 onBeforeUnmount(() => {
   writers.close()
-  if (!forgotten) notebook.value.close()
+  if (forgotten) return
+  held.close()
+  notebook.value.close()
 })
 
 const personaName = computed(() => props.persona.name ?? 'Your persona')
@@ -74,6 +81,7 @@ const personaName = computed(() => props.persona.name ?? 'Your persona')
 <template>
   <Board
     :notebook="notebook"
+    :held="held"
     :writers="writers"
     :persona-name="personaName"
     :issuer="config.issuer"

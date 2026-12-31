@@ -252,5 +252,7 @@ function find(query: string): SwitcherGroup[] {
       </header>
       <slot />
     </div>
+    <!-- A short note at the bottom, such as a delete with Undo. A phone shows one pane at a time: it stands over both. -->
+    <slot name="note" />
   </div>
 </template>

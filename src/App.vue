@@ -2,7 +2,7 @@
 import type { Component } from 'vue'
 import { computed, defineAsyncComponent, nextTick, provide, reactive, ref, shallowRef, onBeforeUnmount, onMounted } from 'vue'
 import type { OAuthSession, PersonaChangedDetail, Remembered, SessionStore, StartOptions } from '@hypersona-org/sdk'
-import { PERSONA_CHANGED_EVENT } from '@hypersona-org/sdk'
+import { PERSONA_CHANGED_EVENT, bearerFetch } from '@hypersona-org/sdk'
 import BoardSkeleton from '@/components/BoardSkeleton.vue'
 import type { OpenOptions } from '@/notebook'
 import { LostAccess } from '@/notebook'
@@ -18,6 +18,7 @@ import { forgetMemories } from '@/memories/memory'
 import TasksApp from '@/tasks/TasksApp.vue'
 import { WRITERS_KEY } from '@/tasks/writers'
 import { Device, disconnectsElsewhere } from '@/suite/device'
+import { Owed } from '@/suite/owed'
 import SignedOut from '@/signed-out/SignedOut.vue'
 import { legalName } from '@/legal/path'
 
@@ -91,6 +92,11 @@ const who = shallowRef<Persona>()
 const switchedTo = ref<string>()
 /** What parts clear on this device before a disconnect. */
 const forgets: (() => unknown)[] = []
+const finishes: (() => Promise<unknown> | undefined)[] = []
+/** How long a disconnect waits at most for the last changes to be stored, in ms. */
+const LAST_CHANGES = 3000
+/** The deletes that the parts not on screen left. */
+let owed: Owed | undefined
 
 /** What Folio keeps on this device, over all its parts and personas. */
 const device = () => new Device(memory(), props.sync)
@@ -218,7 +224,22 @@ function open() {
     }
     keepLastPart(config.value.part)
     if (who.value !== undefined) device().opened(who.value.id)
+    finishOthers()
   }
+}
+
+function finishOthers() {
+  owed?.close()
+  if (client.value === undefined || config.value === undefined || session.value === undefined || who.value === undefined) return
+  owed = new Owed(client.value, who.value.id, config.value.part, { fetch: bearerFetch(session.value, config.value.issuer, props.fetch), remember: memory(), sync: props.sync })
+  owed.start()
+}
+onBeforeUnmount(() => owed?.close())
+
+/** Sends what the person did last in any part, such as a delete that still offers Undo, and waits a few seconds for it. */
+async function lastChanges() {
+  const last = [owed?.finish(), ...finishes.map(finish => finish())].filter(each => each !== undefined)
+  if (last.length > 0) await Promise.race([Promise.allSettled(last), new Promise(resolve => setTimeout(resolve, LAST_CHANGES))])
 }
 
 /**
@@ -263,6 +284,7 @@ function endSession() {
 
 function lose(onScreen: boolean) {
   if (pastConnection()) return
+  owed?.close()
   endSession()
   // With data on screen it stays, dimmed; with nothing to show yet, the person starts again. Memories do not stay: their
   // copy on this device is gone, so the page could not keep a change made on it.
@@ -440,6 +462,8 @@ async function leave(from: OAuthSession | undefined, how: StartOptions, memories
   try {
     rememberPart()
     rememberAsk(memoriesIn)
+    // The person may pick another persona there, and Folio can then change nothing in this one.
+    if (phase.value === 'ready') await lastChanges()
     const request = await from.start(how)
     leaving = true
     props.go(request.href)
@@ -452,7 +476,10 @@ async function leave(from: OAuthSession | undefined, how: StartOptions, memories
   }
 }
 
-function disconnect() {
+async function disconnect() {
+  await lastChanges()
+  finishes.length = 0
+  owed?.close()
   // Whichever part this is, nothing of any part stays on this device, and changes that still wait go too. The open part
   // clears its own first; the others are not loaded, so Folio clears them.
   const own = Promise.allSettled(forgets.splice(0).map(async forget => forget()))
@@ -481,6 +508,8 @@ async function endedElsewhere(event: StorageEvent) {
   const since = openSession(config.value)
   const again = personaOf(since) !== undefined
   const own = forgets.splice(0)
+  finishes.length = 0
+  owed?.close()
   if (!again) own.forEach(forget => void forget())
   session.value = since
   showWelcome()
@@ -515,6 +544,7 @@ const suite = reactive({
   manage,
   disconnect,
   onDisconnect: (forget: () => unknown) => { forgets.push(forget) },
+  beforeDisconnect: (finish: () => Promise<unknown> | undefined) => { finishes.push(finish) },
 }) as unknown as Suite
 provide(SUITE, suite)
 

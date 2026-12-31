@@ -117,3 +117,35 @@ test('the note about an added to-do stands above the formatting row of a phone',
   ])
   expect(bottom).toBeLessThanOrEqual(top)
 })
+
+for (const [what, size] of [['desktop', { width: 1440, height: 900 }], ['phone', undefined]] as const) {
+  test(`a deleted page comes back on Undo, and stays away when the tab closes instead, on a ${what}`, async ({ page }) => {
+    test.setTimeout(60_000)
+    if (size !== undefined) await page.setViewportSize(size)
+    await openPlan(page, 'long')
+    const address = page.url()
+    const remove = async () => {
+      await page.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).click()
+      await page.getByRole('menuitem', { name: 'Delete page' }).click()
+      await expect(page.locator('.docs-toast')).toContainText('Deleted “Garden plan for spring”')
+    }
+    const listed = page.locator('.page-link', { hasText: 'Garden plan for spring' })
+    await remove()
+    await expect(listed).toHaveCount(0)
+    const box = await page.locator('.docs-toast').boundingBox()
+    expect(box!.y + box!.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(page.locator('.page-title')).toHaveText('Garden plan for spring')
+    await expect(listed).toHaveCount(1)
+    await remove()
+    await page.goto('about:blank')
+    await page.goto(address, { waitUntil: 'networkidle' })
+    await expect(page.locator('.page-link').first()).toBeAttached()
+    await expect(listed).toHaveCount(0)
+    const stored = () => page.evaluate(() => {
+      const { server, plan } = window as unknown as { server: { resources: Map<string, unknown> }, plan: string }
+      return server.resources.has(plan)
+    })
+    await expect.poll(stored, { timeout: 15_000 }).toBe(false)
+  })
+}
