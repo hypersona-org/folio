@@ -45,7 +45,7 @@ const writers = new Writers({
   open: request,
   ...(props.remember === undefined ? {} : { remember: props.remember }),
 })
-const side = useSideList(props.client, props.sync === undefined ? {} : { sync: props.sync })
+const side = useSideList(props.client, { decks: true, ...(props.sync === undefined ? {} : { sync: props.sync }) })
 notebook.value.opened.then(() => side.start(), (error: unknown) => {
   if (error instanceof LostAccess) lose()
   else suite.fail(error)

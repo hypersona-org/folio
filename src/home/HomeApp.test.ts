@@ -171,7 +171,7 @@ describe('Home', () => {
     }
     const options = () => [...document.body.querySelectorAll('[role="option"]')].map(option => option.getAttribute('aria-label'))
     await type('garden')
-    expect(options()).toEqual(expect.arrayContaining(['Garden plan for spring, Garden', 'Garden tasks, To-dos']))
+    expect(options()).toEqual(expect.arrayContaining(['Garden plan for spring, Garden', 'Garden tasks, List']))
     await type('allotment')
     expect(options()).toEqual(expect.arrayContaining(['Allotment season 2027, Slides']))
     expect(options().some(option => option?.startsWith('Garden plan for spring'))).toBe(true)
@@ -201,6 +201,10 @@ describe('the words of a page on its card', () => {
   it('keep a character that is no mark, and leave out the HTML a page is stored with', () => {
     expect(firstWords('\\[draft\\] of snake_case and _this_ one\n\n2 \\* 3\n\n<br />\n\n- [ ] <br />\n\nA<br>B, 1 < 2'))
       .toBe('[draft] of snake_case and this one\n2 * 3\nA B, 1 < 2')
+  })
+
+  it('keep an address that stands between angle brackets', () => {
+    expect(firstWords('Read <https://example.com/a_b> first, or ask <anna@example.com><br />today')).toBe('Read https://example.com/a_b first, or ask anna@example.com today')
   })
 
   it('end at a whole word', () => {

@@ -16,7 +16,7 @@ import type { HeldDeletes } from '@/suite/held'
 import { UNDO_FOR } from '@/suite/held'
 import type { StoredDetails } from '@/suite/stored'
 import type { Finder } from '@/suite/switcher'
-import { addressOf, excerpt, found, recents } from '@/suite/switcher'
+import { DO, addressOf, excerpt, found, recents } from '@/suite/switcher'
 import boardIcon from '@/suite/icons/board.svg'
 import columnPlus from '@/suite/icons/column-plus.svg'
 import { lookOf } from '@/tasks/look'
@@ -476,7 +476,7 @@ const finder: Finder = (query) => {
             title: item.entity.data.name,
             // Found by its name: where it is and where it stands. Found by its note: the words around what was typed.
             hint: named ? [list?.title ?? 'Inbox', statusOf(item.entity.data, props.notebook.statusesOf(list?.container))?.name].filter(Boolean).join(' · ') : noted,
-            tile: 'purple' as const,
+            icon: 'todos' as const,
             run: () => {
               choose(list === undefined ? { smart: 'inbox' } : { list: list.container })
               show(item)
@@ -488,26 +488,26 @@ const finder: Finder = (query) => {
   const every = [
     { id: 'list-inbox', title: 'Inbox', hint: listHint({ smart: 'inbox' }), run: () => choose({ smart: 'inbox' }) },
     ...lists.map(list => ({ id: `list-${list.container}`, title: list.title, hint: listHint({ list: list.container }), address: list.address === undefined ? undefined : addressOf(list.address), run: () => choose({ list: list.container }) })),
-  ].filter(place => found(place.title, query)).map(place => ({ ...place, tile: 'purple' as const }))
+  ].filter(place => found(place.title, query)).map(place => ({ ...place, icon: 'list' as const }))
   // Nothing typed: the lists opened last on this device come first, as Recent.
   const places = query === '' ? recent.sort(every, place => place.id).slice(0, 6) : every
   const actions = props.lost
     ? []
     : query === ''
       ? [
-          { id: 'new-todo', title: 'New to-do', tile: 'plus' as const, keys: 'N', run: () => void startNew() },
-          { id: 'new-list', title: 'New list', tile: 'plus' as const, run: () => void startList() },
+          { id: 'new-todo', title: 'New to-do', icon: 'plus' as const, keys: 'N', run: () => void startNew() },
+          { id: 'new-list', title: 'New list', icon: 'plus' as const, run: () => void startList() },
         ]
       : [{
           id: 'new-todo-named',
           title: `New to-do “${query}” in ${heading.value}`,
-          tile: 'plus' as const,
+          icon: 'plus' as const,
           run: () => {
             draft.value = query
             void add()
           },
         }]
-  return [{ label: 'To-dos', items: todos }, { label: query === '' ? 'Recent' : 'Lists', items: places }, { label: 'Actions', items: actions }]
+  return [{ label: 'To-dos', items: todos }, { label: query === '' ? 'Recent' : 'Lists', items: places }, { label: DO, items: actions }]
 }
 
 /** A new to-do has no properties to take out: only the values that are there go into it. */

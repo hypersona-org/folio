@@ -1,9 +1,6 @@
 /**
- * The quick switcher (round v59, frames 491:9170 and 491:9723): one box that finds the things of the open app by
- * name and offers what can be made, opened with Ctrl or Cmd K or the Search row of the sidebar.
- *
- * A part has access to its own kinds of data only, so its switcher finds its own things; the other apps are one row
- * each, which opens them.
+ * Find (round v326; before that the quick switcher of v59): one box that finds the person's things by their names and
+ * their words and offers what can be made, opened with Ctrl or Cmd K or the Find row of the sidebar.
  */
 export interface SwitcherItem {
   /** Unique within the list, and stable while the person types. */
@@ -11,8 +8,10 @@ export interface SwitcherItem {
   title: string
   /** Shown at the right in grey: where the thing is, or what kind it is. */
   hint?: string
-  /** The coloured tile of the app the thing belongs to, or a plus for something to make. */
-  tile: 'purple' | 'green' | 'pink' | 'violet' | 'plus'
+  /** The sign of its kind, or a plus for something to make. */
+  icon: 'home' | 'page' | 'todos' | 'list' | 'deck' | 'spark' | 'plus' | 'keys'
+  /** A page's own icon, an emoji, in place of the sign. */
+  face?: string
   /** Another app: the row is a link, so a new tab works as for any link. */
   href?: string
   /** What Enter or a click does. A row with `href` navigates instead. */
@@ -22,6 +21,9 @@ export interface SwitcherItem {
   /** The key that does the same without the switcher, shown at the right of the row. */
   keys?: string
 }
+
+/** The group of what can be done: it stands after what was found. */
+export const DO = 'Do'
 
 export interface SwitcherGroup {
   label: string
@@ -89,6 +91,7 @@ export function recents(part: string, storage: Pick<Storage, 'getItem' | 'setIte
     }
   }
   return {
+    ids: read,
     touch(id: string): void {
       try {
         storage?.setItem(key, JSON.stringify([id, ...read().filter(each => each !== id)].slice(0, 20)))

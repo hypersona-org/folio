@@ -23,7 +23,7 @@ import { DECK_FOLDER } from './access'
 import { Decks, LostAccess } from './decks'
 import Icon from '@/components/Icon.vue'
 import type { Finder } from '@/suite/switcher'
-import { addressOf, excerpt, found, recents } from '@/suite/switcher'
+import { DO, addressOf, excerpt, found, recents } from '@/suite/switcher'
 import type { ShownMedia } from './render'
 import { renderDeck } from './render'
 import type { PlacedSuggestion, Suggestion } from './tracked'
@@ -477,7 +477,7 @@ const finder: Finder = (query) => {
     title: d.title,
     // Found by its title: a deck. Found by the text of a slide: the words around what was typed.
     hint: named ? 'Deck' : inside,
-    tile: 'pink' as const,
+    icon: 'deck' as const,
     address: addressOf(d.resource ?? d.key),
     run: () => {
       pane.value = 'main'
@@ -490,9 +490,9 @@ const finder: Finder = (query) => {
     newDeck(title)
   }
   const actions = query === ''
-    ? [{ id: 'new-deck', title: 'New deck', tile: 'plus' as const, run: make() }]
-    : [{ id: 'new-deck-named', title: `New deck “${query}”`, tile: 'plus' as const, run: make(query) }]
-  return [{ label: query === '' ? 'Recent' : 'Decks', items: matching }, { label: 'Actions', items: actions }]
+    ? [{ id: 'new-deck', title: 'New deck', icon: 'plus' as const, run: make() }]
+    : [{ id: 'new-deck-named', title: `New deck “${query}”`, icon: 'plus' as const, run: make(query) }]
+  return [{ label: query === '' ? 'Recent' : 'Decks', items: matching }, { label: DO, items: actions }]
 }
 
 function edit(next: string) {

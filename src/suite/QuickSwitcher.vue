@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
+import Icon from '@/components/Icon.vue'
 import type { SwitcherGroup, SwitcherItem } from './switcher'
-import { marked, shortcutLabel } from './switcher'
-import docsIcon from './icons/docs.svg'
-import memoriesIcon from './icons/memories.svg'
-import slidesIcon from './icons/slides.svg'
-import tasksIcon from './icons/tasks.svg'
+import { marked } from './switcher'
 
-// The quick switcher of round v59 (491:9170, its states 491:9723 and 491:9769). It opens outside the app, as menus do,
-// so its colours are the root values of ui.css.
+// Find, as in round v326 ("Find anything"), with the keys of the quick switcher it grew from (v59). It opens outside the
+// app, as menus do, so its colours are the root values of ui.css.
 
 const props = defineProps<{
   open: boolean
@@ -22,8 +19,6 @@ const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 const query = ref('')
 const active = ref(0)
 const list = ref<HTMLElement>()
-
-const TILES = { purple: tasksIcon, green: docsIcon, pink: slidesIcon, violet: memoriesIcon } as const
 
 const groups = computed(() => props.find(query.value.trim()).filter(group => group.items.length > 0))
 /** Every row in the order shown, so the arrow keys walk across the groups. */
@@ -43,9 +38,6 @@ async function move(by: number) {
   await nextTick()
   list.value?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
 }
-
-/** Ctrl on Windows and Linux, the Cmd sign on a Mac, for the new-tab hint. */
-const modifier = shortcutLabel().replace(/\s?K$/, '')
 
 function choose(item: SwitcherItem | undefined, event?: Event) {
   if (item === undefined) return
@@ -78,12 +70,10 @@ const rowId = (item: SwitcherItem) => `switcher-${item.id.replace(/[^\w-]/g, '_'
           Search
         </DialogTitle>
         <DialogDescription class="switcher-hidden">
-          Type to find something in this app, or pick something to make.
+          Type to find something of yours, or pick something to make.
         </DialogDescription>
         <div class="switcher-field">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-            <path d="M12.5 12.5L15.5 15.5M14 8.25C14 11.4256 11.4256 14 8.25 14C5.07436 14 2.5 11.4256 2.5 8.25C2.5 5.07436 5.07436 2.5 8.25 2.5C11.4256 2.5 14 5.07436 14 8.25Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-          </svg>
+          <Icon name="search" />
           <input
             v-model="query"
             type="text"
@@ -93,7 +83,7 @@ const rowId = (item: SwitcherItem) => `switcher-${item.id.replace(/[^\w-]/g, '_'
             aria-expanded="true"
             aria-autocomplete="list"
             :aria-activedescendant="current === undefined ? undefined : rowId(current)"
-            placeholder="Search or jump to…"
+            placeholder="Find anything of yours"
             autocomplete="off"
             spellcheck="false"
             @keydown.down.prevent="move(1)"
@@ -123,11 +113,9 @@ const rowId = (item: SwitcherItem) => `switcher-${item.id.replace(/[^\w-]/g, '_'
               @pointermove="active = rows.indexOf(item)"
               @click="choose(item, $event)"
             >
-              <span class="switcher-tile" :class="item.tile">
-                <img v-if="item.tile !== 'plus'" :src="TILES[item.tile]" alt="" width="12" height="12">
-                <svg v-else width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                  <path d="M6 2V10M2 6H10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-                </svg>
+              <span class="switcher-sign" aria-hidden="true">
+                <template v-if="item.face">{{ item.face }}</template>
+                <Icon v-else :name="item.icon" />
               </span>
               <span class="switcher-title">
                 <template v-for="(run, index) in marked(item.title, query)" :key="index">
@@ -141,10 +129,8 @@ const rowId = (item: SwitcherItem) => `switcher-${item.id.replace(/[^\w-]/g, '_'
             </component>
           </div>
         </div>
-        <p class="switcher-foot" aria-hidden="true">
-          <kbd>↑ ↓</kbd> to move
-          <kbd>↵</kbd> to open
-          <kbd>{{ modifier }} ↵</kbd> in a new tab
+        <p class="switcher-foot">
+          Pages, to-dos and slides live together, so one search finds them all.
         </p>
       </DialogContent>
     </DialogPortal>

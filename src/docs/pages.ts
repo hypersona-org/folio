@@ -4,7 +4,8 @@ import type { Details } from './details'
 import { shownTitle } from './details'
 import type { PageFront } from './frontmatter'
 import { markdownOf, parse } from './frontmatter'
-import { COVER, ICON, MENTIONS, PAGE, TITLE } from './vocab'
+import type { LinkedDeck } from './links'
+import { COVER, DECK, ICON, MENTIONS, PAGE, TITLE } from './vocab'
 
 // A page as it is stored and as Folio shows it, for Docs itself and for the sidebar of the other parts.
 
@@ -87,5 +88,24 @@ export function pageOf(row: Row<Body>, shown: (key: string) => string = key => k
 export function foldersOf(folders: readonly SyncedFolder[], shown: (key: string) => string = key => key): Folder[] {
   return folders
     .map(folder => ({ container: shown(folder.key), title: folder.title || 'Untitled folder' }))
+    .sort((a, b) => a.title.localeCompare(b.title))
+}
+
+export type DeckBody = FileData<{ title: string }>
+
+/** A Folio Slides deck as the other parts read it: its title, and its words for Find. */
+export const deckKind: FileKind<{ title: string }> = {
+  iri: DECK,
+  name: 'Deck',
+  mediaType: 'text/markdown',
+  details: {
+    title: { iri: TITLE, kind: 'string', required: false, minLength: 1 },
+  },
+}
+
+/** The stored decks, by title. */
+export function linkedDecks(rows: readonly Row<DeckBody>[]): LinkedDeck[] {
+  return rows
+    .map(row => ({ id: row.resource ?? row.key, title: row.data.title ?? shownTitle({ mentions: [] }, row.data.body).replace(/^Untitled$/, 'Untitled deck') }))
     .sort((a, b) => a.title.localeCompare(b.title))
 }

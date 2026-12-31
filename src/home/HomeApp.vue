@@ -14,13 +14,13 @@ import PageList from '@/docs/PageList.vue'
 import type { Page } from '@/docs/pages'
 import { pictureLoader } from '@/docs/pictures'
 import type { Config, Persona } from '@/session'
+import type { Things } from '@/suite/find'
 import FolioShell from '@/suite/FolioShell.vue'
 import { HeldDeletes, heldKey, heldNames } from '@/suite/held'
 import type { FolioPartId } from '@/suite/parts'
 import { PATHS } from '@/suite/parts'
 import { partHref, useSuite } from '@/suite/suite'
-import type { Finder } from '@/suite/switcher'
-import { excerpt, found, recents, shortcutLabel } from '@/suite/switcher'
+import { recents, shortcutLabel } from '@/suite/switcher'
 import { firstWords, greeting } from './preview'
 import './home.css'
 
@@ -147,25 +147,11 @@ watch(cards, (list) => {
   }
 }, { immediate: true })
 
-const finder: Finder = (query) => {
-  const pages = state.pages
-    .map(page => ({ page, named: found(page.title, query), inside: excerpt(library.read(page).markdown, query) }))
-    .filter(each => each.named || each.inside !== undefined)
-    .map(({ page, named, inside }) => ({ id: page.resource ?? page.key, title: page.title, hint: named ? folderOf(page) ?? 'Page' : inside, tile: 'green' as const, href: pageLink(page) }))
-  const decks = state.decks
-    .filter(deck => !gone.has(deck.id) && found(deck.title, query))
-    .map(deck => ({ id: deck.id, title: deck.title, hint: 'Slides', tile: 'pink' as const, href: place('slides', deck.id) }))
-  const lists = state.lists
-    .filter(list => found(list.title, query))
-    .map(list => ({ id: list.container, title: list.title, hint: 'To-dos', tile: 'purple' as const, href: place('tasks', list.container) }))
-  const things = query === ''
-    ? lastOpenedFirst([...pages, ...decks], thing => thing.id).slice(0, 8)
-    : [...pages, ...lists, ...decks].slice(0, 12)
-  return [
-    { label: query === '' ? 'Recent' : 'Found', items: things },
-    { label: 'Actions', items: [{ id: 'new-page', title: 'New page', tile: 'plus', href: place('docs', 'new') }] },
-  ]
-}
+/** What Find looks through: all of it, without what was just deleted elsewhere. */
+const things = computed<Things>(() => ({
+  folders: state.folders, pages: state.pages, todos: todos.value, lists: state.lists,
+  decks: state.decks.filter(deck => !gone.has(deck.id)), text: id => library.text(id),
+}))
 
 onMounted(async () => {
   try {
@@ -185,7 +171,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <FolioShell ref="shell" v-model:phone-pane="phonePane" :finder="finder" :offline="state.offline" :due="open.length">
+  <FolioShell ref="shell" v-model:phone-pane="phonePane" :things="things" :offline="state.offline" :due="open.length">
     <template #pages>
       <PageList :folders="state.folders" :pages="state.pages" :home="state.home" :link="pageLink" />
     </template>
