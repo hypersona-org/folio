@@ -1,13 +1,20 @@
 /**
- * The last words of a page, for a tab that goes away while they are on their way to the device's copy (THU-1435).
+ * The words of a page that may be nowhere else once the person leaves it. There are two ways to lose them:
  *
- * The SDK keeps changes in a store that needs a moment, and a tab that is closed or goes to another page does not give
- * it. This note is written in the same instant. It goes once the page has the words, or once it was offered.
+ * - The tab goes away while they are on their way to the device's copy (THU-1435). The SDK keeps changes in a store that
+ *   needs a moment, and a tab that is closed or goes to another page does not give it. This note is written in the same
+ *   instant. It goes once the page has the words, or once it was offered.
+ * - Hypersona refuses the save (HYP-433). They are on the open page only then, and what is stored takes their place.
  */
 export interface Words {
-  /** What the page said before these words: first the text that was surely kept, then those that may have been. */
+  /**
+   * What the page said before these words: first the text that was surely kept, then those that may have been. Empty when
+   * it is not known, for words that waited since before the app was opened.
+   */
   from: string[]
   mine: string
+  /** True for words the device has, whose save is under way or refused: they count only when it turns out refused. */
+  unsaved?: true
 }
 
 export interface LeftWords {
@@ -15,6 +22,7 @@ export interface LeftWords {
   /** Every page with a note, by the address or key it had when it was left. */
   all: () => [page: string, words: Words][]
   drop: (page: string) => void
+  /** Takes every note away, and takes no new one: the page that closes after a disconnect has nothing to leave. */
   forget: () => void
 }
 
@@ -40,13 +48,19 @@ export function leftWords(persona: string, storage: () => Storage = () => global
       // The browser keeps nothing for this site, or has no room: the SDK's own copy is all there is.
     }
   }
+  let forgotten = false
   return {
-    leave: (page, words) => write({ ...read(), [page]: words }),
+    leave: (page, words) => {
+      if (!forgotten) write({ ...read(), [page]: words })
+    },
     all: () => Object.entries(read()),
     drop: (page) => {
       const { [page]: words, ...rest } = read()
       if (words !== undefined) write(rest)
     },
-    forget: () => write({}),
+    forget: () => {
+      forgotten = true
+      write({})
+    },
   }
 }

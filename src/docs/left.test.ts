@@ -5,7 +5,7 @@ import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { MemoryStore, Network } from '@/test/server'
 import Editor from './Editor.vue'
-import { leftKey } from './left'
+import { leftKey, leftWords } from './left'
 import type { Words } from './left'
 import { garden } from './test/garden'
 import { docsHarness } from './test/mount'
@@ -268,5 +268,16 @@ describe('a link that takes the tab away', () => {
     await tab.goTo('Shed checklist')
     await new Promise(resolve => setTimeout(resolve, 1600))
     expect(go).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the notes of a page after a disconnect', () => {
+  it('are gone, and the page that closes then leaves none', () => {
+    const left = leftWords(PERSONA)
+    left.leave('a page', { from: [], mine: 'words' })
+    expect(notes()).toHaveLength(1)
+    left.forget()
+    left.leave('a page', { from: [], mine: 'words', unsaved: true })
+    expect(window.localStorage.getItem(leftKey(PERSONA))).toBeNull()
   })
 })

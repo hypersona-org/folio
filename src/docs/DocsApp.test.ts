@@ -59,13 +59,13 @@ async function openGarden(refreshEvery = 0, refused: string[] = [], before?: (st
 }
 
 /** Closes the app and opens it again on the same device. */
-async function openAgain(fetchImpl: typeof fetch, page: string) {
+async function openAgain(fetchImpl: typeof fetch, page: string, shows = '.tc-del') {
   wrapper!.unmount()
   await settle()
   window.location.hash = encodeURIComponent(page)
   const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery: 30 }
   wrapper = mount(docsHarness(refusingTodoCreates(fetchImpl), sync).Harness, { attachTo: document.body })
-  for (let i = 0; i < 100 && !wrapper.find('.tc-del').exists(); i++) await settle()
+  for (let i = 0; i < 100 && !wrapper.find(shows).exists(); i++) await settle()
 }
 
 /** While true, a to-do create is refused as Hypersona refuses a grant without create on the kind: 403. */
@@ -783,6 +783,92 @@ describe('Folio Docs', () => {
       type(' of bamboo')
       await until(() => server.body(plan).includes('Buy string and twelve canes of bamboo.'))
       await until(() => !wrapper!.find('.note').exists())
+    })
+
+    it.each(['another page is opened after the refusal', 'another page is opened before the refusal', 'Docs is closed after the refusal'])('brings refused words back when %s, and offers what another app wrote there (HYP-433)', async (how) => {
+      const { server, plan } = await start(30)
+      const [here, other] = [true, false].map(current => wrapper!.findAll('.page-link').find(link => link.classes('current') === current)!)
+      const calm = async () => { for (let i = 0; i < 20; i++) await settle() }
+      const early = how.includes('before')
+      let release = () => {}
+      const sent = new Promise<void>((resolve) => { release = resolve })
+      if (early) holdRequest = request => request.method === 'PUT' && request.url === plan ? sent : undefined
+      refusePage = plan
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => early || wrapper!.find('.note').exists())
+      // The other app changes the same line and another one while the page is not open.
+      const change = () => server.change(plan, { body: server.body(plan).replace('Buy string.', 'Buy string of hemp.').replace('Call Jonas.', 'Call Jonas on Friday.') })
+      if (how.includes('closed')) {
+        const app = wrapper!
+        const unmount = app.unmount.bind(app)
+        app.unmount = () => { unmount(); change() }
+        await openAgain(server.fetch, plan)
+      }
+      else {
+        await other!.trigger('click')
+        await settle()
+        release()
+        await calm()
+        change()
+        await calm()
+        await here!.trigger('click')
+      }
+      await until(() => wrapper!.find('.ProseMirror').exists() && text().includes('twelve canes') && text().includes('on Friday'))
+      await calm()
+      expect(server.body(plan)).not.toContain('twelve canes')
+      refusePage = undefined
+      caretAfter('twelve canes')
+      type(' of bamboo')
+      await until(() => server.body(plan).includes('Buy string and twelve canes of bamboo.'))
+      await until(() => !wrapper!.find('.note').text().includes('Could not save'))
+      expect(server.body(plan)).toContain('Call Jonas on Friday.')
+      await wrapper!.find('.add-other').trigger('click')
+      await until(() => server.body(plan).includes('hemp'))
+      expect(server.body(plan).split('\n---\n').at(-1)).toBe(PAGE.replace('Buy string.', 'Buy string and twelve canes of bamboo.\n\nBuy string of hemp.').replace('Call Jonas.', 'Call Jonas on Friday.'))
+      expect(Object.keys(window.localStorage).filter(name => name.startsWith('folio-docs-left:'))).toEqual([])
+    })
+
+    it('brings the last words back when the save is refused only after Docs opened again, on another page (HYP-433)', async () => {
+      const { server, plan } = await start(30)
+      const toOther = () => wrapper!.findAll('.page-link').find(link => !link.classes('current'))!.trigger('click')
+      await toOther()
+      const address = decodeURIComponent(window.location.hash.slice(1))
+      await toOther()
+      await until(() => wrapper!.find('.ProseMirror').exists() && text().includes('Buy string'))
+      let release = () => {}
+      const sent = new Promise<void>((resolve) => { release = resolve })
+      holdRequest = request => request.method === 'PUT' && request.url === plan ? sent : undefined
+      refusePage = plan
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      window.dispatchEvent(new Event('pagehide'))
+      for (let i = 0; i < 20; i++) await settle()
+      await openAgain(server.fetch, address, '.ProseMirror')
+      release()
+      for (let i = 0; i < 20; i++) await settle()
+      expect(server.body(plan)).not.toContain('twelve canes')
+      refusePage = undefined
+      await toOther()
+      await until(() => server.body(plan).includes('Buy string and twelve canes.'))
+      await until(() => Object.keys(window.localStorage).every(name => !name.startsWith('folio-docs-left:')))
+    })
+
+    it('does not bring words back that were stored after all, though another app took them out since (HYP-433)', async () => {
+      const { server, plan } = await start(30)
+      const [here, other] = [true, false].map(current => wrapper!.findAll('.page-link').find(link => link.classes('current') === current)!)
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await other!.trigger('click')
+      await until(() => server.body(plan).includes('twelve canes'))
+      for (let i = 0; i < 10; i++) await settle()
+      server.change(plan, { body: server.body(plan).replace(' and twelve canes', '') })
+      for (let i = 0; i < 20; i++) await settle()
+      await here!.trigger('click')
+      for (let i = 0; i < 20; i++) await settle()
+      expect(text()).not.toContain('twelve canes')
+      expect(server.body(plan)).not.toContain('twelve canes')
+      expect(wrapper!.find('.note').exists()).toBe(false)
     })
 
     it.each(['another page and back', 'closed and opened'])('leaves words typed offline on the page when they are refused after %s', async (how) => {
