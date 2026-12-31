@@ -16,6 +16,7 @@ import { linesKey } from './docs/lines'
 import { openCopies } from './suite/copies'
 import { COPIES, Device } from './suite/device'
 import { UNDO_FOR, heldKey } from './suite/held'
+import { turn } from './suite/night'
 import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
 import { FOLIO_PURPOSE, folioAccess, memoriesAccess } from './suite/parts'
 
@@ -1379,6 +1380,23 @@ describe('Losing and ending the connection', () => {
     const back = open()
     await until(() => back.find('.welcome').exists())
     expect(back.get('.so-note').text()).toBe('Folio Tasks lost its connection. Connect again to carry on.')
+  })
+
+  it('is dark while the person is in Folio and chose so, and shows the first page by day', async () => {
+    const dark = () => document.documentElement.classList.contains('night')
+    await connected()
+    expect(dark()).toBe(false)
+    turn()
+    try {
+      await until(dark, 'the night')
+      server.expired = true
+      const back = open()
+      await until(() => back.find('.welcome').exists())
+      expect(dark()).toBe(false)
+    }
+    finally {
+      turn()
+    }
   })
 
   it.each(['tasks', 'memories'])('forgets the memories on this device when the person turned Folio off in Hypersona and %s opens', async (part) => {

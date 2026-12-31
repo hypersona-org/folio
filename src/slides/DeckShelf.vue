@@ -121,7 +121,7 @@ const count = (markdown: string) => {
 .pile > i {
   position: absolute;
   inset: 0;
-  box-shadow: 0 0 0 1px rgb(15 15 15 / 8%), 0 1px 2px rgb(15 15 15 / 4%);
+  box-shadow: var(--f2-soft);
 }
 
 .pile > i:first-child {
@@ -144,7 +144,7 @@ const count = (markdown: string) => {
   position: relative;
   display: block;
   overflow: hidden;
-  box-shadow: 0 0 0 1px rgb(15 15 15 / 5%), 0 1px 2px rgb(15 15 15 / 4%), 0 14px 38px rgb(15 15 15 / 11%);
+  box-shadow: var(--f2-raise);
 }
 
 .pile-foot {

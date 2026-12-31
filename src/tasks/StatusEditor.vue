@@ -88,7 +88,7 @@ function plural(count: number): string {
       <p v-if="state === 'unavailable'" class="status-unavailable" role="status">
         Folio Tasks can’t keep statuses with this connection, so the board shows the four default statuses. Connect again
         to let it keep the statuses of your lists.
-        <Button size="sm" class="status-connect bg-(--f2-blue) text-white hover:bg-(--f2-blue)/90" @click="emit('connect')">
+        <Button size="sm" class="status-connect bg-(--f2-blue) text-(--f2-on) hover:bg-(--f2-blue)/90" @click="emit('connect')">
           Connect again
         </Button>
       </p>
@@ -149,7 +149,7 @@ function plural(count: number): string {
 
       <footer class="status-foot">
         <p>Every group keeps at least one status. Deleting a status moves its to-dos to the first status of its group.</p>
-        <Button class="status-done bg-(--f2-blue) text-white hover:bg-(--f2-blue)/90" @click="emit('close')">
+        <Button class="status-done bg-(--f2-blue) text-(--f2-on) hover:bg-(--f2-blue)/90" @click="emit('close')">
           Done
         </Button>
       </footer>

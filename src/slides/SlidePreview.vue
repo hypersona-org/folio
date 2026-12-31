@@ -40,6 +40,6 @@ const rendered = computed(() => render(props.markdown))
   display: block;
   overflow: hidden;
   border-radius: 4px;
-  box-shadow: 0 0 0 1px rgba(55, 53, 47, 0.09);
+  box-shadow: var(--f2-soft);
 }
 </style>

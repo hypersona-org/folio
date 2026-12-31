@@ -16,13 +16,13 @@ const emit = defineEmits<{ 'update:modelValue': [value: string], 'cursor': [posi
 
 // Quiet Markdown colours in the Folio palette: headings bold, not underlined; syntax marks greyed.
 const folioHighlight = HighlightStyle.define([
-  { tag: tags.heading, fontWeight: '700', color: '#37352f' },
-  { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: '#6f6d68' },
-  { tag: tags.comment, color: '#5f5e5a', fontStyle: 'italic' },
-  { tag: [tags.link, tags.url], color: '#5b4fe0' },
+  { tag: tags.heading, fontWeight: '700', color: 'var(--f2-text)' },
+  { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: 'var(--f2-faint)' },
+  { tag: tags.comment, color: 'var(--f2-muted)', fontStyle: 'italic' },
+  { tag: [tags.link, tags.url], color: 'var(--f2-agent)' },
   { tag: tags.emphasis, fontStyle: 'italic' },
   { tag: tags.strong, fontWeight: '700' },
-  { tag: tags.monospace, color: '#b23a68' },
+  { tag: tags.monospace, color: 'var(--f2-pink)' },
 ])
 
 /**
@@ -34,6 +34,11 @@ const folioHighlight = HighlightStyle.define([
 const folioTheme = EditorView.theme({
   '&': { flex: '1 1 auto', minHeight: '0' },
   '.cm-scroller': { fontFamily: 'var(--folio-mono, ui-monospace, monospace)', lineHeight: '1.55' },
+  '.cm-content': { caretColor: 'var(--f2-text)' },
+  '.cm-cursor': { borderLeftColor: 'var(--f2-text)' },
+  '.cm-gutters': { background: 'var(--f2-side)', color: 'var(--f2-faint)', borderRight: '1px solid var(--f2-line)' },
+  '.cm-activeLine, .cm-activeLineGutter': { background: 'color-mix(in srgb, var(--f2-agent) 9%, transparent)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { background: 'var(--f2-agent-bg)' },
 })
 
 const host = ref<HTMLElement>()
@@ -126,9 +131,9 @@ onBeforeUnmount(() => view?.destroy())
   flex: 1 1 0;
   width: 100%;
   min-height: 320px;
-  border: 1px solid #e9e9e7;
+  border: 1px solid var(--f2-line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--f2-card);
   overflow: hidden;
   font-size: 13px;
 }

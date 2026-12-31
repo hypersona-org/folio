@@ -8,6 +8,7 @@ import ShortcutsList from './ShortcutsList.vue'
 import Icon from '@/components/Icon.vue'
 import type { PartId } from './parts'
 import type { StoredDetails } from './stored'
+import { night, turn } from './night'
 import type { Finder, SwitcherGroup, SwitcherItem } from './switcher'
 import { DO, found, shortcutLabel } from './switcher'
 import type { Place, Things } from './find'
@@ -188,10 +189,13 @@ const placeOf: Place = (part, id) => {
   return base === undefined ? undefined : `${base}#${encodeURIComponent(id)}`
 }
 
-/** What can be done from anywhere: a new page, and on a computer the list of keys. */
+const turnTo = computed(() => night.value ? 'Light colours' : 'Dark colours')
+
+/** What can be done from anywhere: a new page, light or dark, and on a computer the list of keys. */
 function doable(own: readonly SwitcherItem[], query: string): SwitcherItem[] {
   const items: SwitcherItem[] = [...own]
   if (newPageHref.value !== undefined) items.push({ id: 'new-page', title: query === '' ? 'New page' : `New page “${query}”`, icon: 'plus', href: query === '' ? newPageHref.value : `${pagesHref.value}${newPageHash(query)}` })
+  if (found(`Light or dark ${turnTo.value}`, query)) items.push({ id: 'look', title: turnTo.value, icon: night.value ? 'sun' : 'moon', run: turn })
   if (!phone() && found('Keyboard shortcuts', query)) items.push({ id: 'shortcuts', title: 'Keyboard shortcuts', icon: 'keys', keys: '?', run: () => { shortcuts.value = true } })
   return items
 }
@@ -280,19 +284,24 @@ function find(query: string): SwitcherGroup[] {
         </slot>
       </div>
 
-      <PersonaSwitcher
-        app-name="Folio"
-        :persona-name="personaName"
-        :lost="suite.lost"
-        :offline="offline"
-        :sending="suite.sending"
-        :raw-switch="rawSwitch"
-        :raw-data="rawData"
-        @another="suite.another()"
-        @manage="suite.manage()"
-        @raw-data="emit('raw-data', $event)"
-        @disconnect="suite.disconnect()"
-      />
+      <div class="folio-me">
+        <PersonaSwitcher
+          app-name="Folio"
+          :persona-name="personaName"
+          :lost="suite.lost"
+          :offline="offline"
+          :sending="suite.sending"
+          :raw-switch="rawSwitch"
+          :raw-data="rawData"
+          @another="suite.another()"
+          @manage="suite.manage()"
+          @raw-data="emit('raw-data', $event)"
+          @disconnect="suite.disconnect()"
+        />
+        <button type="button" class="folio-tool" :aria-label="turnTo" :title="turnTo" @click="turn">
+          <Icon :name="night ? 'sun' : 'moon'" />
+        </button>
+      </div>
     </nav>
     <button v-if="phonePane === 'side'" type="button" class="folio-away" aria-label="Close the sidebar" @click="emit('update:phonePane', 'main')" />
 

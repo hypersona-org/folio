@@ -141,7 +141,7 @@ li {
   border: 0;
   border-radius: 7px;
   background: var(--f2-bg);
-  box-shadow: 0 0 0 1px rgb(15 15 15 / 10%);
+  box-shadow: var(--f2-soft);
 }
 
 .thumb.on {
@@ -166,7 +166,7 @@ li {
   height: 8px;
   border-radius: 50%;
   background: var(--f2-agent);
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 0 0 2px var(--f2-bg);
 }
 
 .add {

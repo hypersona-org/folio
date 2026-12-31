@@ -3,6 +3,7 @@ import '@fontsource-variable/bricolage-grotesque'
 import '@/style.css'
 // The same style sheets, in the same order, as the suite (src/main.ts): the apps share one page, so a class of one
 // app's sheet reaches the others, and the preview shows that as the suite does.
+import '@/suite/colours.css'
 import '@/suite/folio.css'
 import '@/tasks/tasks.css'
 import '@/tasks/card.css'

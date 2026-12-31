@@ -9,7 +9,7 @@ export interface SwitcherItem {
   /** Shown at the right in grey: where the thing is, or what kind it is. */
   hint?: string
   /** The sign of its kind, or a plus for something to make. */
-  icon: 'home' | 'page' | 'todos' | 'list' | 'deck' | 'spark' | 'plus' | 'keys'
+  icon: 'home' | 'page' | 'todos' | 'list' | 'deck' | 'spark' | 'plus' | 'keys' | 'sun' | 'moon'
   /** A page's own icon, an emoji, in place of the sign. */
   face?: string
   /** Another app: the row is a link, so a new tab works as for any link. */

@@ -36,7 +36,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   z-index: 40;
   display: flex;
   align-items: flex-end;
-  background: rgba(55, 53, 47, 0.35);
+  background: var(--f2-veil);
 }
 
 .sheet {
@@ -48,8 +48,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   gap: 12px;
   padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
   border-radius: 18px 18px 0 0;
-  background: #fff;
-  color: #37352f;
+  background: var(--f2-card);
+  color: var(--f2-text);
   font-family: var(--folio-sans);
   outline: none;
 }
@@ -59,6 +59,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   width: 36px;
   height: 5px;
   border-radius: 3px;
-  background: #d9d8d4;
+  background: var(--f2-line-strong);
 }
 </style>

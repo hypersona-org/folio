@@ -2,7 +2,7 @@
 
 :root {
   --night: #14203a;
-  --ink: #251540;
+  --ink: var(--f2-text);
   --paper: #fef9f6;
   --blue: #2e5e9e;
   --violet: #7c5cbf;
@@ -36,14 +36,21 @@ body,
    Folio's white here; Chronicle sets its paper in chronicle.css. Keep in step with `background` in suite/parts.ts. */
 html,
 body {
-  background: #fff;
+  background: var(--f2-bg);
+}
+
+/* Before Folio has drawn anything the page is dark on a device that is, so the night does not start with a white flash. */
+@media (prefers-color-scheme: dark) {
+  body:has(#app:empty) {
+    background: #1a1917;
+  }
 }
 
 /* viewport-fit=cover lets a phone report its notch and swipe bar; the page keeps clear of the notch in landscape. */
 body {
   margin: 0;
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
-  color: #37352f;
+  color: var(--f2-text);
   font: 400 15px/20px var(--sans);
   -webkit-font-smoothing: antialiased;
 }
@@ -87,6 +94,11 @@ button:disabled {
 .persona-menu :focus-visible,
 .todo-row :focus-visible {
   outline-color: var(--violet);
+}
+
+/* A browser gives a field a grey of its own at night. */
+:where(:root.night) :where(input, textarea) {
+  background-color: transparent;
 }
 
 .icon {
@@ -364,7 +376,7 @@ input::placeholder {
   max-width: calc(100vw - 32px);
   padding: 8px;
   border-radius: 14px;
-  background: #fff;
+  background: var(--f2-card);
   box-shadow: 0 14px 36px rgb(20 31 59 / 35%);
   color: var(--ink);
 }
@@ -373,7 +385,7 @@ input::placeholder {
   height: 1px;
   margin: 6px 12px;
   border: 0;
-  background: rgb(37 21 64 / 10%);
+  background: var(--f2-line);
 }
 
 .menu-item {
@@ -385,7 +397,7 @@ input::placeholder {
 }
 
 button.menu-item:hover {
-  background: rgb(37 21 64 / 6%);
+  background: var(--f2-hover);
 }
 
 .menu-title {
@@ -403,7 +415,7 @@ button.menu-item:hover {
   gap: 6px;
   font-size: 12px;
   line-height: 16px;
-  color: rgb(37 21 64 / 65%);
+  color: var(--f2-muted);
 }
 
 .menu-sub .dot {
@@ -427,7 +439,7 @@ button.menu-item:hover {
 }
 
 .menu-danger {
-  color: #d0453e;
+  color: var(--f2-red-text);
 }
 
 .menu-persona {
@@ -455,7 +467,7 @@ button.menu-item:hover {
   margin: 8px 0 12px;
   font-size: 14px;
   line-height: 20px;
-  color: rgb(37 21 64 / 75%);
+  color: var(--f2-muted);
 }
 
 .menu-primary {
@@ -466,7 +478,7 @@ button.menu-item:hover {
   min-height: 44px;
   border-radius: 10px;
   background: var(--violet);
-  color: #fff;
+  color: var(--f2-on);
   font-weight: 600;
 }
 
@@ -591,7 +603,7 @@ button.menu-item:hover {
 }
 
 .todo-row.done .row-title {
-  color: rgb(37 21 64 / 55%);
+  color: var(--f2-faint);
   text-decoration: line-through;
 }
 
@@ -603,7 +615,7 @@ button.menu-item:hover {
   height: 22px;
   border: 1.5px solid var(--grey);
   border-radius: 4px;
-  color: #fff;
+  color: var(--f2-on);
 }
 
 .tick[aria-checked='true'] {
@@ -625,7 +637,7 @@ button.menu-item:hover {
 }
 
 .star.on {
-  color: var(--f2-yellow, #b58a00);
+  color: var(--f2-yellow);
 }
 
 .star.on path {
@@ -698,7 +710,7 @@ button.menu-item:hover {
 
 .note-body p.is-empty::before {
   content: attr(data-placeholder);
-  color: rgb(37 21 64 / 50%);
+  color: var(--f2-faint);
   pointer-events: none;
 }
 
@@ -756,11 +768,11 @@ button.menu-item:hover {
 
 .note-body blockquote {
   padding-left: 12px;
-  border-left: 2px solid rgb(37 21 64 / 20%);
+  border-left: 2px solid var(--f2-line-strong);
 }
 
 .note-image {
-  color: rgb(37 21 64 / 60%);
+  color: var(--f2-faint);
 }
 
 /* The connection ended: the to-dos stay, dimmed, behind one card. */
@@ -794,7 +806,7 @@ button.menu-item:hover {
 .picker-head {
   margin: 0;
   padding: 6px 12px;
-  color: rgb(37 21 64 / 60%);
+  color: var(--f2-faint);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -935,15 +947,15 @@ button.menu-item:hover {
 /* Saving in the background (v35): row marks, the offline line, the refresh line and placeholders */
 
 .row-mark {
-  color: #6b7280;
+  color: var(--f2-faint);
 }
 
 .row-mark.mark-failed {
-  color: #c4332e;
+  color: var(--f2-red-text);
 }
 
 .row-mark.mark-conflict {
-  color: #9e660d;
+  color: var(--f2-yellow-text);
 }
 
 .row-actions {
@@ -955,9 +967,9 @@ button.menu-item:hover {
 .row-button {
   min-height: 36px;
   padding: 0 14px;
-  border: 1px solid #d1ccdb;
+  border: 1px solid var(--f2-line-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--f2-card);
   color: var(--ink);
   font-weight: 500;
   font-size: 14px;
@@ -966,7 +978,7 @@ button.menu-item:hover {
 .row-button.primary {
   border-color: var(--violet);
   background: var(--violet);
-  color: #fff;
+  color: var(--f2-on);
 }
 
 .offline-line {
@@ -1026,7 +1038,7 @@ button.menu-item:hover {
   flex: none;
   width: 22px;
   height: 22px;
-  border-color: #d1d4de;
+  border-color: var(--f2-line-strong);
 }
 
 .placeholder-lines {
@@ -1039,7 +1051,7 @@ button.menu-item:hover {
   display: block;
   height: 12px;
   border-radius: 6px;
-  background: #d1d4de;
+  background: var(--f2-hover);
 }
 
 .bar.thin {

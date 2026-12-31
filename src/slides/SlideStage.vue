@@ -486,7 +486,7 @@ defineExpose({ type, finish })
   padding: 0 14px;
   border: 0;
   border-radius: 9px;
-  background: var(--f2-text);
+  background: var(--f2-solid);
   color: var(--f2-bg);
   font: 600 14px/20px var(--f2-ui);
 }

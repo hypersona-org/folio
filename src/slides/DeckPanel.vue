@@ -175,10 +175,10 @@ function where(attachment: Attachment): string {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  border-left: 1px solid #e9e9e7;
-  background: #fff;
+  border-left: 1px solid var(--f2-line);
+  background: var(--f2-card);
   font-family: var(--folio-sans);
-  color: #37352f;
+  color: var(--f2-text);
 }
 
 section {
@@ -201,14 +201,14 @@ h2 {
 .panel-count {
   padding: 1px 7px;
   border-radius: 8px;
-  background: #f1f1ef;
-  color: #5f5e5a;
+  background: var(--f2-hover);
+  color: var(--f2-muted);
   font: 600 12px/15px var(--folio-sans);
 }
 
 .panel-count.agent {
-  background: #eceafd;
-  color: #5b4fe0;
+  background: var(--f2-agent-bg);
+  color: var(--f2-agent);
 }
 
 .grow {
@@ -217,7 +217,7 @@ h2 {
 
 .link {
   padding: 0;
-  color: #5b4fe0;
+  color: var(--f2-agent);
   font-weight: 600;
 }
 
@@ -240,9 +240,9 @@ h2 {
   flex-direction: column;
   gap: 4px;
   padding: 10px;
-  border: 1px solid #e9e9e7;
+  border: 1px solid var(--f2-line);
   border-radius: 10px;
-  background: #fafaf9;
+  background: var(--f2-side);
   cursor: pointer;
 }
 
@@ -259,7 +259,7 @@ h2 {
 }
 
 .card-focus:focus-visible {
-  outline: 2px solid #5b4fe0;
+  outline: 2px solid var(--f2-agent);
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -274,7 +274,7 @@ h2 {
   font: 600 11px/13px var(--folio-sans);
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #5b4fe0;
+  color: var(--f2-agent);
 }
 
 .text {
@@ -313,18 +313,18 @@ h2 {
 
 /* Accepting is the agent's colour in the frame. */
 .accept {
-  background: #5b4fe0;
+  background: var(--f2-agent);
 }
 
 .stale .kicker {
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 hr {
   width: 100%;
   margin: 0;
   border: 0;
-  border-top: 1px solid #e9e9e7;
+  border-top: 1px solid var(--f2-line);
 }
 
 .file-row {
@@ -332,9 +332,9 @@ hr {
   align-items: center;
   gap: 10px;
   padding: 8px;
-  border: 1px solid #e9e9e7;
+  border: 1px solid var(--f2-line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--f2-card);
 }
 
 .thumbnail,
@@ -354,15 +354,15 @@ hr {
 }
 
 .video-tile {
-  background: #eaf0fb;
+  background: var(--f2-blue-bg);
 }
 
 .pdf-tile {
-  background: #fbeaea;
+  background: var(--f2-red-bg);
 }
 
 .image-tile {
-  background: #e9e8e4;
+  background: var(--f2-hover);
 }
 
 .file-text {
@@ -381,7 +381,7 @@ hr {
 
 .file-where {
   font: 400 11px/13px var(--folio-sans);
-  color: #5f5e5a;
+  color: var(--f2-muted);
   white-space: nowrap;
 }
 
@@ -389,7 +389,7 @@ hr {
 .panel-note {
   margin: 0;
   font: 400 11px/15px var(--folio-sans);
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .about {
@@ -415,7 +415,7 @@ hr {
 
 .fact-sub {
   font: 400 12px/15px var(--folio-sans);
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .m-tile {
@@ -426,8 +426,8 @@ hr {
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-  background: #f6e7ee;
-  color: #b23a68;
+  background: var(--f2-pink-bg);
+  color: var(--f2-pink);
   font: 700 11px/13px var(--folio-display);
 }
 
@@ -465,7 +465,7 @@ hr {
     height: auto;
     overflow: visible;
     border-left: 0;
-    border-top: 1px solid #e9e9e7;
+    border-top: 1px solid var(--f2-line);
   }
 }
 </style>

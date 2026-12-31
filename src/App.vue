@@ -15,6 +15,7 @@ import { backTo } from '@/sharing/share'
 import type { Suite } from '@/suite/suite'
 import { SUITE } from '@/suite/suite'
 import { moveToNewVersion } from '@/suite/version'
+import { night, show } from '@/suite/night'
 import { forgetMemories } from '@/memories/memory'
 import TasksApp from '@/tasks/TasksApp.vue'
 import { WRITERS_KEY } from '@/tasks/writers'
@@ -112,6 +113,8 @@ const device = () => new Device(memory(), props.sync)
 const here = computed(() => config.value?.part ?? going)
 const partInfo = computed(() => PARTS[here.value])
 const root = computed(() => ROOTS[here.value])
+// The first page and the legal texts are drawn by day only.
+watch([night, phase, partInfo], () => show(night.value && legal === undefined && phase.value !== 'welcome', partInfo.value.background), { immediate: true })
 const client = computed(() => config.value && session.value && who.value
   ? clientFor(config.value, session.value, who.value, props.fetch)
   : undefined)
@@ -165,8 +168,6 @@ onMounted(async () => {
     }
     // One page serves every part: the tab takes the part's name. An installed part takes it from its manifest.
     document.title = PARTS[config.value.part].name
-    // The browser's bar takes the part's page colour; index.html starts with Folio's.
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PARTS[config.value.part].background)
     session.value = openSession(config.value)
     await device().finish(config.value.issuer)
     if (isCallback(window.location.href)) {

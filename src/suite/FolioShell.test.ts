@@ -5,6 +5,7 @@ import { nextTick } from 'vue'
 // @ts-expect-error The build script is plain JavaScript, run by node after vite build.
 import { config } from '../../scripts/site.mjs'
 import FolioShell from './FolioShell.vue'
+import { night } from './night'
 import { PARTS } from './parts'
 import type { StoredDetails } from './stored'
 import type { Finder } from './switcher'
@@ -113,9 +114,9 @@ describe('the quick switcher of the Folio shell', () => {
     expect(document.body.querySelector('.switcher')).toBeNull()
     await wrapper.get('button.folio-search').trigger('click')
     await nextTick()
-    expect(options().map(option => option.getAttribute('aria-label'))).toEqual(['Garden plan, Page', 'Weekend, Page', 'Keyboard shortcuts', 'Open Home', 'Open Slides'])
+    expect(options().map(option => option.getAttribute('aria-label'))).toEqual(['Garden plan, Page', 'Weekend, Page', 'Dark colours', 'Keyboard shortcuts', 'Open Home', 'Open Slides'])
     // Another place is a link with the persona in use, so it opens the same persona there.
-    expect(options()[4]!.getAttribute('href')).toBe('https://slides.example/?persona=p1')
+    expect(options()[5]!.getAttribute('href')).toBe('https://slides.example/?persona=p1')
   })
 
   it('opens with Ctrl K and with Cmd K, and closes with the same keys', async () => {
@@ -148,7 +149,7 @@ describe('the quick switcher of the Folio shell', () => {
     expect(options()[0]!.querySelector('strong')!.textContent).toBe('Week')
     await type('')
     await press('ArrowDown')
-    expect(options().map(option => option.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false', 'false'])
+    expect(options().map(option => option.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false', 'false', 'false', 'false'])
     await press('Enter')
     expect(opened).toEqual(['Weekend'])
     await vi.waitFor(() => expect(document.body.querySelector('.switcher')).toBeNull())
@@ -192,7 +193,7 @@ describe('the quick switcher of the Folio shell', () => {
     await press('?')
     expect(list()).toBeNull()
     // The row shows its key while another row is the chosen one.
-    expect(options()[2]!.querySelector('kbd')!.textContent).toBe('?')
+    expect(options()[3]!.querySelector('kbd')!.textContent).toBe('?')
     await type('shortcuts')
     expect(options().map(option => option.querySelector('.switcher-title')!.textContent)).toEqual(['Keyboard shortcuts'])
     await press('Enter')
@@ -212,6 +213,19 @@ describe('the quick switcher of the Folio shell', () => {
     await vi.waitFor(() => expect(list()).not.toBeNull())
   })
 
+  it('turns dark and light from the button beside the persona, and from Find', async () => {
+    const wrapper = shell({ finder })
+    await wrapper.get('button[aria-label="Dark colours"]').trigger('click')
+    expect(night.value).toBe(true)
+    await wrapper.get('button.folio-search').trigger('click')
+    await nextTick()
+    await type('light')
+    expect(options().map(option => option.getAttribute('aria-label'))).toEqual(['Light colours'])
+    await press('Enter')
+    expect(night.value).toBe(false)
+    expect(wrapper.find('button[aria-label="Dark colours"]').exists()).toBe(true)
+  })
+
   it('leaves the keyboard shortcuts out on a phone, which has no keys', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 899px)' }))
     const wrapper = shell({ finder })
@@ -219,7 +233,7 @@ describe('the quick switcher of the Folio shell', () => {
     expect(document.body.querySelector('.shortcuts')).toBeNull()
     await wrapper.get('button.folio-search').trigger('click')
     await nextTick()
-    expect(options().map(option => option.getAttribute('aria-label'))).toEqual(['Garden plan, Page', 'Weekend, Page', 'Open Home', 'Open Slides'])
+    expect(options().map(option => option.getAttribute('aria-label'))).toEqual(['Garden plan, Page', 'Weekend, Page', 'Dark colours', 'Open Home', 'Open Slides'])
   })
 })
 
