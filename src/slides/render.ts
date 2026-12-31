@@ -50,9 +50,37 @@ function engine(): Marp {
       inlineSVG: true,
     })
     for (const css of THEMES) marp.themeSet.add(css)
+    sayLines(marp)
     marp.themeSet.default = marp.themeSet.get('folio')
   }
   return marp
+}
+
+interface Block {
+  type: string
+  map: [number, number] | null
+  hidden: boolean
+  attrSet: (name: string, value: string) => void
+}
+
+/**
+ * Notes on each heading, paragraph and point which lines of the deck its words are on, so a person can type on the slide
+ * (`words.ts`). A point whose words are not a paragraph of their own carries them itself.
+ */
+function sayLines(engine: Marp) {
+  const { core } = engine.markdown as unknown as { core: { ruler: { push: (name: string, rule: (state: { tokens: Block[] }) => void) => void } } }
+  core.ruler.push('folio_lines', ({ tokens }) => {
+    tokens.forEach((token, i) => {
+      const own = token.type === 'heading_open' || (token.type === 'paragraph_open' && !token.hidden)
+      const first = token.type === 'list_item_open' ? tokens[i + 1] : undefined
+      const lines = own
+        ? token.map
+        : first?.type === 'paragraph_open' && first.hidden
+          ? first.map
+          : first?.type === 'list_item_close' && token.map ? [token.map[0], token.map[0] + 1] : null
+      if (lines !== null) token.attrSet('data-lines', lines.join('-'))
+    })
+  })
 }
 
 export function renderDeck(markdown: string): Rendered {
