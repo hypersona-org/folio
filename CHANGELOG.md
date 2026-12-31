@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.4](https://github.com/hypersona-org/folio/compare/v1.3.3...v1.3.4) (2026-12-31)
+
+
+### Bug Fixes
+
+* Disconnect clears every part in every open tab (HYP-434) ([#87](https://github.com/hypersona-org/folio/issues/87)) ([3103e40](https://github.com/hypersona-org/folio/commit/3103e403ad0cd466459e779908ef8735e70ab14e))
+* **docs:** keep typed words when another app changes the page ([#84](https://github.com/hypersona-org/folio/issues/84)) ([40bb04a](https://github.com/hypersona-org/folio/commit/40bb04a603c7954480d76dd44fda49a7746efba8))
+* **docs:** open Folio's own links in place and keep the last words ([#86](https://github.com/hypersona-org/folio/issues/86)) ([cd0458d](https://github.com/hypersona-org/folio/commit/cd0458dc95f50cea5aaae7fff9a601109b722baa))
+
 ## [1.3.3](https://github.com/hypersona-org/folio/compare/v1.3.2...v1.3.3) (2026-12-30)
 
 
