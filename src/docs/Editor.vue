@@ -12,12 +12,17 @@ import { clipboard } from '@milkdown/kit/plugin/clipboard'
 import { cursor } from '@milkdown/kit/plugin/cursor'
 import { BlockProvider, block, blockSpec } from '@milkdown/kit/plugin/block'
 import { computeDocDiff } from '@milkdown/kit/prose'
-import { TextSelection } from '@milkdown/kit/prose/state'
+import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state'
 import { CellSelection } from '@milkdown/kit/prose/tables'
 import { wrapIn } from '@milkdown/kit/prose/commands'
 import { calloutSchema, remarkCallouts } from './callout'
 import type { CalloutKind } from './callout'
 import { TABLE_ICONS } from './table'
+import { remarkToggles, toggleKeys, toggleSchema, toggleTitleSchema, toggleView, toggles } from './toggle'
+import { act, blockAt, holdsMore, kindAt, move } from './blocks'
+import type { BlockAction, TurnKind } from './blocks'
+import type { BlockMenuFor } from './BlockMenu.vue'
+import type { Part } from './PageOutline.vue'
 import { history, undoCommand } from '@milkdown/kit/plugin/history'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/kit/utils'
@@ -39,7 +44,7 @@ import { readable, track } from './track'
 import type { TypedOn } from './todolines'
 import { todoSource } from './todolines'
 import type { BlockKind, Format, Formatting } from './format'
-import { slashQuery } from './format'
+import { TURNS, slashQuery } from './format'
 
 /**
  * The free room the line with the caret keeps when the page scrolls along with the typing: over the review bar and the
@@ -97,6 +102,10 @@ const emit = defineEmits<{
   tick: [todo: string, done: boolean]
   /** The person opened the menu of a to-do line. */
   todoMenu: [todo: string, at: DOMRect]
+  /** The person asked for the menu of a block. */
+  blockMenu: [block: BlockMenuFor]
+  /** The headings of the page, when they changed. */
+  outline: [parts: Part[]]
 }>()
 
 const root = ref<HTMLElement>()
@@ -118,8 +127,8 @@ function blockOf(state: EditorState, pos: number): { from: number, to: number } 
 
 /**
  * The block handle (round v126): beside the block under the pointer, a + that adds a line below it and opens the slash
- * menu, and a grip that drags the block up or down (Milkdown's block plugin moves it). Not on a phone, which has no
- * pointer to rest on a block; there the slash menu and the phone row add blocks.
+ * menu, and a grip that drags the block up or down (Milkdown's block plugin moves it) and opens its menu. Not on a
+ * phone, which has no pointer to rest on a block; there the slash menu and the phone row do the same.
  */
 function blockHandle(ctx: import('@milkdown/kit/ctx').Ctx) {
   const handle = document.createElement('div')
@@ -131,9 +140,14 @@ function blockHandle(ctx: import('@milkdown/kit/ctx').Ctx) {
   add.setAttribute('aria-label', 'Add a block below')
   add.title = 'Add a block below'
   add.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>'
-  const grip = document.createElement('span')
+  const grip = document.createElement('button')
+  grip.type = 'button'
   grip.className = 'block-grip'
-  grip.title = 'Drag to move'
+  grip.setAttribute('aria-label', 'Move or change this block')
+  grip.setAttribute('aria-haspopup', 'menu')
+  grip.title = 'Drag to move, click for more'
+  // Both are for the pointer, which shows them: on the keyboard it is Cmd or Ctrl and /.
+  add.tabIndex = grip.tabIndex = -1
   grip.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>'
   handle.append(add, grip)
   const provider = new BlockProvider({ ctx, content: handle, getOffset: () => 6, getPlacement: () => 'left-start' })
@@ -148,7 +162,53 @@ function blockHandle(ctx: import('@milkdown/kit/ctx').Ctx) {
     v.dispatch(tr.setSelection(TextSelection.create(tr.doc, after + 2)).scrollIntoView())
     v.focus()
   })
+  grip.addEventListener('click', () => {
+    const { active } = provider
+    if (active !== null) askMenu(ctx.get(editorViewCtx), active.$pos.pos, grip.getBoundingClientRect())
+  })
   return { update: () => provider.update(), destroy: () => provider.destroy() }
+}
+
+/** Asks for the menu of the block that starts at `pos`, with what can be done with it. */
+function askMenu(v: EditorView, pos: number, at: DOMRect): void {
+  const { state } = v
+  const node = state.doc.nodeAt(pos)
+  if (node === null) return
+  const kind = kindAt(state.doc, pos)
+  const turns: TurnKind[] = kind === undefined ? [] : TURNS.map(each => each.kind).filter(each => each !== 'codeblock' || each === kind || !holdsMore(node))
+  emit('blockMenu', { pos, at, ...(kind === undefined ? {} : { kind }), turns, up: move(state, pos, 'up') !== undefined, down: move(state, pos, 'down') !== undefined })
+}
+
+/** Does what the menu of a block says, on the block at `pos` or the one the caret is in. Answers false when it cannot. */
+function onBlock(action: BlockAction, pos?: number): boolean {
+  const v = view()
+  if (v === undefined) return false
+  const at = pos ?? blockAt(v.state)
+  const tr = at === undefined ? undefined : act(v.state, at, action)
+  v.focus()
+  if (tr === undefined) return false
+  v.dispatch(tr)
+  return true
+}
+
+/** Goes to a heading of the page. */
+function goTo(pos: number): void {
+  const heading = view()?.nodeDOM(pos)
+  if (heading instanceof HTMLElement) heading.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+/** Tells the headings of the page, when they are not what they were. */
+let told = '[]'
+function tellOutline(doc: Node): void {
+  const parts: Part[] = []
+  doc.forEach((node, pos) => {
+    const text = node.type.name === 'heading' ? node.textContent.trim() : ''
+    if (text !== '') parts.push({ text, level: Number(node.attrs.level), pos })
+  })
+  const now = JSON.stringify(parts)
+  if (now === told) return
+  told = now
+  emit('outline', parts)
 }
 
 /** Blocks drawn while the editor was still being made, filled once it is there. */
@@ -530,6 +590,18 @@ const tracking = $prose(() => new Plugin<Tracked[]>({
         event.preventDefault()
         return true
       }
+      if ((event.metaKey || event.ctrlKey) && event.key === '/') {
+        const pos = blockAt(v.state)
+        const at = v.coordsAtPos(v.state.selection.from)
+        if (pos !== undefined) askMenu(v, pos, new DOMRect(at.left, at.top, 1, at.bottom - at.top))
+        event.preventDefault()
+        return true
+      }
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        onBlock(event.key === 'ArrowUp' ? 'up' : 'down')
+        event.preventDefault()
+        return true
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         linkAsked.value++
         event.preventDefault()
@@ -552,6 +624,7 @@ const watching = $prose(() => new Plugin({
   view: () => ({
     update: (v, before) => {
       if (!before.doc.eq(v.state.doc)) emit('words')
+      tellOutline(v.state.doc)
       if (!v.hasFocus()) {
         // The link field has the focus, or a save changed the page meanwhile: the controls stay as they are.
         if (inControls()) return
@@ -559,8 +632,9 @@ const watching = $prose(() => new Plugin({
         emit('slash', undefined)
         return
       }
-      // A row or column of a table is selected: its own menu shows, not the formatting bar.
-      emit('formatting', v.state.selection instanceof CellSelection ? undefined : formattingOf(v))
+      // A row or column of a table, or a whole block by its grip, is selected: its own menu shows, not the formatting bar.
+      const { selection } = v.state
+      emit('formatting', selection instanceof CellSelection || (selection instanceof NodeSelection && selection.node.isBlock) ? undefined : formattingOf(v))
       const { $from, empty } = v.state.selection
       const query = empty && $from.parent.type.name === 'paragraph' && $from.parentOffset === $from.parent.content.size ? slashQuery($from.parent.textContent) : undefined
       if (query === undefined) {
@@ -669,6 +743,13 @@ onMounted(async () => {
     .use(gfm)
     .use(remarkCallouts)
     .use(calloutSchema)
+    .use(remarkToggles)
+    .use(toggleTitleSchema)
+    .use(toggleSchema)
+    .use(toggleView)
+    .use(toggleKeys)
+    // A change an agent suggests is seen, also in a toggle that is closed.
+    .use(toggles(state => (key.getState(state) ?? []).map(t => t.blockAt ?? t.from)))
     .use(tableBlock)
     .use(clipboard)
     .use(block)
@@ -682,6 +763,7 @@ onMounted(async () => {
     .create()
   unfilled.splice(0).forEach(fill => fill())
   retrack()
+  tellOutline(view()!.state.doc)
   emit('ready')
 })
 
@@ -803,12 +885,13 @@ function format(what: Format | BlockKind, href?: string): void {
 
 /**
  * Puts in a block that is no kind of text: a table of three columns with a heading row and two rows (round v126), a
- * divider, or a callout around the line the caret is on.
+ * divider, or a callout or a toggle around the line the caret is on.
  */
-function insertBlock(what: 'table' | 'divider' | 'callout', kind: CalloutKind = 'note'): void {
+function insertBlock(what: 'table' | 'divider' | 'callout' | 'toggle', kind: CalloutKind = 'note'): void {
   if (editor === undefined) return
   if (what === 'table') editor.action(callCommand(insertTableCommand.key, { row: 3, col: 3 }))
   else if (what === 'divider') editor.action(callCommand(insertHrCommand.key))
+  else if (what === 'toggle') onBlock({ turn: 'toggle' })
   else {
     const v = view()
     const type = v?.state.schema.nodes.callout
@@ -1165,7 +1248,7 @@ function leaveLine() {
   if (v !== undefined && lineKey.getState(v.state)?.edited === true) v.dispatch(v.state.tr.setMeta(lineKey, 'blur'))
 }
 
-defineExpose({ insertBlock, setCallout, leaveLine, linkLine, forgetLine, addingLines, stillAdding, syncTodos, todoNames, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
+defineExpose({ onBlock, goTo, insertBlock, setCallout, leaveLine, linkLine, forgetLine, addingLines, stillAdding, syncTodos, todoNames, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
 </script>
 
 <template>

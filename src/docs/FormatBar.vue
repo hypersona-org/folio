@@ -24,6 +24,8 @@ const emit = defineEmits<{
   mention: [at: DOMRect]
   picture: []
   done: []
+  /** What the menu of a block does, on a phone, which has no grip beside a block. */
+  block: [action: 'copy' | 'up' | 'down' | 'delete']
   /** Back to the page without a change: the link field was closed. */
   back: []
 }>()
@@ -47,11 +49,18 @@ const MARKS: { what: Format, icon: 'bold' | 'italic' | 'strike' | 'code', name: 
   { what: 'code', icon: 'code', name: 'Code' },
 ]
 const LISTS: { what: BlockKind, icon: 'bullet' | 'ordered' | 'todo' | 'quote', name: string }[] = [
-  { what: 'bullet', icon: 'bullet', name: 'Bulleted list' },
+  { what: 'bullet', icon: 'bullet', name: 'List' },
   { what: 'ordered', icon: 'ordered', name: 'Numbered list' },
-  { what: 'todo', icon: 'todo', name: 'To-do list' },
+  { what: 'todo', icon: 'todo', name: 'Checklist' },
   { what: 'quote', icon: 'quote', name: 'Quote' },
 ]
+/** What the phone does with the block the caret is in. Up and down leave the menu open, to go on. */
+const MINE = [
+  { action: 'copy', icon: 'copy', name: 'Duplicate' },
+  { action: 'up', icon: 'up', name: 'Move up' },
+  { action: 'down', icon: 'down', name: 'Move down' },
+  { action: 'delete', icon: 'trash', name: 'Delete' },
+] as const
 /** The link's address as the card shows it: without the scheme, which the Open key makes plain anyway. */
 const shown = computed(() => (props.state.href ?? '').replace(/^(https?:\/\/|mailto:)/, '').replace(/\/$/, ''))
 const showCard = computed(() => props.card === true && !props.phone && !linking.value)
@@ -76,6 +85,8 @@ const place = computed(() => {
  * on some phones (iOS Safari among them), so a distance measured from it put the row behind the keyboard.
  */
 const above = ref<number>()
+/** The menu over the phone row ends under the phone bar and scrolls: with the keyboard up it is higher than the page. */
+const room = computed(() => props.phone && above.value !== undefined ? { maxHeight: `${Math.max(160, above.value - 62)}px` } : undefined)
 /**
  * The keyboard is up: the visible area ends well above the bottom of the layout viewport. The row then sits on the
  * keyboard and leaves out the room it keeps for the home indicator at the foot of the screen, which iOS still reports
@@ -240,14 +251,22 @@ function mention(event: MouseEvent) {
       <button type="button" class="format-key bold" aria-label="Bold" :aria-pressed="has('strong')" @mousedown.prevent @click="emit('format', 'strong')">B</button>
       <button type="button" class="format-key italic" aria-label="Italic" :aria-pressed="has('emphasis')" @mousedown.prevent @click="emit('format', 'emphasis')">I</button>
       <button type="button" class="format-key strike" aria-label="Strikethrough" :aria-pressed="has('strike')" @mousedown.prevent @click="emit('format', 'strike')">S</button>
-      <button type="button" class="format-key" aria-label="Bulleted list" :aria-pressed="state.block === 'bullet'" @mousedown.prevent @click="emit('format', 'bullet')">•</button>
-      <button type="button" class="format-key" aria-label="To-do list" :aria-pressed="state.block === 'todo'" @mousedown.prevent @click="emit('format', 'todo')"><span class="box" aria-hidden="true" /></button>
+      <button type="button" class="format-key" aria-label="List" :aria-pressed="state.block === 'bullet'" @mousedown.prevent @click="emit('format', 'bullet')">•</button>
+      <button type="button" class="format-key" aria-label="Checklist" :aria-pressed="state.block === 'todo'" @mousedown.prevent @click="emit('format', 'todo')"><span class="box" aria-hidden="true" /></button>
       <button type="button" class="format-key mention-key" aria-label="Mention a person" @mousedown.prevent @click="mention">@</button>
       <button type="button" class="format-key" aria-label="Picture" @mousedown.prevent @click="emit('picture')"><span class="pic" aria-hidden="true" /></button>
       <button type="button" class="format-key" aria-label="Hide the keyboard" @mousedown.prevent @click="emit('done')">⌄</button>
     </template>
 
-    <div v-if="menu" class="text-menu-list" role="menu" aria-label="Turn into">
+    <div v-if="menu" class="text-menu-list" role="menu" aria-label="Turn into" :style="room">
+      <template v-if="phone">
+        <p class="format-label">
+          This block
+        </p>
+        <div class="text-menu-marks">
+          <button v-for="each in MINE" :key="each.action" type="button" class="format-key" :aria-label="each.name" @mousedown.prevent @click="menu = each.action === 'up' || each.action === 'down'; emit('block', each.action)"><BarIcon :name="each.icon" :size="18" /></button>
+        </div>
+      </template>
       <p class="format-label">
         Turn into
       </p>

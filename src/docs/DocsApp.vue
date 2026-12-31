@@ -23,6 +23,11 @@ import IconPicker from './IconPicker.vue'
 import { ownCover } from './covers'
 import type { Formatting, SlashItem } from './format'
 import { slashMatches } from './format'
+import BlockMenu from './BlockMenu.vue'
+import type { BlockMenuFor } from './BlockMenu.vue'
+import type { BlockAction } from './blocks'
+import PageOutline from './PageOutline.vue'
+import type { Part } from './PageOutline.vue'
 import { dueTag, linkedLists, listTitle, sortMentions, dueTodos } from './links'
 import FolioShell from '@/suite/FolioShell.vue'
 import PageList from './PageList.vue'
@@ -173,6 +178,9 @@ const formatting = shallowRef<Formatting>()
 /** The `/` line the slash menu belongs to, and whether the person closed the menu with Esc on it. */
 const slash = shallowRef<{ rect: DOMRect, query: string }>()
 const slashClosed = ref(false)
+/** The block whose menu is open, and the headings of the page. */
+const blockMenu = shallowRef<BlockMenuFor>()
+const outline = shallowRef<Part[]>([])
 const slashPressed = shallowRef<{ key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape', n: number }>()
 const slashOpen = computed(() => slash.value !== undefined && !slashClosed.value && slashMatches(slash.value.query).length > 0)
 /** Phones get one row of controls above the keyboard instead of a bar over the selection (frame 467:8946). */
@@ -199,6 +207,16 @@ function onSlash(at: { rect: DOMRect, query: string } | undefined) {
 function onSlashKey(key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape') {
   slashPressed.value = { key, n: (slashPressed.value?.n ?? 0) + 1 }
 }
+
+/** Does what the menu of a block says. A block that is deleted can come back from the note, as a phone has no Undo key. */
+function onBlock(action: BlockAction, pos?: number) {
+  blockMenu.value = undefined
+  if (editor.value?.onBlock(action, pos) !== true || action !== 'delete') return
+  unblocked = editor.value.text()
+  showToast({ text: 'Deleted this block', action: 'Undo', run: () => editor.value?.undo() })
+}
+/** The page right after a block was deleted: Undo in the note is for that, not for what is typed later. */
+let unblocked: string | undefined
 
 /** Runs what the person picked in the slash menu, on the line the `/` was typed on. */
 function pickSlash(item: SlashItem) {
@@ -348,6 +366,10 @@ let pending: string | undefined
 let reconciled: string | undefined
 /** Saves a little after the person stops typing. Opening a page never saves. */
 function changed(markdown: string) {
+  if (unblocked !== undefined && markdown !== unblocked) {
+    unblocked = undefined
+    if (toast.value?.text === 'Deleted this block') endToast()
+  }
   pending = markdown
   typing.value = true
   wrote.value = true
@@ -1557,6 +1579,8 @@ watch(() => state.suggestions, (list) => {
             @select="review"
             @stale="list => { stale.clear(); list.forEach(s => stale.add(keyOf(s))) }"
             @mention="at => (picker = at)"
+            @block-menu="block => (blockMenu = block)"
+            @outline="parts => (outline = parts)"
           />
           <ul v-if="linkedTodos.length > 0" class="linked-todos" aria-label="Linked to-dos">
             <li v-for="todo in linkedTodos" :key="todo.id">
@@ -1637,6 +1661,7 @@ watch(() => state.suggestions, (list) => {
       @mention="at => (picker = at)"
       @picture="addingPicture = true"
       @done="editor?.blur()"
+      @block="action => onBlock(action)"
       @back="asked(); editor?.focus()"
     />
     <SlashMenu
@@ -1647,6 +1672,8 @@ watch(() => state.suggestions, (list) => {
       @pick="pickSlash"
       @close="slashClosed = true; editor?.focus()"
     />
+    <BlockMenu v-if="blockMenu" :block="blockMenu" @act="action => onBlock(action, blockMenu?.pos)" @close="blockMenu = undefined; editor?.focus()" />
+    <PageOutline v-if="page && !narrowShell" :parts="outline" @go="pos => editor?.goTo(pos)" />
     <div v-if="lineMenu" class="line-menu-scrim" @click="lineMenu = undefined" />
     <div
       v-if="lineMenu"
@@ -1679,10 +1706,11 @@ watch(() => state.suggestions, (list) => {
     <PeoplePicker v-if="picker" :people="state.people" :at="picker" @pick="mention" @close="picker = undefined" />
 
     <template #note>
+      <!-- A press keeps the caret in the page: without it the formatting row goes, and the note moves away under the finger. -->
       <p v-if="toast" class="switch-note move-note docs-toast" :class="{ raised: showReview || (phone && formatting !== undefined) }" role="status">
         <span>{{ toast.text }}</span>
         <a v-if="toast.href" :href="toast.href" class="toast-action" @click="toast = undefined">{{ toast.action }}</a>
-        <button v-else type="button" class="toast-action" @click="toast.run?.(); toast = undefined">
+        <button v-else type="button" class="toast-action" @mousedown.prevent @click="toast.run?.(); toast = undefined">
           {{ toast.action }}
         </button>
       </p>

@@ -250,17 +250,15 @@ a.format-key { text-decoration: none; font-size: 13px; }
 .text-menu-name { flex: 1; }
 .text-menu-check { color: var(--f-agent); font-weight: 600; }
 .text-menu-marks { display: flex; gap: 4px; padding: 0 4px 4px; }
-.slash-menu { position: fixed; z-index: 22; width: 320px; max-height: min(480px, calc(100vh - 16px)); overflow-y: auto; background: var(--f2-card); border: 1px solid var(--f-line); border-radius: 12px; box-shadow: var(--f2-raise); padding: 6px; font: 400 14px/18px 'Inter Variable', system-ui, sans-serif; color: var(--f-text); }
-.slash-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 8px; border: 0; background: none; border-radius: 8px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.slash-menu { position: fixed; z-index: 22; width: 312px; max-height: min(364px, calc(100vh - 16px)); overflow-y: auto; background: var(--f2-card); border: 1px solid var(--f-line); border-radius: 14px; box-shadow: var(--f2-raise); padding: 6px; font: 400 14px/1.35 var(--f2-ui, 'Inter Variable', sans-serif); color: var(--f-ink); }
+.slash-menu .format-label { margin: 0; padding: 9px 10px 5px; font: 600 13px/18px var(--f2-ui, 'Inter Variable', sans-serif); letter-spacing: 0; text-transform: none; color: var(--f-faint); }
+.slash-item { display: flex; align-items: center; gap: 13px; width: 100%; padding: 7px 10px; border: 0; background: none; border-radius: 9px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .slash-item.current { background: var(--f-hover); }
-.slash-glyph { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--f-line); border-radius: 7px; background: var(--f2-card); font-size: 12px; font-weight: 700; flex: none; }
-.slash-item.slash-mention .slash-glyph { background: var(--f-orange-bg); color: var(--f2-orange-text); border-color: transparent; }
-.slash-item.slash-picture .slash-glyph { background: var(--f-green-bg); color: var(--f2-green-text); border-color: transparent; }
-.slash-item.slash-todos .slash-glyph { background: var(--f-agent-bg); color: var(--f-agent); border-color: transparent; }
+.slash-glyph { flex: none; color: var(--f-muted); }
+.slash-item:is(.slash-mention, .slash-picture, .slash-todos) .slash-glyph { color: var(--f-agent); }
 .slash-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.slash-name { font-size: 14px; }
-.slash-hint { font-size: 12px; color: var(--f-muted); }
-.slash-md { font: 400 12px/1 ui-monospace, Menlo, monospace; color: var(--f-faint); background: none; }
+.slash-name { font-size: 14.5px; font-weight: 500; }
+.slash-hint { font-size: 12.5px; color: var(--f-muted); }
 .page-editor .slash-placeholder { color: var(--f-faint); pointer-events: none; margin-left: 4px; }
 .format-bar.phone { left: 0; right: 0; border-radius: 0; border-width: 1px 0 0; box-shadow: none; background: var(--f-side); justify-content: space-between; padding: 6px 10px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
 .format-bar.phone.over-keys { padding-bottom: 6px; }
@@ -269,7 +267,7 @@ a.format-key { text-decoration: none; font-size: 13px; }
 .format-bar.phone .format-link { flex: 1; flex-wrap: nowrap; }
 .format-bar.phone .format-link-box { flex: 1; width: auto; height: 36px; }
 .format-bar.phone .format-link-field { font-size: 16px; }
-.format-bar.phone .text-menu-list { top: auto; bottom: calc(100% + 6px); left: 8px; right: 8px; width: auto; }
+.format-bar.phone .text-menu-list { top: auto; bottom: calc(100% + 6px); left: 8px; right: 8px; width: auto; max-height: calc(100vh - 110px); overflow-y: auto; overscroll-behavior: contain; }
 .format-bar.phone .text-menu-item { padding: 8px; font-size: 16px; }
 @media (max-width: 760px) {
   /* Room under the page for the review bar, and the row above the keyboard. */
@@ -385,7 +383,7 @@ a.format-key { text-decoration: none; font-size: 13px; }
 .page-editor .callout-caution { --c: var(--f2-red-text); --c-bg: var(--f2-red-bg); }
 .page-editor .callout-caution::before { content: '×'; }
 
-/* The block handle (round v126): + and a grip beside the block under the pointer; wide screens only. */
+/* The block handle (round v126): + and a grip beside the block under the pointer; wide screens only. Its menu: round v326, 1.4. */
 .block-handle { position: absolute; z-index: 5; display: flex; align-items: center; gap: 0; color: var(--f-faint); transition: opacity .12s; }
 .block-handle[data-show='false'] { opacity: 0; pointer-events: none; }
 .block-handle button, .block-handle .block-grip { display: grid; place-items: center; width: 22px; height: 24px; border: 0; border-radius: 5px; background: none; color: inherit; cursor: pointer; }
@@ -393,6 +391,49 @@ a.format-key { text-decoration: none; font-size: 13px; }
 .block-handle button:hover, .block-handle .block-grip:hover { background: var(--f-hover); color: var(--f-muted); }
 .page-editor .ProseMirror .ProseMirror-dropcursor, .ProseMirror-dropcursor { background: var(--f-agent); }
 @media (max-width: 760px) { .block-handle { display: none; } }
+.block-menu-scrim { position: fixed; inset: 0; z-index: 29; }
+.block-menu { position: fixed; z-index: 30; width: 240px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 6px; border: 1px solid var(--f-line); border-radius: 14px; background: var(--f2-card); box-shadow: var(--f2-raise); font: 500 14.5px/1.35 var(--f2-ui, 'Inter Variable', sans-serif); color: var(--f-ink); }
+.block-menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.block-menu-item:hover, .block-menu-item:focus { background: var(--f-hover); outline: none; }
+.block-menu-item:focus-visible { outline: 2px solid var(--f-agent); outline-offset: -2px; }
+.block-menu-item:disabled { color: var(--f-faint); background: none; cursor: default; opacity: .6; }
+.block-menu-item .bar-icon { flex: none; color: var(--f-muted); }
+.block-menu-item span { flex: 1; }
+.block-menu-item kbd { font: 400 12px/1 var(--f2-ui, 'Inter Variable', sans-serif); color: var(--f-faint); }
+.block-menu-item.back { color: var(--f-muted); font-size: 13px; }
+.block-menu-item .to-left { transform: rotate(90deg); }
+.block-menu-item .to-right { transform: rotate(-90deg); }
+
+/* A block that is held by its grip is tinted as a whole, not its words. */
+.page-editor .ProseMirror-hideselection *::selection { background: transparent; }
+.page-editor .ProseMirror-selectednode:not(hr, img, span) { border-radius: 6px; background: var(--f-agent-bg); box-shadow: 0 0 0 4px var(--f-agent-bg); }
+
+/* A toggle: an arrow, a name, and what is inside when it is open. */
+.page-editor .toggle { position: relative; padding-left: 28px; margin: 0 0 12px; }
+.page-editor .toggle-arrow { position: absolute; left: 0; top: 1px; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 7px; background: none; color: var(--f-ink); cursor: pointer; }
+.page-editor .toggle-arrow::before { content: ''; border: 5px solid transparent; border-left: 8px solid currentColor; margin-left: 6px; transition: transform .14s; transform-origin: 3px 50%; }
+.page-editor .toggle.open > .toggle-arrow::before { transform: rotate(90deg); }
+.page-editor .toggle-arrow:hover { background: var(--f-hover); }
+.page-editor .toggle-content > summary { display: block; font-weight: 600; list-style: none; }
+.page-editor .toggle-content > summary:has(> br:only-child)::before { content: 'Name of this toggle'; float: left; height: 0; color: var(--f-faint); pointer-events: none; }
+.page-editor .toggle-content > summary + * { margin-top: 8px; }
+.page-editor .toggle-content > :last-child { margin-bottom: 0; }
+.page-editor .toggle:not(.open) > .toggle-content > :not(summary) { display: none; }
+@media (prefers-reduced-motion: reduce) { .page-editor .toggle-arrow::before { transition: none; } }
+
+/* The parts of a page (round v326, 1.4): a line for each heading, and their names under the pointer. */
+.page-outline { position: fixed; right: 14px; top: 50%; z-index: 8; display: flex; flex-direction: column; max-width: 260px; max-height: 70vh; padding: 8px 6px; overflow: hidden; border: 1px solid transparent; border-radius: 14px; transform: translateY(-50%); font: 400 13.5px/1.3 var(--f2-ui, 'Inter Variable', sans-serif); }
+.page-outline button { display: flex; align-items: center; justify-content: flex-end; min-height: 14px; padding: 0 4px; border: 0; border-radius: 7px; background: none; color: var(--f-muted); font: inherit; cursor: pointer; }
+.page-outline i { flex: none; width: 18px; height: 2px; border-radius: 2px; background: var(--f-faint); opacity: .55; }
+.page-outline .level-3 i { width: 11px; }
+.page-outline span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.page-outline:is(:hover, :focus-within) { background: var(--f2-card); border-color: var(--f-line); box-shadow: var(--f2-raise); overflow-y: auto; }
+.page-outline:is(:hover, :focus-within) button { justify-content: flex-start; min-height: 30px; padding: 0 10px; text-align: left; }
+.page-outline:is(:hover, :focus-within) .level-3 { padding-left: 24px; }
+.page-outline:is(:hover, :focus-within) span { position: static; width: auto; height: auto; clip-path: none; text-overflow: ellipsis; }
+.page-outline:is(:hover, :focus-within) i { display: none; }
+.page-outline button:hover { background: var(--f-hover); color: var(--f-ink); }
+@media (max-width: 1180px) { .page-outline { display: none; } }
 
 /* Round v128: Lucide icons in place of drawn shapes. Drawn as masks in the current colour, so they follow the text
    colour and the theme; data: images are allowed by the page's img-src. Lucide is ISC licensed. */

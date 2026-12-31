@@ -25,11 +25,12 @@ describe('slash filter', () => {
     expect(slashQuery(`/${'x'.repeat(30)}`)).toBeUndefined()
   })
 
-  it('matches the start of a word in the name or the hint, in menu order', () => {
+  it('matches the start of a word in the name, the hint or the other words for it, in menu order', () => {
     expect(slashMatches('').map(i => i.id)).toEqual(SLASH_ITEMS.map(i => i.id))
-    expect(slashMatches('head').map(i => i.id)).toEqual(['h1', 'h2'])
+    expect(slashMatches('head').map(i => i.id)).toEqual(['h2', 'h3'])
+    expect(slashMatches('to-do').map(i => i.id)).toEqual(['todo', 'todos'])
     expect(slashMatches('pic').map(i => i.id)).toEqual(['picture'])
-    expect(slashMatches('list').map(i => i.id)).toEqual(['bullet', 'todo'])
+    expect(slashMatches('list').map(i => i.id)).toEqual(['bullet', 'ordered', 'todos'])
     expect(slashMatches('zz')).toEqual([])
   })
 })
@@ -51,12 +52,12 @@ describe('link address', () => {
 describe('formatting bar', () => {
   it('shows the marks the selection has and asks for the format a button names', async () => {
     wrapper = mount(FormatBar, { props: { state: selected({ marks: ['strong'], block: 'h2' }), phone: false }, attachTo: document.body })
-    expect(wrapper.find('.text-menu').text()).toContain('Heading 2')
+    expect(wrapper.find('.text-menu').text()).toBe('Heading')
     expect(wrapper.find('[aria-label=Bold]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.find('[aria-label=Italic]').attributes('aria-pressed')).toBe('false')
     await wrapper.find('[aria-label=Italic]').trigger('click')
     await wrapper.find('[aria-label=Strikethrough]').trigger('click')
-    await wrapper.find('[aria-label="To-do list"]').trigger('click')
+    await wrapper.find('[aria-label=Checklist]').trigger('click')
     expect(wrapper.emitted('format')).toEqual([['emphasis'], ['strike'], ['todo']])
   })
 
@@ -64,7 +65,7 @@ describe('formatting bar', () => {
     wrapper = mount(FormatBar, { props: { state: selected(), phone: false }, attachTo: document.body })
     await wrapper.find('.text-menu').trigger('click')
     const items = wrapper.findAll('.text-menu-item')
-    expect(items.map(i => i.find('.text-menu-name').text())).toEqual(['Text', 'Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'To-do list', 'Quote', 'Code'])
+    expect(items.map(i => i.find('.text-menu-name').text())).toEqual(['Text', 'Large heading', 'Heading', 'Small heading', 'List', 'Numbered list', 'Checklist', 'Quote', 'Code'])
     expect(items[0]!.attributes('aria-checked')).toBe('true')
     await items[3]!.trigger('click')
     expect(wrapper.emitted('format')).toEqual([['h3']])
@@ -105,13 +106,24 @@ describe('formatting bar', () => {
   it('on a phone shows one row with style, marks, lists, a mention, a picture and the keyboard key', async () => {
     wrapper = mount(FormatBar, { props: { state: selected({ empty: true }), phone: true }, attachTo: document.body })
     expect(wrapper.classes()).toContain('phone')
-    expect(wrapper.findAll('.format-key').map(k => k.attributes('aria-label'))).toEqual(['Text style', 'Bold', 'Italic', 'Strikethrough', 'Bulleted list', 'To-do list', 'Mention a person', 'Picture', 'Hide the keyboard'])
+    expect(wrapper.findAll('.format-key').map(k => k.attributes('aria-label'))).toEqual(['Text style', 'Bold', 'Italic', 'Strikethrough', 'List', 'Checklist', 'Mention a person', 'Picture', 'Hide the keyboard'])
     await wrapper.find('[aria-label=Picture]').trigger('click')
     await wrapper.find('[aria-label="Hide the keyboard"]').trigger('click')
     await wrapper.find('[aria-label="Mention a person"]').trigger('click')
     expect(wrapper.emitted('picture')).toHaveLength(1)
     expect(wrapper.emitted('done')).toHaveLength(1)
     expect(wrapper.emitted('mention')).toHaveLength(1)
+  })
+
+  it('on a phone does with the block the caret is in what the menu beside a block does on a computer', async () => {
+    wrapper = mount(FormatBar, { props: { state: selected({ empty: true }), phone: true }, attachTo: document.body })
+    await wrapper.find('[aria-label="Text style"]').trigger('click')
+    // Up and down can be pressed again; a copy or a delete is done.
+    await wrapper.find('[aria-label="Move up"]').trigger('click')
+    await wrapper.find('[aria-label="Move up"]').trigger('click')
+    await wrapper.find('[aria-label="Delete"]').trigger('click')
+    expect(wrapper.emitted('block')).toEqual([['up'], ['up'], ['delete']])
+    expect(wrapper.find('.text-menu-list').exists()).toBe(false)
   })
 
   it('on a phone sits at the bottom of the visible area, above the keyboard, also when innerHeight shrinks with it', async () => {
@@ -127,6 +139,9 @@ describe('formatting bar', () => {
       viewport.dispatchEvent(new Event('resize'))
       await nextTick()
       expect((wrapper.element as HTMLElement).style.top).toBe('472px')
+      // The menu over the row stays under the phone bar.
+      await wrapper.find('[aria-label="Text style"]').trigger('click')
+      expect((wrapper.find('.text-menu-list').element as HTMLElement).style.maxHeight).toBe('410px')
       viewport.height = 844
       viewport.offsetTop = 0
       viewport.dispatchEvent(new Event('resize'))
@@ -167,21 +182,33 @@ describe('formatting bar', () => {
 describe('slash menu', () => {
   const at = new DOMRect(344, 836, 1, 20)
 
-  it('groups the basic blocks, with Table, Callout and Divider of round v126, and what comes from Hypersona', () => {
+  it('lists the blocks to write with in the words of round v326, then what comes from Hypersona', () => {
     wrapper = mount(SlashMenu, { props: { at, query: '' } })
-    expect(wrapper.findAll('.format-label').map(l => l.text())).toEqual(['Basic blocks', 'From your Hypersona'])
-    expect(wrapper.findAll('.slash-name').map(n => n.text())).toEqual(['Heading 1', 'Heading 2', 'Bulleted list', 'To-do list', 'Quote', 'Code', 'Table', 'Callout', 'Divider', 'Mention a person', 'Picture', 'Link to-dos'])
+    expect(wrapper.findAll('.format-label').map(l => l.text())).toEqual(['Write', 'From your Hypersona'])
+    expect(wrapper.findAll('.slash-name').map(n => n.text())).toEqual(['Heading', 'Small heading', 'List', 'Numbered list', 'Checklist', 'Callout', 'Toggle', 'Quote', 'Simple table', 'Code', 'Divider', 'Mention a person', 'Picture', 'Link to-dos'])
     expect(wrapper.find('.slash-item').classes()).toContain('current')
+  })
+
+  it('opens under the line when there is room, so the text above stays in view', async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300)
+    try {
+      wrapper = mount(SlashMenu, { props: { at: new DOMRect(344, 400, 1, 20), query: '' }, attachTo: document.body })
+      await nextTick()
+      expect((wrapper.element as HTMLElement).style.top).toBe('428px')
+    }
+    finally {
+      tall.mockRestore()
+    }
   })
 
   it('moves with the arrow keys, wraps around, and picks with Enter', async () => {
     wrapper = mount(SlashMenu, { props: { at, query: 'head' } })
     await wrapper.setProps({ pressed: { key: 'ArrowUp', n: 1 } })
-    expect(wrapper.find('.slash-item.current .slash-name').text()).toBe('Heading 2')
+    expect(wrapper.find('.slash-item.current .slash-name').text()).toBe('Small heading')
     await wrapper.setProps({ pressed: { key: 'ArrowDown', n: 2 } })
     await wrapper.setProps({ pressed: { key: 'ArrowDown', n: 3 } })
     await wrapper.setProps({ pressed: { key: 'Enter', n: 4 } })
-    expect(wrapper.emitted('pick')![0]![0]).toMatchObject({ id: 'h2' })
+    expect(wrapper.emitted('pick')![0]![0]).toMatchObject({ id: 'h3' })
     await wrapper.setProps({ pressed: { key: 'Escape', n: 5 } })
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
@@ -208,12 +235,12 @@ describe('slash menu', () => {
       // Under the phone bar and over the line, which stays in view.
       expect(style.top).toBe('56px')
       expect(style.maxHeight).toBe('174px')
-      // With the keyboard down it fits over the line.
+      // With the keyboard down it fits over the line, and not under it.
       viewport.height = 844
       await wrapper.setProps({ at: new DOMRect(20, 600, 1, 26) })
       viewport.dispatchEvent(new Event('resize'))
       await nextTick()
-      expect(style.top).toBe('122px')
+      expect(style.top).toBe('228px')
       expect(style.maxHeight).toBe('')
     }
     finally {
