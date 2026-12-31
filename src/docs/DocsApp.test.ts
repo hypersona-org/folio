@@ -3,6 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
+import { createClient } from '@hypersona-org/sdk'
+import { basesKey } from './bases'
+import { Library } from './library'
+import { SideList } from '@/suite/side'
 import { garden } from './test/garden'
 import Editor from './Editor.vue'
 import { TASKS_HOME, TODO } from './vocab'
@@ -770,6 +774,41 @@ describe('Folio Docs', () => {
       expect(server.body(shed)).toBe('# Shed checklist\n\n- [ ] Measure the roof\n')
     })
 
+    it.each([['the sidebar of another part', 'side'], ['Home', 'home']])('merges what was written offline in several saves when %s sent the page', async (_who, who) => {
+      const { server, plan } = await start()
+      server.offline = true
+      network.online = false
+      caretAfter('Buy string')
+      type(' and twelve canes')
+      await until(() => wrapper!.find('.save-state').text() === 'Saved on this device')
+      type(' of bamboo')
+      for (let i = 0; i < 20; i++) await settle()
+      wrapper!.unmount()
+      await settle()
+
+      server.change(plan, { body: PAGE.replace('Call Jonas.', 'Call Jonas on Friday.') })
+      server.offline = false
+      network = new Network()
+      const client = createClient({ base: BASE, persona: PERSONA, fetch: server.fetch })
+      const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery: 0 }
+      const other = who === 'side' ? new SideList(client, { sync }) : new Library(client, { sync })
+      if (other instanceof SideList) other.start()
+      else await other.open()
+      await until(() => window.localStorage.getItem(basesKey(PERSONA))?.includes('of bamboo') === true)
+      // Until nothing waits any more: otherwise Docs would send the page itself, and hear of the clash.
+      await until(() => ![...device.outbox.values.keys()].some(key => key.includes('tx:')))
+      await settle()
+      other.close()
+      expect(server.body(plan)).not.toContain('bamboo')
+
+      await openAgain(server.fetch, plan, '.ProseMirror')
+      await until(() => server.body(plan).includes('bamboo'))
+      expect(server.body(plan).split('\n---\n')[1]).toBe('# Beds\n\nThe shed roof waits.\n\nBuy string and twelve canes of bamboo.\n\nCall Jonas on Friday.\n\nAll of it before March.\n')
+      expect(text()).toContain('Call Jonas on Friday.')
+      expect(wrapper!.text()).not.toContain('Add the other text')
+      await until(() => window.localStorage.getItem(basesKey(PERSONA)) === null)
+    })
+
     it('leaves the words on the page when Hypersona refuses to store them', async () => {
       const { server, plan } = await start()
       refusePage = plan
@@ -1043,12 +1082,28 @@ describe('Folio Docs', () => {
     await bar.find('.more [aria-label=More]').trigger('click')
     await bar.find('.docs-phone-back').trigger('click')
     expect(page.find('.folio').classes()).toContain('phone-side')
-    expect(page.findAll('.folio-apps .folio-nav-name').map(a => a.text())).toEqual(['Tasks', 'Docs', 'Slides', 'Memories'])
+    expect(page.findAll('.folio-apps .folio-nav-name').map(a => a.text())).toEqual(['Home', 'To-dos', 'Slides', 'Memories'])
     const other = page.findAll('.page-link').find(b => b.text() === 'Shed checklist')!
     await other.trigger('click')
     await settle()
     expect(page.find('.folio').classes()).toContain('phone-main')
     expect(page.find('.page-title').text()).toBe('Shed checklist')
+  })
+
+  it('asks for the name of a new page when Home or another part sent the person for one, and Home then knows the page', async () => {
+    const story = garden()
+    window.location.hash = 'new'
+    network = new Network()
+    device = { store: new MemoryStore(), outbox: new MemoryStore() }
+    const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery: 0 }
+    wrapper = mount(docsHarness(story.server.fetch, sync).Harness, { attachTo: document.body })
+    for (let i = 0; i < 100 && !wrapper.find('.page-link').exists(); i++) await settle()
+    await wrapper.get('.side-input').setValue('Seeds to order')
+    await wrapper.get('.side-form').trigger('submit')
+    await settle()
+    expect(wrapper.get('.page-title').text()).toBe('Seeds to order')
+    const made = [...story.server.resources].find(([iri]) => story.server.body(`${iri}/meta`)?.includes('Seeds to order'))![0]
+    await vi.waitFor(() => expect(JSON.parse(window.localStorage.getItem('folio.recent.home') ?? '[]')[0]).toBe(made))
   })
 
   describe('deleting a page', () => {

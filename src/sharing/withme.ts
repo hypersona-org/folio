@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import type { Client, Member, OAuthSession, SharedThing, SharedWithMe } from '@hypersona-org/sdk'
 import { LwsError, OAuthError, bearerFetch, createClient } from '@hypersona-org/sdk'
-import type { Page } from '@/docs/library'
+import type { Page } from '@/docs/pages'
 import type { LinkedTodo } from '@/docs/links'
 import { shownTitle } from '@/docs/details'
 import { parse } from '@/docs/frontmatter'

@@ -2,9 +2,9 @@
 
 .app.folio-part {
   --f2-bg: #fff;
-  --f2-side: #f7f7f5;
+  --f2-side: #f8f7f5;
   --f2-line: #e9e9e7;
-  --f2-hover: #efefec;
+  --f2-hover: #efeeea;
   --f2-text: #37352f;
   --f2-muted: #5f5e5a;
   --f2-faint: #6f6d68;
@@ -39,8 +39,13 @@
 }
 
 .folio {
+  /* What the sidebar takes at the left and, on a phone, the bar at the bottom: what lies over the page keeps clear. */
+  --side: 260px;
+  --side-edge: 10px;
+  --bar: 0px;
+
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: var(--side) minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
 }
@@ -50,27 +55,97 @@
   flex-direction: column;
   gap: 1px;
   min-height: 0;
-  overflow-y: auto;
-  padding: 20px 8px 10px;
-  border-right: 1px solid var(--f2-line);
+  overflow: hidden auto;
+  padding: 14px var(--side-edge);
   background: var(--f2-side);
+  white-space: nowrap;
+}
+
+/* The places and the pages scroll. The name stays above them and the persona below, however many pages there are. */
+.folio-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 120px;
+  margin: 0 calc(-1 * var(--side-edge)) 6px;
+  overflow: hidden auto;
+  padding: 0 var(--side-edge);
+}
+
+/* On a wide screen the sidebar can be put away; the top bar then holds the button that brings it back. */
+.folio-tabs,
+.folio-away {
+  display: none;
 }
 
 .folio-brand {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 6px 0 14px 6px;
+  align-items: center;
+  padding: 2px 4px 14px 8px;
 }
 
 .folio-wordmark {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   color: var(--f2-text);
-  font: 800 32px/38px var(--f2-display);
-  font-variation-settings: 'opsz' 96;
-  letter-spacing: -1.6px;
+  font: 800 25px/30px var(--f2-display);
+  letter-spacing: -0.05em;
+}
+
+.folio .folio-tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--f2-muted);
+}
+
+.folio .folio-tool:hover {
+  background: var(--f2-hover);
+}
+
+.folio .folio-top .folio-unfold {
+  margin-left: -8px;
+}
+
+.folio-nav kbd,
+.home-search kbd {
+  flex: none;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--f2-hover);
+  color: var(--f2-muted);
+  font: 500 12px/20px var(--f2-ui);
+}
+
+.folio-due {
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--f2-red-bg);
+  color: var(--f2-red-text);
+  font: 600 12px/20px var(--f2-ui);
+  text-align: center;
+}
+
+/* What a part keeps, under its place. */
+.folio-own {
+  margin: 1px 0 6px;
+  padding-left: 18px;
+}
+
+.folio-emoji {
+  flex: none;
+  width: 18px;
+  font-size: 16px;
+  line-height: 20px;
+  text-align: center;
 }
 
 .persona-switch-wrap {
@@ -82,29 +157,32 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--f2-line);
+  padding: 7px 8px;
   border-radius: 10px;
-  background: var(--f2-bg);
+}
+
+.folio .persona-switch:hover {
+  background: var(--f2-hover);
 }
 
 .persona-switch-picture {
   display: grid;
   flex: none;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  background: var(--f2-text);
-  color: var(--f2-bg);
-  font: 600 12px/17px var(--f2-ui);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--f2-blue-bg);
+  color: var(--f2-blue);
+  font: 650 12px/17px var(--f2-ui);
 }
 
 .persona-switch-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font: 600 13px/20px var(--f2-ui);
+  font: 600 14px/20px var(--f2-ui);
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -123,11 +201,27 @@
 }
 
 .folio-label {
-  padding: 16px 8px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 20px 4px 4px 9px;
   color: var(--f2-faint);
-  font: 600 11px/17px var(--f2-ui);
-  letter-spacing: 0.88px;
-  text-transform: uppercase;
+  font: 600 13px/20px var(--f2-ui);
+}
+
+.folio-label > a:first-child {
+  color: inherit;
+  text-decoration: none;
+}
+
+.folio-label > a:first-child:hover {
+  color: var(--f2-text);
+}
+
+.folio .folio-label .folio-tool {
+  width: 26px;
+  height: 24px;
 }
 
 .folio-apps,
@@ -140,26 +234,28 @@
 .folio-nav {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 5px 8px;
-  border-radius: 6px;
+  min-height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
   color: var(--f2-muted);
-  font: 400 14px/20px var(--f2-ui);
+  font: 500 14.5px/20px var(--f2-ui);
+  text-align: left;
   text-decoration: none;
 }
 
-/* One row style for every list in the sidebar (round v59, sheet 495:9219): 30 high, a 16 icon at 8 from the edge,
-   then the name, and a count at the right. */
+/* One row style for every list in the sidebar (round v326): 34 high, an 18 icon at 9 from the edge, then the name, and
+   a count at the right. */
 
 .folio-nav > .icon {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .folio-nav.nested {
-  padding-left: 24px;
+  padding-left: 27px;
 }
 
 /* The row that makes a new thing is the last row of its list, with the same icon place and indent. */
@@ -181,7 +277,6 @@ button.folio-nav:hover,
 
 .folio-nav.current {
   color: var(--f2-text);
-  font-weight: 500;
 }
 
 .folio-nav.unavailable {
@@ -201,41 +296,8 @@ button.folio-nav:hover,
   font: 500 12px/17px var(--f2-ui);
 }
 
-.folio-tile {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-}
-
-.folio-tile.small {
-  width: 18px;
-  height: 18px;
-}
-
-.folio-tile.purple { background: var(--f2-purple); }
-.folio-tile.green { background: var(--f2-green); }
-.folio-tile.pink { background: var(--f2-pink); }
-.folio-tile.violet { background: var(--f2-agent); }
-.folio-tile.green-soft { background: var(--f2-green-bg); }
-.folio-tile.grey { background: var(--f2-hover); }
-
 .folio-spacer {
   flex: 1;
-}
-
-.folio-invite {
-  padding: 8px;
-}
-
-.folio-soon {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--f2-yellow-bg);
-  color: var(--f2-yellow-text);
-  font: 500 10px/14px var(--f2-ui);
 }
 
 .folio-main {
@@ -333,9 +395,22 @@ button.folio-nav:hover,
   cursor: pointer;
 }
 
-.folio .persona-menu {
-  top: 128px;
-  left: 14px;
+@media (min-width: 900px) {
+  .folio .persona-menu {
+    top: auto;
+    bottom: 62px;
+    left: 14px;
+  }
+
+  .folio.no-side {
+    --side: 0px;
+
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .folio.no-side .folio-side {
+    display: none;
+  }
 }
 
 .not-yet {
@@ -354,17 +429,107 @@ button.folio-nav:hover,
 
 @media (max-width: 899px) {
   .folio {
-    grid-template-columns: minmax(0, 1fr);
+    --side: 0px;
+    --side-edge: 12px;
+    --bar: calc(59px + env(safe-area-inset-bottom));
+
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   }
 
-  .folio.phone-main .folio-side,
-  .folio.phone-side .folio-main,
-  .folio-top {
+  /* While the person types the keyboard has the bar's place. */
+  .folio.typing {
+    --bar: 0px;
+  }
+
+  /* Over the drawer too: a page deleted from it leaves the pages open. */
+  .folio .folio-main ~ .switch-note {
+    bottom: calc(16px + var(--bar));
+    z-index: 51;
+  }
+
+  .folio-top,
+  .folio .folio-fold,
+  .folio-search kbd {
     display: none;
+  }
+
+  /* The sidebar is a drawer over the main area (screen 8.8). Put away it takes no focus either. */
+  .folio-side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    width: min(320px, 86vw);
+    padding: max(14px, env(safe-area-inset-top)) var(--side-edge) calc(14px + env(safe-area-inset-bottom));
+    visibility: hidden;
+    transform: translateX(-102%);
+    transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1), visibility 0s 0.24s;
+  }
+
+  .phone-side .folio-side {
+    box-shadow: 0 0 0 1px rgb(15 15 15 / 5%), 0 14px 38px rgb(15 15 15 / 18%);
+    visibility: visible;
+    transform: none;
+    transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  .folio .folio-away {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    background: rgb(20 18 15 / 32%);
   }
 
   .folio-nav {
     min-height: 44px;
+    font-size: 16px;
+  }
+
+  .folio .folio-label .folio-tool {
+    width: 44px;
+    height: 44px;
+    margin: -10px 0;
+  }
+
+  /* The bar at the bottom (screens 8.1 to 8.7). */
+  .folio-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--f2-line);
+    background: var(--f2-bg);
+  }
+
+  .folio .folio-tab {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    min-height: 46px;
+    align-content: center;
+    color: var(--f2-faint);
+    font: 550 11px/14px var(--f2-ui);
+    text-decoration: none;
+  }
+
+  .folio .folio-tab.current {
+    color: var(--f2-text);
+  }
+
+  .folio .folio-tab-new {
+    place-content: center;
+    justify-self: center;
+    width: 46px;
+    border-radius: 15px;
+    background: var(--f2-text);
+    color: var(--f2-bg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folio-side,
+  .phone-side .folio-side {
+    transition: none;
   }
 }
 
@@ -378,18 +543,17 @@ button.folio-nav:hover,
 .folio .new-list,
 .folio .new-list-form {
   height: auto;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
-  padding: 5px 8px;
-  border-radius: 6px;
+  padding: 0 9px;
+  border-radius: 8px;
   color: var(--f2-muted);
-  font: 400 14px/20px var(--f2-ui);
+  font: 500 14.5px/20px var(--f2-ui);
 }
 
 .folio .lists .list-item.current {
   background: var(--f2-hover);
   color: var(--f2-text);
-  font-weight: 500;
 }
 
 .folio button.list-item:hover:not(:disabled),
@@ -538,6 +702,10 @@ button.folio-nav:hover,
 .folio .tools button:hover:not(:disabled),
 .folio .clear:hover {
   background: var(--f2-hover);
+}
+
+.folio .persona-menu {
+  white-space: normal;
 }
 
 .folio .persona-menu,
@@ -807,7 +975,6 @@ button.folio-nav:hover,
 /* The Search row of the sidebar, first in every Folio app. */
 
 .folio-search {
-  margin-top: 8px;
   border: 0;
   background: none;
   cursor: pointer;

@@ -6,13 +6,13 @@ import { MEMORY } from '@/memories/memory'
 import { SLIDES_ACCESS } from '@/slides/access'
 
 /**
- * The apps of the suite. Folio is one app at one address with one client and one consent: Tasks at `/tasks`, Docs
- * at `/docs`, Slides at `/slides` and Memories at `/memories`; `/` is Folio's home. Chronicle is an app of its own at its own address
+ * The apps of the suite. Folio is one app at one address with one client and one consent: Home at `/`, Tasks at
+ * `/tasks`, Docs at `/docs`, Slides at `/slides` and Memories at `/memories`. Chronicle is an app of its own at its own address
  * (hypersona-org/chronicle); it is listed here so the pages can link to it.
  */
-export type PartId = 'tasks' | 'docs' | 'slides' | 'memories' | 'chronicle'
+export type PartId = 'home' | 'tasks' | 'docs' | 'slides' | 'memories' | 'chronicle'
 
-export const PART_IDS: readonly PartId[] = ['tasks', 'docs', 'slides', 'memories', 'chronicle']
+export const PART_IDS: readonly PartId[] = ['home', 'tasks', 'docs', 'slides', 'memories', 'chronicle']
 
 export interface Part {
   /** The name the person sees, also the client's name on the consent screen. */
@@ -29,6 +29,13 @@ export interface Part {
 }
 
 export const PARTS: Record<PartId, Part> = {
+  home: {
+    name: 'Folio',
+    folio: true,
+    background: '#ffffff',
+    // Home shows what the other parts keep, and asks for nothing of its own.
+    access: [],
+  },
   tasks: {
     name: 'Folio Tasks',
     folio: true,
@@ -72,52 +79,17 @@ export function isPartId(value: unknown): value is PartId {
 }
 
 /** The parts this app serves, and the path each opens at. */
-export const FOLIO_PARTS = ['tasks', 'docs', 'slides', 'memories'] as const satisfies readonly PartId[]
+export const FOLIO_PARTS = ['home', 'tasks', 'docs', 'slides', 'memories'] as const satisfies readonly PartId[]
 export type FolioPartId = typeof FOLIO_PARTS[number]
 
-export const PATHS: Record<FolioPartId, string> = { tasks: '/tasks', docs: '/docs', slides: '/slides', memories: '/memories' }
+export const PATHS: Record<FolioPartId, string> = { home: '/', tasks: '/tasks', docs: '/docs', slides: '/slides', memories: '/memories' }
 
 /**
- * What an address opens: `/tasks`, `/docs`, `/slides` and `/memories` and below are those parts. Every other address is Folio's
- * home: the landing page before Connect, and after it the part the person used last (lastPart).
+ * What an address opens: `/tasks`, `/docs`, `/slides` and `/memories` and below are those parts. Every other address is
+ * Home, which shows the landing page before Connect.
  */
-export function partOf(pathname: string): FolioPartId | 'home' {
-  for (const id of FOLIO_PARTS) {
-    if (new RegExp(`^${PATHS[id]}(/|$)`).test(pathname)) return id
-  }
-  return 'home'
-}
-
-/** Where the part the person used last is kept, on this device only. */
-const LAST_KEY = 'folio.last'
-
-/** The part the person used last on this device, or Tasks. */
-export function lastPart(storage: Pick<Storage, 'getItem'> | undefined = safeStorage()): FolioPartId {
-  try {
-    const kept = storage?.getItem(LAST_KEY)
-    return isFolioPart(kept) ? kept : 'tasks'
-  }
-  catch {
-    return 'tasks'
-  }
-}
-
-export function keepLastPart(id: FolioPartId, storage: Pick<Storage, 'setItem'> | undefined = safeStorage()): void {
-  try {
-    storage?.setItem(LAST_KEY, id)
-  }
-  catch {
-    // Storage is full or closed: home opens Tasks next time.
-  }
-}
-
-function safeStorage(): Storage | undefined {
-  try {
-    return globalThis.localStorage
-  }
-  catch {
-    return undefined
-  }
+export function partOf(pathname: string): FolioPartId {
+  return FOLIO_PARTS.find(id => id !== 'home' && new RegExp(`^${PATHS[id]}(/|$)`).test(pathname)) ?? 'home'
 }
 
 export function isFolioPart(value: unknown): value is FolioPartId {

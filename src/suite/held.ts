@@ -20,6 +20,16 @@ export function rowNamed<R extends { key: string, resource?: string }>(synced: {
 /** Where the browser keeps the deletes one part holds for one persona. Folio takes them all away on a disconnect. */
 export const heldKey = (part: 'tasks' | 'docs' | 'slides', persona: string) => `folio-${part}-held:${persona}`
 
+/** What waits to be deleted in one part, so another part leaves it out of what it shows too. */
+export function heldNames(key: string, storage: () => Storage = () => globalThis.localStorage): string[] {
+  try {
+    return Object.keys(JSON.parse(storage().getItem(key) ?? '{}') as Record<string, number>)
+  }
+  catch {
+    return []
+  }
+}
+
 export interface Holder {
   /** Leaves the thing out of what is shown, or shows it again. */
   hide: (name: string) => void

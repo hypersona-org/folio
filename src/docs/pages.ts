@@ -1,0 +1,91 @@
+import type { FileData, FileKind } from '@hypersona-org/sdk'
+import type { Folder as SyncedFolder, Row } from '@hypersona-org/sdk/sync'
+import type { Details } from './details'
+import { shownTitle } from './details'
+import type { PageFront } from './frontmatter'
+import { markdownOf, parse } from './frontmatter'
+import { COVER, ICON, MENTIONS, PAGE, TITLE } from './vocab'
+
+// A page as it is stored and as Folio shows it, for Docs itself and for the sidebar of the other parts.
+
+/** A page: one Markdown file of the Document kind. */
+export interface Page {
+  /** Stays the same from the moment the page is added: its address once stored, a temporary key before. */
+  key: string
+  /** The stored file, once the server has it. Suggestions name the page by it. */
+  resource?: string
+  /** The folder the page is in: a folder's key, `HOME_KEY` for the Docs folder itself, or undefined outside it. */
+  folder?: string
+  title: string
+  details: Details
+}
+
+export interface Folder {
+  /** The folder's key: its address once stored. */
+  container: string
+  title: string
+}
+
+/** The key `Page.folder` holds for a page directly in the Docs folder. */
+export const HOME_KEY = 'home'
+
+export type PageFields = { title: string, mentions: string[], image: string, icon: string }
+export type Body = FileData<PageFields>
+
+/**
+ * A Folio Docs page as a file: Markdown, with its title, mentions, cover and icon in its metadata. The cover is
+ * `schema:image` (a picture's IRI) and the icon `doc:icon` (an emoji), both declared since docs 1.1.0. The title, icon
+ * and cover are in the file's front matter too, for a person the page is shared with (THU-1181, `frontmatter.ts`).
+ */
+export const documentKind: FileKind<PageFields> = {
+  iri: PAGE,
+  name: 'Document',
+  mediaType: 'text/markdown',
+  details: {
+    title: { iri: TITLE, kind: 'string', required: false, minLength: 1 },
+    mentions: { iri: MENTIONS, kind: 'iri', required: false, many: true },
+    image: { iri: COVER, kind: 'iri', required: false },
+    icon: { iri: ICON, kind: 'string', required: false, minLength: 1 },
+  },
+}
+
+/**
+ * The page's title, icon and cover: from the metadata first, where an assistant or another app sets them and which
+ * Hypersona's own lists and search use, and from the file's front matter where the metadata has none (a page shared
+ * with the person, whose metadata stays closed, or a file from another app). The next save writes them into the file.
+ */
+export function frontOf(row: Row<Body> | undefined): PageFront {
+  if (row === undefined) return {}
+  const { fields } = parse(row.data.body ?? '')
+  const pick = (key: keyof PageFront, stored: string | undefined) => {
+    const value = stored !== undefined && stored !== '' ? stored : fields[key]
+    return value === undefined || value === '' ? {} : { [key]: value }
+  }
+  return { ...pick('title', row.data.title), ...pick('icon', row.data.icon), ...pick('image', row.data.image) }
+}
+
+/** The page a stored file is. `shown` gives the key the app knows a row by, where that is another than its own. */
+export function pageOf(row: Row<Body>, shown: (key: string) => string = key => key): Page {
+  const front = frontOf(row)
+  const details: Details = {
+    ...(front.title === undefined ? {} : { title: front.title }),
+    mentions: row.data.mentions ?? [],
+    ...(front.image === undefined ? {} : { cover: front.image }),
+    ...(front.icon === undefined ? {} : { icon: front.icon }),
+  }
+  const folder = row.elsewhere ? undefined : row.folder === undefined ? HOME_KEY : shown(row.folder)
+  return {
+    key: shown(row.key),
+    ...(row.resource === undefined ? {} : { resource: row.resource }),
+    ...(folder === undefined ? {} : { folder }),
+    title: shownTitle(details, markdownOf(row.data.body)),
+    details,
+  }
+}
+
+/** The folders of Docs, by name. */
+export function foldersOf(folders: readonly SyncedFolder[], shown: (key: string) => string = key => key): Folder[] {
+  return folders
+    .map(folder => ({ container: shown(folder.key), title: folder.title || 'Untitled folder' }))
+    .sort((a, b) => a.title.localeCompare(b.title))
+}

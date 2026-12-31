@@ -19,7 +19,7 @@ export interface OwedOptions {
   sync?: SyncOverrides
 }
 
-type Holding = Exclude<FolioPartId, 'memories'>
+type Holding = Exclude<FolioPartId, 'home' | 'memories'>
 const PARTS: readonly Holding[] = ['tasks', 'docs', 'slides']
 
 /** Each part is loaded only when a delete was left there. */
@@ -59,7 +59,9 @@ export class Owed {
   constructor(client: Client, persona: string, part: FolioPartId, options: OwedOptions) {
     this.client = client
     this.persona = persona
-    this.others = PARTS.filter(other => other !== part)
+    // Home shows the pages of Docs, and finishes a delete of one itself.
+    const own = part === 'home' ? 'docs' : part
+    this.others = PARTS.filter(other => other !== own)
     this.options = options
   }
 

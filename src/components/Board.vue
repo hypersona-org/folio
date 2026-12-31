@@ -588,7 +588,9 @@ function steps(item: Item): string | undefined {
     raw-switch
     :raw-data="rawData"
     :offline="notebook.state.offline"
+    :due="loaded ? openCount(notebook, { smart: 'today' }) : undefined"
     :phone-pane="pane === 'lists' ? 'side' : 'main'"
+    @update:phone-pane="pane = $event === 'side' ? 'lists' : 'list'"
     @raw-data="rawData = $event"
   >
     <template #top>
@@ -613,7 +615,7 @@ function steps(item: Item): string | undefined {
         </DropdownMenuContent>
       </DropdownMenu>
     </template>
-    <template #pages>
+    <template #own>
       <ul class="lists folio-pages">
         <li v-for="smart in SMART" :key="smart.id">
           <button type="button" class="list-item folio-nav" :class="{ current: same(selection, { smart: smart.id }) }" @click="choose({ smart: smart.id })">

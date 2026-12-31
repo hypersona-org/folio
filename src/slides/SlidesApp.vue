@@ -2,6 +2,7 @@
 import ShareButton from '@/sharing/ShareButton.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
+import { useSideList } from '@/suite/side'
 import { useSuite } from '@/suite/suite'
 import type { Client, OAuthSession } from '@hypersona-org/sdk'
 import { bearerFetch } from '@hypersona-org/sdk'
@@ -462,6 +463,9 @@ function undoDelete() {
 
 /** What the quick switcher finds in Folio Slides: the decks by name, and a new deck. */
 const recent = recents('slides')
+/** What Home offers to go on with: pages and decks together, by address. */
+const goOnWith = recents('home')
+watch(() => deck.value?.resource, address => { if (address !== undefined) goOnWith.touch(address) }, { immediate: true })
 
 const finder: Finder = (query) => {
   const hits = decks.value
@@ -714,6 +718,7 @@ function onKey(event: KeyboardEvent) {
 }
 
 const offline = computed(() => store.state.offline)
+const side = useSideList(props.client, { todos: true, ...(props.sync === undefined ? {} : { sync: props.sync }) })
 suite.beforeDisconnect(() => held.owes ? held.finish(opening).then(() => store.flush()) : undefined)
 suite.onDisconnect(() => {
   held.forget()
@@ -721,7 +726,7 @@ suite.onDisconnect(() => {
 })
 
 onMounted(() => {
-  void load()
+  void load().finally(() => side.start())
   window.addEventListener('keydown', onKey)
   window.addEventListener('beforeunload', flush)
   window.addEventListener('pagehide', endDelete)
@@ -752,8 +757,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 </script>
 
 <template>
-  <FolioShell :trail="trail" :details="stored" :finder="finder" :phone-pane="pane" :offline="offline">
-    <template #pages>
+  <FolioShell :trail="trail" :details="stored" :finder="finder" v-model:phone-pane="pane" :offline="offline">
+    <template #own>
       <ul class="folio-pages" aria-label="Decks">
         <li v-for="d in decks" :key="d.key">
           <button type="button" class="folio-nav" :class="{ current: d.key === openKey }" :aria-current="d.key === openKey ? 'page' : undefined" @click="pane = 'main'; openDeck(d.key)">
@@ -2104,8 +2109,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   }
 
   /* Above the bar with the views and Present. */
-  .deck-note {
-    bottom: 88px;
+  .folio .deck-note {
+    bottom: calc(88px + var(--bar));
   }
 
   .slide-card.compact {

@@ -9,22 +9,21 @@ import Icon from '@/components/Icon.vue'
 import type { PartId } from './parts'
 import type { StoredDetails } from './stored'
 import type { Finder, SwitcherGroup } from './switcher'
-import { found } from './switcher'
+import { found, shortcutLabel } from './switcher'
 import { PARTS } from './parts'
 import { partHref, useSuite } from './suite'
 import PersonaSwitcher from './PersonaSwitcher.vue'
+import { useSide } from './side'
+import PageList from '@/docs/PageList.vue'
+import type { Page } from '@/docs/pages'
 import { returned, withoutOutcome } from '@/sharing/share'
 import '@/sharing/share.css'
-import docsIcon from './icons/docs.svg'
 import folder from './icons/folder.svg'
 import info from './icons/info.svg'
-import memoriesIcon from './icons/memories.svg'
-import slidesIcon from './icons/slides.svg'
-import tasksIcon from './icons/tasks.svg'
-import userplus from './icons/userplus.svg'
 
-// The Folio sidebar and top bar of the approved frames (v43 Tasks board 372:125, v45 Docs 384:10656, and round v59 for
-// the top bar, 497:9228): wordmark, persona, the app switcher and the part's own pages. The part fills the main area.
+// The Folio sidebar of round v326 (1550:1208): Find, the places, the pages, and the persona at the bottom. On a phone the
+// sidebar is a drawer, and a bar at the bottom holds the places a thumb needs most. The top bar is that of round v59
+// (497:9228). The part fills the main area.
 
 const props = withDefaults(defineProps<{
   /**
@@ -44,20 +43,34 @@ const props = withDefaults(defineProps<{
   rawData?: boolean
   /** Online state of the part, shown under the persona name. */
   offline?: boolean
-  /** On a phone one pane shows at a time: the sidebar or the main area. */
+  /** How many to-dos are due today or before, where the part knows it. */
+  due?: number
+  /** On a phone: whether the sidebar lies over the main area. */
   phonePane?: 'side' | 'main'
 }>(), { trail: () => [], rawSwitch: false, rawData: false, offline: false, phonePane: 'main' })
 
-defineEmits<{ 'raw-data': [value: boolean] }>()
+const emit = defineEmits<{ 'raw-data': [value: boolean], 'update:phonePane': [pane: 'side' | 'main'], 'new-page': [] }>()
 
 const suite = useSuite()
+/** The pages and the count of due to-dos, in a part that does not read them for itself. */
+const side = useSide()
+const dueNow = computed(() => props.due ?? side?.due)
 
-const APPS: { id: PartId, label: string, icon: string, tile: string }[] = [
-  { id: 'tasks', label: 'Tasks', icon: tasksIcon, tile: 'purple' },
-  { id: 'docs', label: 'Docs', icon: docsIcon, tile: 'green' },
-  { id: 'slides', label: 'Slides', icon: slidesIcon, tile: 'pink' },
-  { id: 'memories', label: 'Memories', icon: memoriesIcon, tile: 'violet' },
-]
+/** The places of the sidebar, in the order of the approved screens (v326). The pages of Docs stand under them. */
+const PLACES = [
+  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'tasks', label: 'To-dos', icon: 'todos' },
+  { id: 'slides', label: 'Slides', icon: 'deck' },
+  { id: 'memories', label: 'Memories', icon: 'spark' },
+] as const
+/** What the switcher opens from another part. */
+const APPS = [
+  { id: 'home', label: 'Home', tile: 'green' },
+  { id: 'tasks', label: 'To-dos', tile: 'purple' },
+  { id: 'docs', label: 'Pages', tile: 'green' },
+  { id: 'slides', label: 'Slides', tile: 'pink' },
+  { id: 'memories', label: 'Memories', tile: 'violet' },
+] as const
 
 const personaName = computed(() => suite.persona.name ?? 'Your persona')
 
@@ -89,11 +102,46 @@ async function copyAddress() {
     copied.value = false
   }
 }
-const apps = computed(() => APPS.map(app => ({
-  ...app,
-  current: suite.config.part === app.id,
-  href: suite.config.part === app.id ? undefined : partHref(suite.config, app.id, suite.persona),
-})))
+const hrefOf = (id: PartId) => suite.config.part === id ? undefined : partHref(suite.config, id, suite.persona)
+const places = computed(() => PLACES.map(place => ({ ...place, current: suite.config.part === place.id, href: hrefOf(place.id) })))
+const pagesHref = computed(() => hrefOf('docs'))
+const pageLink = (page: Page) => `${pagesHref.value}#${encodeURIComponent(page.resource ?? page.key)}`
+/** Where a new page starts: Docs asks for its name. In Docs itself the part hears `new-page`. */
+const newPageHref = computed(() => pagesHref.value === undefined ? undefined : `${pagesHref.value}#new`)
+
+/** On a wide screen the sidebar can go away, and stays away on this device until the person brings it back. */
+const FOLDED_KEY = 'folio.sidebar'
+const folded = ref(readFolded())
+function readFolded(): boolean {
+  try {
+    return window.localStorage.getItem(FOLDED_KEY) === 'hidden'
+  }
+  catch {
+    return false
+  }
+}
+function fold(away: boolean) {
+  folded.value = away
+  try {
+    if (away) window.localStorage.setItem(FOLDED_KEY, 'hidden')
+    else window.localStorage.removeItem(FOLDED_KEY)
+  }
+  catch {
+    // Storage is full or closed: the sidebar then stays this way for this page only.
+  }
+}
+
+/** The bar at the bottom of a phone goes while the person types: the keyboard needs the room. */
+const typing = ref(false)
+const FIELDS = 'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, [contenteditable="true"], [contenteditable=""]'
+useEventListener(document, 'focusin', event => { typing.value = (event.target as Element | null)?.matches?.(FIELDS) === true })
+useEventListener(document, 'focusout', () => { typing.value = false })
+
+/** Escape puts the drawer of a phone away. What lies over the drawer closes first, so it is looked at before that hears the key. */
+useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+  if (event.key !== 'Escape' || props.phonePane !== 'side' || (event.target as Element | null)?.matches?.(FIELDS) === true) return
+  if (document.querySelector('[role="dialog"], [role="menu"]') === null) emit('update:phonePane', 'main')
+}, { capture: true })
 
 /** The quick switcher: the Search row or Ctrl or Cmd K opens it, from anywhere in the app, also from a text field. */
 const searching = ref(false)
@@ -120,13 +168,13 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 })
 
 // A part's own phone header opens the switcher too (496:9228): a phone shows no sidebar with its Search row.
+// Home's own find field opens it as well.
 defineExpose({ search: () => { if (!suite.lost) searching.value = true } })
 
-const TILE = { tasks: 'purple', docs: 'green', slides: 'pink', memories: 'violet' } as const
 function find(query: string): SwitcherGroup[] {
-  const others = apps.value
-    .filter(app => app.href !== undefined && found(`Open ${app.label}`, query))
-    .map(app => ({ id: `app-${app.id}`, title: `Open ${app.label}`, hint: 'App', tile: TILE[app.id as keyof typeof TILE], href: app.href }))
+  const others = APPS
+    .map(app => ({ id: `app-${app.id}`, title: `Open ${app.label}`, tile: app.tile, href: hrefOf(app.id) }))
+    .filter(app => app.href !== undefined && found(app.title, query))
   const keys = !phone() && found('Keyboard shortcuts', query)
     ? [{ id: 'shortcuts', title: 'Keyboard shortcuts', tile: 'plus' as const, keys: '?', run: () => { shortcuts.value = true } }]
     : []
@@ -135,74 +183,86 @@ function find(query: string): SwitcherGroup[] {
   const actions = own.find(group => group.label === 'Actions')
   if (actions === undefined) own.push({ label: 'Actions', items: keys })
   else actions.items.push(...keys)
-  return [...own, { label: 'Apps', items: others }]
+  return [...own, { label: 'Go to', items: others }]
 }
 
 </script>
 
 <template>
-  <div class="folio" :class="[`phone-${phonePane}`, { lost: suite.lost }]">
+  <div class="folio" :class="[`phone-${phonePane}`, { 'lost': suite.lost, 'no-side': folded, typing }]">
     <nav class="folio-side" :aria-label="`${PARTS[suite.config.part].name} and your pages`">
       <div class="folio-brand">
         <p class="folio-wordmark">
-          <FolioMark />
+          <FolioMark :size="24" />
           <span>folio</span>
         </p>
-        <PersonaSwitcher
-          app-name="Folio"
-          :persona-name="personaName"
-          :lost="suite.lost"
-          :offline="offline"
-          :raw-switch="rawSwitch"
-          :raw-data="rawData"
-          @another="suite.another()"
-          @manage="suite.manage()"
-          @raw-data="$emit('raw-data', $event)"
-          @disconnect="suite.disconnect()"
-        />
+        <button type="button" class="folio-tool folio-fold" aria-label="Hide the sidebar" title="Hide the sidebar" @click="fold(true)">
+          <Icon name="sidebar" />
+        </button>
       </div>
 
-      <button type="button" class="folio-nav folio-search" :disabled="suite.lost" aria-haspopup="dialog" @click="searching = true">
-        <Icon name="search" :size="16" />
-        <span class="folio-nav-name">Search</span>
-      </button>
-      <QuickSwitcher v-model:open="searching" :find="find" />
-      <ShortcutsList v-model:open="shortcuts" />
+      <div class="folio-list">
+        <button type="button" class="folio-nav folio-search" :disabled="suite.lost" aria-haspopup="dialog" @click="searching = true">
+          <Icon name="search" />
+          <span class="folio-nav-name">Find</span>
+          <kbd aria-hidden="true">{{ shortcutLabel() }}</kbd>
+        </button>
+        <QuickSwitcher v-model:open="searching" :find="find" />
+        <ShortcutsList v-model:open="shortcuts" />
 
-      <p class="folio-label">
-        Apps
-      </p>
-      <ul class="folio-apps">
-        <li v-for="app in apps" :key="app.id">
-          <span v-if="app.current" class="folio-nav current" aria-current="page">
-            <span class="folio-tile" :class="app.tile"><img :src="app.icon" alt="" width="12" height="12"></span>
-            <span class="folio-nav-name">{{ app.label }}</span>
-          </span>
-          <a v-else-if="app.href" class="folio-nav" :href="app.href">
-            <span class="folio-tile" :class="app.tile"><img :src="app.icon" alt="" width="12" height="12"></span>
-            <span class="folio-nav-name">{{ app.label }}</span>
+        <ul class="folio-apps">
+          <li v-for="place in places" :key="place.id">
+            <component
+              :is="place.href === undefined ? 'span' : 'a'"
+              class="folio-nav"
+              :class="{ current: place.current, unavailable: !place.current && place.href === undefined }"
+              :href="place.href"
+              :aria-current="place.current ? 'page' : undefined"
+              :title="!place.current && place.href === undefined ? `${place.label} does not run here` : undefined"
+            >
+              <Icon :name="place.icon" />
+              <span class="folio-nav-name">{{ place.label }}</span>
+              <span v-if="place.id === 'tasks' && dueNow" class="folio-due">{{ dueNow }}<span class="switcher-hidden"> due</span></span>
+            </component>
+            <div v-if="place.current && $slots.own" class="folio-own">
+              <slot name="own" />
+            </div>
+          </li>
+        </ul>
+
+        <div class="folio-label">
+          <a v-if="pagesHref !== undefined" :href="pagesHref">Pages</a>
+          <span v-else>Pages</span>
+          <button v-if="suite.config.part === 'docs'" type="button" class="folio-tool folio-add" aria-label="New page" title="New page" @click="emit('new-page')">
+            <Icon name="plus" :size="16" />
+          </button>
+          <a v-else-if="newPageHref !== undefined" class="folio-tool folio-add" :href="newPageHref" aria-label="New page" title="New page">
+            <Icon name="plus" :size="16" />
           </a>
-          <span v-else class="folio-nav unavailable" :title="`${app.label} does not run here`">
-            <span class="folio-tile" :class="app.tile"><img :src="app.icon" alt="" width="12" height="12"></span>
-            <span class="folio-nav-name">{{ app.label }}</span>
-          </span>
-        </li>
-      </ul>
+        </div>
+        <slot name="pages">
+          <PageList v-if="side !== undefined && pagesHref !== undefined && side.pages.length > 0" :folders="side.folders" :pages="side.pages" :home="side.home" :link="pageLink" />
+          <a v-else-if="pagesHref !== undefined" class="folio-nav" :href="pagesHref">
+            <Icon name="page" />
+            <span class="folio-nav-name">All pages</span>
+          </a>
+        </slot>
+      </div>
 
-      <template v-if="$slots.pages">
-        <p class="folio-label">
-          Pages
-        </p>
-        <slot name="pages" />
-      </template>
-
-      <span class="folio-spacer" />
-      <p class="folio-nav folio-invite">
-        <img :src="userplus" alt="" width="16" height="16">
-        <span class="folio-nav-name">Invite people</span>
-        <span class="folio-soon">Soon</span>
-      </p>
+      <PersonaSwitcher
+        app-name="Folio"
+        :persona-name="personaName"
+        :lost="suite.lost"
+        :offline="offline"
+        :raw-switch="rawSwitch"
+        :raw-data="rawData"
+        @another="suite.another()"
+        @manage="suite.manage()"
+        @raw-data="emit('raw-data', $event)"
+        @disconnect="suite.disconnect()"
+      />
     </nav>
+    <button v-if="phonePane === 'side'" type="button" class="folio-away" aria-label="Close the sidebar" @click="emit('update:phonePane', 'main')" />
 
     <Teleport to="body">
       <div v-if="shared" class="share-toast" role="status">
@@ -212,6 +272,9 @@ function find(query: string): SwitcherGroup[] {
 
     <div class="folio-main">
       <header class="folio-top">
+        <button v-if="folded" type="button" class="folio-tool folio-unfold" aria-label="Show the sidebar" title="Show the sidebar" @click="fold(false)">
+          <Icon name="sidebar" />
+        </button>
         <img v-if="details !== undefined || trail.length > 1" :src="folder" alt="" width="14" height="14">
         <template v-for="(step, index) in trail" :key="index">
           <span v-if="index > 0" class="folio-crumb" aria-hidden="true">/</span>
@@ -252,6 +315,26 @@ function find(query: string): SwitcherGroup[] {
       </header>
       <slot />
     </div>
+    <nav v-show="!typing" class="folio-tabs" aria-label="Folio">
+      <component :is="hrefOf('home') === undefined ? 'span' : 'a'" class="folio-tab" :class="{ current: suite.config.part === 'home' }" :href="hrefOf('home')" :aria-current="suite.config.part === 'home' ? 'page' : undefined">
+        <Icon name="home" :size="22" />Home
+      </component>
+      <button type="button" class="folio-tab" :class="{ current: suite.config.part === 'docs' }" :aria-expanded="phonePane === 'side'" @click="emit('update:phonePane', 'side')">
+        <Icon name="page" :size="22" />Pages
+      </button>
+      <button v-if="suite.config.part === 'docs'" type="button" class="folio-tab folio-tab-new" aria-label="New page" @click="emit('new-page')">
+        <Icon name="plus" :size="22" />
+      </button>
+      <a v-else class="folio-tab folio-tab-new" :href="newPageHref" aria-label="New page">
+        <Icon name="plus" :size="22" />
+      </a>
+      <component :is="hrefOf('tasks') === undefined ? 'span' : 'a'" class="folio-tab" :class="{ current: suite.config.part === 'tasks' }" :href="hrefOf('tasks')" :aria-current="suite.config.part === 'tasks' ? 'page' : undefined">
+        <Icon name="todos" :size="22" />To-dos
+      </component>
+      <component :is="hrefOf('slides') === undefined ? 'span' : 'a'" class="folio-tab" :class="{ current: suite.config.part === 'slides' }" :href="hrefOf('slides')" :aria-current="suite.config.part === 'slides' ? 'page' : undefined">
+        <Icon name="deck" :size="22" />Slides
+      </component>
+    </nav>
     <!-- A short note at the bottom, such as a delete with Undo. A phone shows one pane at a time: it stands over both. -->
     <slot name="note" />
   </div>

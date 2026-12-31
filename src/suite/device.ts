@@ -3,6 +3,7 @@ import { createClient } from '@hypersona-org/sdk'
 import type { SyncOptions, Synced } from '@hypersona-org/sdk/sync'
 import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
 import { DECK, HOME as DOCS_HOME, PAGE } from '@/docs/vocab'
+import { basesKey } from '@/docs/bases'
 import { leftKey } from '@/docs/left'
 import { personShape } from '@/generated/person'
 import { statusShape } from '@/generated/status'
@@ -38,12 +39,12 @@ const files = (iri: string, name: string, container?: string): Copy['open'] => (
  * every part, looks which copies there are, and wants all of them gone after a disconnect.
  */
 export const COPIES: readonly Copy[] = [
-  { parts: ['tasks', 'docs'], open: things(todoShape, TASKS_HOME) },
+  { parts: ['home', 'tasks', 'docs', 'slides', 'memories'], open: things(todoShape, TASKS_HOME) },
   { parts: ['tasks'], open: things(statusShape, STATUSES) },
-  { parts: ['docs', 'memories'], open: files(PAGE, 'Document', DOCS_HOME) },
-  { parts: ['docs', 'slides'], open: things(suggestionShape) },
-  { parts: ['docs'], open: things(personShape) },
-  { parts: ['docs'], open: files(DECK, 'Deck') },
+  { parts: ['home', 'tasks', 'docs', 'slides', 'memories'], open: files(PAGE, 'Document', DOCS_HOME) },
+  { parts: ['home', 'docs', 'slides'], open: things(suggestionShape) },
+  { parts: ['home', 'docs'], open: things(personShape) },
+  { parts: ['home', 'docs'], open: files(DECK, 'Deck') },
   { parts: ['slides'], open: files(DECK, 'Deck', DECK_FOLDER) },
   { parts: ['memories'], open: files(memoryFile.iri, memoryFile.name, MEMORIES_HOME) },
 ]
@@ -134,9 +135,9 @@ export class Device {
     this.done(personas)
   }
 
-  /** What a closing tab left for these personas: the last words of pages, and deletes that could still be undone. */
+  /** What Folio noted for these personas: the last words of pages, what clashed, and deletes that could still be undone. */
   forgetNotes(personas: readonly string[]): void {
-    const notes = personas.flatMap(id => [leftKey(id), heldKey('tasks', id), heldKey('docs', id), heldKey('slides', id)])
+    const notes = personas.flatMap(id => [leftKey(id), basesKey(id), heldKey('tasks', id), heldKey('docs', id), heldKey('slides', id)])
     notes.forEach(note => this.remember?.removeItem(note))
   }
 

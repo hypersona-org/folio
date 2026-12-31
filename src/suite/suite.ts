@@ -3,7 +3,8 @@ import { inject } from 'vue'
 import type { OAuthSession } from '@hypersona-org/sdk'
 import type { Config, Persona } from '@/session'
 import type { Part } from './parts'
-import { PARTS } from './parts'
+import type { PARTS } from './parts'
+import { PATHS } from './parts'
 
 /**
  * What every part shares, from the connect flow in App.vue: who is connected, and the actions of the persona menu.
@@ -57,6 +58,7 @@ export function useSuite(): Suite {
  * copy does not know where that app runs.
  */
 export function partHref(config: Config, id: keyof typeof PARTS, persona: Persona | undefined): string | undefined {
+  if (id === 'home') return PATHS.home
   const base = config.parts[id]
   if (base === undefined) return undefined
   const url = new URL(`${base}/`)

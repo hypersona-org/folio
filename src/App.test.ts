@@ -10,8 +10,9 @@ import { HOME } from './notebook'
 import DropColumn from './tasks/DropColumn.vue'
 import TodoCard from './tasks/TodoCard.vue'
 import { WRITERS_KEY } from './tasks/writers'
+import { basesKey } from './docs/bases'
 import { leftKey } from './docs/left'
-import { heldKey } from './suite/held'
+import { UNDO_FOR, heldKey } from './suite/held'
 import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
 import { FOLIO_PURPOSE, folioAccess, memoriesAccess } from './suite/parts'
 
@@ -78,10 +79,10 @@ const names = (board: VueWrapper) => board.findAll('.todo-row .row-title').map(e
 beforeEach(() => {
   window.sessionStorage.clear()
   server = new Server()
-  address(`${ORIGIN}/`)
+  // Most of these tests are about the to-dos; Folio's root is Home.
+  address(`${ORIGIN}/tasks`)
   // These tests drive the List view; the Board view has tests of its own below.
   window.localStorage.setItem('folio.tasks.view', 'list')
-  window.localStorage.removeItem('folio.last')
 })
 
 afterEach(() => {
@@ -109,6 +110,7 @@ async function dropCard(board: VueWrapper, name: string, status: string) {
 
 describe('Connect', () => {
   it('shows Folio’s home to someone who is not connected, with each app below the picture', async () => {
+    address(`${ORIGIN}/`)
     const welcome = open()
     await until(() => welcome.find('.welcome').exists())
     expect(welcome.get('h1').text()).toBe('Your work, in a place you own.')
@@ -1753,7 +1755,7 @@ describe('The board', () => {
     // The copy on this device keeps the list under the key it was made with; the link names its address. Waiting for
     // that copy is what a slow machine does by itself, and why this test failed now and then (THU-706).
     await until(() => [...server.device.values.values()].some(each => each.includes(made()!)), 'the list in the copy on this device')
-    address(`${ORIGIN}/#${encodeURIComponent(made()!)}`)
+    address(`${ORIGIN}/tasks#${encodeURIComponent(made()!)}`)
     const again = open()
     await until(() => again.find('.board:not(.skeleton)').exists(), 'the to-dos')
     await until(() => again.find('.todos h1').text() === 'Garden tasks', 'the linked list open')
@@ -1903,20 +1905,22 @@ describe('The suite', () => {
     server.config = { issuer: BASE, part: 'tasks', parts: PARTS }
     const board = await connected()
     expect(board.get('.folio-wordmark').text()).toBe('folio')
-    expect(board.get('.folio-nav.current').text()).toBe('Tasks')
+    expect(board.get('.folio-nav.current').text()).toBe('To-dos')
   })
 
   it('links the other parts as pages of this same app, which share its connection', async () => {
     server.config = { issuer: BASE, part: 'tasks', parts: PARTS }
     const board = await connected()
     const links = board.findAll('.folio-apps a').map(link => link.attributes('href'))
-    expect(links).toEqual(['/docs', '/slides'])
+    expect(links).toEqual(['/', '/slides'])
+    expect(board.get('.folio-label a').attributes('href')).toBe('/docs')
   })
 
   it('shows an app this copy does not serve as not available', async () => {
     const board = await connected()
-    expect(board.findAll('.folio-apps a')).toHaveLength(0)
-    expect(board.findAll('.folio-apps .unavailable').map(each => each.text())).toEqual(['Docs', 'Slides', 'Memories'])
+    expect(board.findAll('.folio-apps a').map(each => each.text())).toEqual(['Home'])
+    expect(board.findAll('.folio-apps .unavailable').map(each => each.text())).toEqual(['Slides', 'Memories'])
+    expect(board.find('.folio-label a').exists()).toBe(false)
   })
 
   it('connects to the persona another app handed over, and takes it out of the address', async () => {
@@ -1963,21 +1967,18 @@ describe('The suite', () => {
     expect(window.location.search).toBe('')
   })
 
-  it('opens Tasks from home the first time, and after that the part used last', async () => {
+  it.each(['/', '/no-such-part'])('opens Home at %s, also after another part was open', async (path) => {
     server.config = { issuer: BASE, parts: PARTS }
     const board = await connected()
     expect(window.location.pathname).toBe('/tasks')
     expect(board.find('.part-tasks').exists()).toBe(true)
     board.unmount()
     app = undefined
-    address(`${ORIGIN}/docs`)
-    const docs = open()
-    await until(() => docs.find('.part-docs').exists(), 'Docs')
-    docs.unmount()
-    app = undefined
-    address(`${ORIGIN}/`)
-    const again = open()
-    await until(() => window.location.pathname === '/docs' && again.find('.part-docs').exists(), 'Docs from home')
+    address(`${ORIGIN}${path}`)
+    const home = open()
+    await until(() => home.find('.part-home .home').exists(), 'Home')
+    expect(window.location.pathname).toBe('/')
+    expect(document.title).toBe('Folio')
   })
 
   /** A to-do deleted in Tasks, and Slides opened from there while the note with Undo still showed. */
@@ -1985,16 +1986,14 @@ describe('The suite', () => {
     server.config = { issuer: BASE, parts: PARTS }
     const board = await connected()
     await add(board, 'Fresh basil for Sunday')
-    const stored = () => [...server.op.storage.resources.values()].filter(each => each.kind === 'data' && each.body.includes('Fresh basil')).length
+    const kept = () => [...server.op.storage.resources].filter(([, each]) => each.kind === 'data' && each.body.includes('Fresh basil'))
+    const stored = () => kept().length
     await until(() => stored() === 1, 'the to-do stored')
-    await row(board, 'Fresh basil for Sunday').get('.row-main').trigger('click')
-    // The page goes, and what it still hands over goes with it.
-    server.hold = (_, init) => init.method === 'DELETE' ? new Promise(() => undefined) : undefined
-    await board.get('.delete').trigger('click')
-    await until(() => board.findAll('.todo-row').length === 0, 'the to-do gone from the screen')
     board.unmount()
     app = undefined
-    server.hold = undefined
+    // The browser left before the delete reached the copy on this device, so only the note is there.
+    const [[path]] = kept() as [[string, unknown]]
+    window.localStorage.setItem(heldKey('tasks', PERSONA), JSON.stringify({ [new URL(path, BASE).href]: Date.now() + UNDO_FOR }))
     address(`${ORIGIN}/slides`)
     const slides = open(0, go)
     await until(() => slides.find('.part-slides button.persona-switch').exists(), 'Slides')
@@ -2033,11 +2032,24 @@ describe('The suite', () => {
     expect(there).toBe(0)
   })
 
+  it('sends a delete of Tasks before a disconnect on Home (THU-1436)', async () => {
+    const { slides, stored } = await awayFromADelete()
+    slides.unmount()
+    app = undefined
+    address(`${ORIGIN}/`)
+    const home = open()
+    await until(() => home.find('.home').exists(), 'Home')
+    await home.get('button.persona-switch').trigger('click')
+    await home.get('.menu-danger[role="menuitem"]').trigger('click')
+    await until(() => home.find('.welcome').exists(), 'the page before Connect')
+    expect(stored()).toBe(0)
+  })
+
   it('forgets the last words of a page on a disconnect, also when Folio opened on Tasks (THU-1435)', async () => {
     server.config = { issuer: BASE, parts: PARTS }
     const board = await connected()
     const { id } = (board.vm as unknown as { who: { id: string } }).who
-    const notes = [leftKey(id), heldKey('tasks', id), heldKey('docs', id), heldKey('slides', id)]
+    const notes = [leftKey(id), basesKey(id), heldKey('tasks', id), heldKey('docs', id), heldKey('slides', id)]
     notes.forEach(note => server.remembered.set(note, '{}'))
     await board.get('button.persona-switch').trigger('click')
     await board.get('.menu-danger[role="menuitem"]').trigger('click')
@@ -2048,10 +2060,10 @@ describe('The suite', () => {
   /** Opens every part once and answers the name of each copy they look for on this device. */
   async function everyPart(): Promise<string[]> {
     const looked = vi.spyOn(server.device, 'get')
-    for (const part of ['tasks', 'docs', 'slides', 'memories']) {
+    for (const part of ['home', 'tasks', 'docs', 'slides', 'memories']) {
       app?.unmount()
       app = undefined
-      address(`${ORIGIN}/${part}`)
+      address(`${ORIGIN}/${part === 'home' ? '' : part}`)
       const page = open()
       await until(() => page.find(`.part-${part} button.persona-switch`).exists(), part)
       // A copy opens a moment after its part does, the statuses after the to-dos.
@@ -2113,10 +2125,10 @@ describe('The suite', () => {
   it('follows a disconnect in another tab, and keeps nothing after it', async () => {
     const { first, hear } = await twoTabs()
     window.dispatchEvent(new StorageEvent('storage', { key: 'folio.device', newValue: JSON.stringify({ personas: [PERSONA] }) }))
-    window.dispatchEvent(new StorageEvent('storage', { key: 'folio.last', newValue: 'docs' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'folio.sidebar', newValue: 'hidden' }))
     expect(first.find('.part-docs').exists()).toBe(true)
     // What this tab had left before it heard of it.
-    const notes = [leftKey(PERSONA), heldKey('tasks', PERSONA), heldKey('docs', PERSONA), heldKey('slides', PERSONA)]
+    const notes = [leftKey(PERSONA), basesKey(PERSONA), heldKey('tasks', PERSONA), heldKey('docs', PERSONA), heldKey('slides', PERSONA)]
     notes.forEach(note => server.remembered.set(note, '{}'))
     hear()
     await until(() => first.find('.welcome').exists(), 'the page before Connect')
@@ -2129,7 +2141,7 @@ describe('The suite', () => {
     const { first, hear } = await twoTabs()
     app?.unmount()
     app = undefined
-    address(`${ORIGIN}/`)
+    address(`${ORIGIN}/tasks`)
     await connected()
     const names = await everyPart()
     await fill(names)
@@ -2146,7 +2158,7 @@ describe('The suite', () => {
     server.config = { issuer: BASE, parts: PARTS }
     await connected()
     await until(() => homes().length === 2, 'where the statuses live')
-    for (const part of ['tasks', 'docs', 'slides', 'memories']) server.remembered.set(`folio.recent.${part}`, '[]')
+    for (const part of ['home', 'tasks', 'docs', 'slides', 'memories']) server.remembered.set(`folio.recent.${part}`, '[]')
     await disconnectIn('docs')
     await until(() => server.remembered.size === 0, 'nothing remembered')
   })

@@ -23,16 +23,19 @@ import IconPicker from './IconPicker.vue'
 import { ownCover } from './covers'
 import type { Formatting, SlashItem } from './format'
 import { slashMatches } from './format'
-import { dueTag, linkedLists, listTitle, sortMentions } from './links'
+import { dueTag, linkedLists, listTitle, sortMentions, dueTodos } from './links'
 import FolioShell from '@/suite/FolioShell.vue'
+import PageList from './PageList.vue'
+import { pictureLoader } from './pictures'
 import { HeldDeletes, UNDO_FOR, heldKey } from '@/suite/held'
 import type { StoredDetails } from '@/suite/stored'
 import type { Finder } from '@/suite/switcher'
 import { addressOf, excerpt, found, recents } from '@/suite/switcher'
 import Icon from '@/components/Icon.vue'
 import { partHref, useSuite } from '@/suite/suite'
-import type { LibraryOptions, Opened, Page, Person } from './library'
+import type { LibraryOptions, Opened, Person } from './library'
 import { Library, LostAccess } from './library'
+import type { Page } from './pages'
 import type { Words } from './left'
 import { leftWords } from './left'
 import type { Merged, Offer } from './merge'
@@ -65,6 +68,7 @@ const library = new Library(props.client, {
   ...(props.sync === undefined ? {} : { sync: props.sync }),
 })
 const state = library.state
+const due = computed(() => dueTodos(state.todos).length)
 const left = leftWords(props.persona.id)
 /** A deleted page waits here while the note offers Undo. */
 const held = new HeldDeletes(heldKey('docs', props.persona.id), library.holder)
@@ -266,6 +270,8 @@ function show(p: Page) {
 }
 
 const recent = recents('docs')
+/** What Home offers to go on with: pages and decks together, by address. */
+const goOnWith = recents('home')
 
 function open(p: Page) {
   recent.touch(p.key)
@@ -290,6 +296,7 @@ function open(p: Page) {
 
 /** The address of the tab names the open page, so Back and a reload show it. */
 function named(p: Page) {
+  goOnWith.touch(nameOf(p))
   if (typeof window !== 'undefined') window.history.replaceState(null, '', `#${encodeURIComponent(nameOf(p))}`)
 }
 
@@ -997,22 +1004,9 @@ function linkDeck(id: string | undefined) {
   }
 }
 
-const pictures = new Map<string, string>()
-/** A picture from the person's Hypersona, read with the app's token. Pictures from anywhere else are not loaded. */
-async function loadImage(src: string): Promise<string | undefined> {
-  if (!src.startsWith(`${props.config.issuer}/`)) return undefined
-  if (pictures.has(src)) return pictures.get(src)
-  try {
-    const response = await authed(src)
-    if (!response.ok) return undefined
-    const url = URL.createObjectURL(await response.blob())
-    pictures.set(src, url)
-    return url
-  }
-  catch {
-    return undefined
-  }
-}
+/** Pictures from the person's Hypersona, read with the app's token. */
+const pictures = pictureLoader(authed, props.config.issuer)
+const loadImage = pictures.load
 
 /** The cover or icon picker that is open (round v126), and whether the person is choosing a picture as the cover. */
 const choosing = ref<'cover' | 'icon'>()
@@ -1059,6 +1053,8 @@ onMounted(async () => {
   narrow = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : undefined
   follow()
   narrow?.addEventListener('change', follow)
+  // Home and the other parts send the person here for a new page: it asks for the name at once.
+  if (window.location.hash === '#new') void startAdding({ kind: 'page', folder: state.home })
   try {
     opening = library.open(() => dropKept(true))
     void held.resume(opening)
@@ -1091,7 +1087,7 @@ onBeforeUnmount(() => {
   clearTimeout(toastTimer)
   held.close()
   library.close()
-  pictures.forEach(url => URL.revokeObjectURL(url))
+  pictures.close()
 })
 
 watch(() => state.suggestions, (list) => {
@@ -1132,47 +1128,9 @@ watch(() => state.suggestions, (list) => {
     </div>
   </DefineMore>
 
-  <FolioShell :trail="trail" :details="stored" :finder="finder" :phone-pane="phonePane" :offline="state.offline">
+  <FolioShell :trail="trail" :details="stored" :finder="finder" v-model:phone-pane="phonePane" :offline="state.offline" :due="due" @new-page="startAdding({ kind: 'page', folder: state.home })">
     <template #pages>
-      <ul class="folio-pages docs-pages">
-        <template v-for="folder in state.folders" :key="folder.container">
-          <li class="folio-nav docs-folder">
-            <Icon name="folder" :size="16" />
-            <span class="folio-nav-name">{{ folder.title }}</span>
-            <Button type="button" variant="ghost" size="icon-xs" class="icon-button text-base text-(--f-muted)" :aria-label="`New page in ${folder.title}`" @click="startAdding({ kind: 'page', folder: folder.container })">
-              +
-            </Button>
-          </li>
-          <li v-for="p in state.pages.filter(x => x.folder === folder.container)" :key="p.key">
-            <button
-              type="button"
-              class="folio-nav nested page-link"
-              :class="{ current: page?.key === p.key }"
-              :aria-current="page?.key === p.key ? 'page' : undefined"
-              @click="open(p)"
-            >
-              <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
-            </button>
-          </li>
-        </template>
-        <li v-for="p in loose" :key="p.key">
-          <button type="button" class="folio-nav page-link" :class="{ current: page?.key === p.key }" @click="open(p)">
-            <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
-          </button>
-        </li>
-      </ul>
-      <template v-if="elsewhere.length > 0">
-        <p class="folio-label">
-          Added from another app
-        </p>
-        <ul class="folio-pages docs-pages">
-          <li v-for="p in elsewhere" :key="p.key">
-            <button type="button" class="folio-nav page-link" :class="{ current: page?.key === p.key }" @click="open(p)">
-              <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
-            </button>
-          </li>
-        </ul>
-      </template>
+      <PageList :folders="state.folders" :pages="state.pages" :home="state.home" :current="page?.key" @open="open" @add="startAdding({ kind: 'page', folder: $event })" />
       <form v-if="adding" class="side-form" @submit.prevent="finishAdding">
         <Input
           v-model="addName"
