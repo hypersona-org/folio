@@ -267,8 +267,8 @@ describe('the last words of a page', { timeout: 20_000 }, () => {
     const first = await Tab.open(server, plan, undefined, request => hold && request.method === 'POST' && !request.url.includes('search') ? new Promise(() => undefined) : undefined)
     hold = true
     await first.wrapper.find('button.folio-new').trigger('click')
-    await first.wrapper.find('input.side-input').setValue('Fresh page')
-    await first.wrapper.find('.side-form').trigger('submit')
+    await first.wrapper.find('textarea.page-title').setValue('Fresh page')
+    await first.wrapper.find('textarea.page-title').trigger('keydown', { key: 'Enter' })
     await vi.waitFor(() => expect(first.wrapper.find('.page-title').text()).toBe('Fresh page'))
     await settle(800)
     first.type('First')

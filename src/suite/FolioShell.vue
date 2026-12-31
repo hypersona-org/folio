@@ -18,6 +18,7 @@ import PersonaSwitcher from './PersonaSwitcher.vue'
 import { useSide } from './side'
 import PageList from '@/docs/PageList.vue'
 import type { Page } from '@/docs/pages'
+import { newPageHash } from '@/docs/pages'
 import { returned, withoutOutcome } from '@/sharing/share'
 import '@/sharing/share.css'
 import folder from './icons/folder.svg'
@@ -110,8 +111,8 @@ const hrefOf = (id: PartId) => suite.config.part === id ? undefined : partHref(s
 const places = computed(() => PLACES.map(place => ({ ...place, current: suite.config.part === place.id, href: hrefOf(place.id) })))
 const pagesHref = computed(() => hrefOf('docs'))
 const pageLink = (page: Page) => `${pagesHref.value}#${encodeURIComponent(page.resource ?? page.key)}`
-/** Where a new page starts: Docs asks for its name. In Docs itself the part hears `new-page`. */
-const newPageHref = computed(() => pagesHref.value === undefined ? undefined : `${pagesHref.value}#new`)
+/** Where a new page starts: Docs opens it at once. In Docs itself the part hears `new-page`. */
+const newPageHref = computed(() => pagesHref.value === undefined ? undefined : `${pagesHref.value}${newPageHash()}`)
 
 /** On a wide screen the sidebar can go away, and stays away on this device until the person brings it back. */
 const FOLDED_KEY = 'folio.sidebar'
@@ -183,7 +184,7 @@ const placeOf: Place = (part, id) => {
 /** What can be done from anywhere: a new page, and on a computer the list of keys. */
 function doable(own: readonly SwitcherItem[], query: string): SwitcherItem[] {
   const items: SwitcherItem[] = [...own]
-  if (newPageHref.value !== undefined && found('New page', query)) items.push({ id: 'new-page', title: 'New page', icon: 'plus', href: newPageHref.value })
+  if (newPageHref.value !== undefined) items.push({ id: 'new-page', title: query === '' ? 'New page' : `New page “${query}”`, icon: 'plus', href: query === '' ? newPageHref.value : `${pagesHref.value}${newPageHash(query)}` })
   if (!phone() && found('Keyboard shortcuts', query)) items.push({ id: 'shortcuts', title: 'Keyboard shortcuts', icon: 'keys', keys: '?', run: () => { shortcuts.value = true } })
   return items
 }

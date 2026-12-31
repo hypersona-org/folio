@@ -289,7 +289,8 @@ describe('Folio Docs', () => {
     expect([...server.resources.values()].filter(r => r.kind === 'file')).toEqual([])
   })
 
-  it('puts the cursor in the name field when New page is pressed in the empty state', async () => {
+  /** Folio with no page yet, and New page pressed there. */
+  async function openNew(): Promise<StandIn> {
     const server = new StandIn()
     window.location.hash = ''
     const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 }
@@ -297,40 +298,101 @@ describe('Folio Docs', () => {
     for (let i = 0; i < 40 && !wrapper.find('[data-state=empty]').exists(); i++) await settle()
     await wrapper.find('[data-state=empty] .primary').trigger('click')
     await settle()
-    expect(document.activeElement).toBe(wrapper.find('.side-input').element)
+    return server
+  }
+  const files = (server: StandIn) => [...server.resources.values()].filter(r => r.kind === 'file')
+  const inText = () => document.activeElement?.closest('.ProseMirror') != null
+
+  it('opens a new page at once, with the cursor in its title (THU-1437)', async () => {
+    await openNew()
+    const title = wrapper!.find('textarea.page-title')
+    expect(document.activeElement).toBe(title.element)
+    expect(title.attributes('placeholder')).toBe('New page')
+    expect(wrapper!.find('.page-link.current').text()).toBe('New page')
+    expect(window.location.hash).toBe('#new')
   })
 
-  it('puts the cursor in the new page once it is made', async () => {
-    const server = new StandIn()
-    window.location.hash = ''
-    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 }
-    wrapper = mount(docsHarness(server.fetch, sync).Harness, { attachTo: document.body })
-    for (let i = 0; i < 40 && !wrapper.find('[data-state=empty]').exists(); i++) await settle()
-    await wrapper.find('[data-state=empty] .primary').trigger('click')
-    await settle()
-    await wrapper.find('.side-input').setValue('Seeds')
-    await wrapper.find('.side-form').trigger('submit')
-    for (let i = 0; i < 40 && !document.activeElement?.closest('.ProseMirror'); i++) await settle()
-    expect(document.activeElement?.closest('.ProseMirror')).not.toBeNull()
+  it('makes a new page with its title, and Enter goes on in the text', async () => {
+    const server = await openNew()
+    await wrapper!.find('textarea.page-title').setValue('Seeds')
+    await wrapper!.find('textarea.page-title').trigger('keydown', { key: 'Enter' })
+    for (let i = 0; i < 40 && !inText(); i++) await settle()
+    expect(inText()).toBe(true)
+    expect(wrapper!.find('h1.page-title').text()).toBe('Seeds')
     // Once Hypersona has stored the page, it is shown as stored: the cursor stays in it.
     for (let i = 0; i < 40; i++) await settle()
-    expect(document.activeElement?.closest('.ProseMirror')).not.toBeNull()
+    expect(inText()).toBe(true)
+    expect(files(server).map(r => String(r.body))).toContain('---\ntitle: "Seeds"\n---\n')
+    expect(window.location.hash).not.toBe('#new')
   })
 
-  it('on a phone, shows the name field when New page is pressed in the empty state', async () => {
-    // The field lives with the pages; on a phone the empty state is the other pane, so the field stayed out of sight.
-    onPhone()
-    const server = new StandIn()
-    window.location.hash = ''
-    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 }
-    wrapper = mount(docsHarness(server.fetch, sync).Harness, { attachTo: document.body })
-    for (let i = 0; i < 40 && !wrapper.find('[data-state=empty]').exists(); i++) await settle()
-    // Docs opens on the pages; the empty state's New page keeps them in view.
-    expect(wrapper.find('.folio').classes()).toContain('phone-side')
-    await wrapper.find('[data-state=empty] .primary').trigger('click')
+  it('stores the title a moment after the person stops typing it, and keeps the cursor there', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const server = await openNew()
+    await wrapper!.find('textarea.page-title').setValue('Seeds')
+    await vi.advanceTimersByTimeAsync(1000)
     await settle()
-    expect(wrapper.find('.folio').classes()).toContain('phone-side')
-    expect(document.activeElement).toBe(wrapper.find('.side-input').element)
+    await wrapper!.find('textarea.page-title').setValue('Seeds to order')
+    await vi.advanceTimersByTimeAsync(1000)
+    await settle()
+    expect(document.activeElement).toBe(wrapper!.find('textarea.page-title').element)
+    expect(wrapper!.findAll('.page-link').map(link => link.text())).toEqual(['Seeds to order'])
+    expect(files(server).filter(r => String(r.body).startsWith('---')).map(r => String(r.body))).toEqual(['---\ntitle: "Seeds to order"\n---\n'])
+  })
+
+  it('stores nothing of a new page nobody wrote on', async () => {
+    const server = await openNew()
+    await wrapper!.find('.more .icon-button').trigger('click')
+    await wrapper!.findAll('[role=menuitem]').find(item => item.text() === 'Delete page')!.trigger('click')
+    await settle()
+    expect(wrapper!.find('[data-state=empty]').exists()).toBe(true)
+    expect(wrapper!.find('.docs-toast').exists()).toBe(false)
+    expect(files(server)).toEqual([])
+  })
+
+  it('makes a new page of an icon alone, which has no title yet', async () => {
+    const server = await openNew()
+    await wrapper!.find('.add-icon').trigger('click')
+    await wrapper!.find('.icon-picker .emoji-grid button').trigger('click')
+    for (let i = 0; i < 20; i++) await settle()
+    expect(files(server).map(r => String(r.body)).filter(body => body.startsWith('---'))).toEqual([expect.stringMatching(/^---\nicon: "[^"]+"\n---\n$/)])
+    expect(wrapper!.find('textarea.page-title').attributes('placeholder')).toBe('New page')
+    expect(wrapper!.findAll('.page-link')).toHaveLength(1)
+  })
+
+  it('on a phone, shows the new page when New page is pressed in the empty state', async () => {
+    onPhone()
+    await openNew()
+    expect(wrapper!.find('.folio').classes()).toContain('phone-main')
+    expect(document.activeElement).toBe(wrapper!.find('textarea.page-title').element)
+  })
+
+  it.each([['#new', ''], ['#new=Seeds%20to%20order', 'Seeds to order'], ['a press on New page', '']])('opens a new page for %s, before the other pages are read', async (way, title) => {
+    const story = garden()
+    window.location.hash = way.startsWith('#') ? way : ''
+    let release: () => void = () => undefined
+    const held = new Promise<void>(resolve => { release = resolve })
+    const slow: typeof fetch = async (input, init) => {
+      await held
+      return story.server.fetch(input, init)
+    }
+    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false, live: false, refreshEvery: 0 }
+    wrapper = mount(docsHarness(slow, sync).Harness, { attachTo: document.body })
+    if (!way.startsWith('#')) await wrapper.find('.folio-add').trigger('click')
+    for (let i = 0; i < 10; i++) await settle()
+    if (title === '') {
+      expect(document.activeElement).toBe(wrapper.find('textarea.page-title').element)
+      await wrapper.find('textarea.page-title').setValue('Typed early')
+      await wrapper.find('textarea.page-title').trigger('keydown', { key: 'Enter' })
+    }
+    release()
+    const name = title === '' ? 'Typed early' : title
+    const made = () => [...story.server.resources.values()].filter(r => String(r.body).startsWith(`---\ntitle: "${name}"`))
+    for (let i = 0; i < 100 && made().length === 0; i++) await settle()
+    expect(made()).toHaveLength(1)
+    expect((wrapper.find('.page-title').element as HTMLTextAreaElement).value ?? wrapper.find('.page-title').text()).toBe(name)
+    expect(inText()).toBe(true)
+    expect(wrapper.findAll('.page-link').map(link => link.text())).toContain('Garden plan for spring')
   })
 
   it('on a phone, opens on the pages, with the first page open behind them', async () => {
@@ -423,8 +485,8 @@ describe('Folio Docs', () => {
     const { server } = await openGarden()
     const folder = wrapper!.findAll('.docs-folder').find(f => f.text().startsWith('Garden'))!
     await folder.find('.icon-button').trigger('click')
-    await wrapper!.find('.side-input').setValue('Seed order')
-    await wrapper!.find('.side-form').trigger('submit')
+    await wrapper!.find('textarea.page-title').setValue('Seed order')
+    await wrapper!.find('textarea.page-title').trigger('keydown', { key: 'Enter' })
     await settle()
     const created = [...server.resources.entries()]
       .find(([key, r]) => r.kind === 'file' && server.resources.has(`${key}/meta`) && server.body(`${key}/meta`).includes('"Seed order"'))!
@@ -439,11 +501,11 @@ describe('Folio Docs', () => {
 
   it('renames a page in its metadata and keeps the people it mentions', async () => {
     const { server, plan } = await openGarden()
-    await wrapper!.find('.page-title').trigger('dblclick')
+    await wrapper!.find('.page-title').trigger('click')
     await settle()
-    expect(document.activeElement).toBe(wrapper!.find('input.page-title').element)
-    await wrapper!.find('input.page-title').setValue('Garden plan for 2027')
-    await wrapper!.find('input.page-title').trigger('keydown', { key: 'Enter' })
+    expect(document.activeElement).toBe(wrapper!.find('textarea.page-title').element)
+    await wrapper!.find('textarea.page-title').setValue('Garden plan for 2027')
+    await wrapper!.find('textarea.page-title').trigger('keydown', { key: 'Enter' })
     await settle()
     const meta = server.body(`${plan}/meta`)
     expect(meta).toContain('"Garden plan for 2027"')
@@ -569,10 +631,10 @@ describe('Folio Docs', () => {
 
   it('shows a title an assistant sets in the metadata after Folio wrote the page (review of 27 Dec)', async () => {
     const { server, plan } = await openGarden(30)
-    await wrapper!.find('.page-title').trigger('dblclick')
+    await wrapper!.find('.page-title').trigger('click')
     await settle()
-    await wrapper!.find('input.page-title').setValue('Mine')
-    await wrapper!.find('input.page-title').trigger('keydown', { key: 'Enter' })
+    await wrapper!.find('textarea.page-title').setValue('Mine')
+    await wrapper!.find('textarea.page-title').trigger('keydown', { key: 'Enter' })
     await settle()
     expect(server.body(plan)).toMatch(/^---\ntitle: "Mine"\n---\n/)
     server.meta(plan, server.body(`${plan}/meta`).replace('"Mine"', '"Renamed by Claude"'))
@@ -585,10 +647,10 @@ describe('Folio Docs', () => {
       server.resources.get(plan)!.body = '---\ntitle: "Garden plan for spring"\n---\n' + server.body(plan)
     })
     server.change(plan, { body: `${server.body(plan)}\nA line Claude added.\n` })
-    await wrapper!.find('.page-title').trigger('dblclick')
+    await wrapper!.find('.page-title').trigger('click')
     await settle()
-    await wrapper!.find('input.page-title').setValue('Mine')
-    await wrapper!.find('input.page-title').trigger('keydown', { key: 'Enter' })
+    await wrapper!.find('textarea.page-title').setValue('Mine')
+    await wrapper!.find('textarea.page-title').trigger('keydown', { key: 'Enter' })
     for (let i = 0; i < 6; i++) await settle()
     expect(server.body(`${plan}/meta`)).toContain('"Mine"')
     expect(wrapper!.find('.page-title').text()).toBe('Mine')
@@ -1131,7 +1193,7 @@ describe('Folio Docs', () => {
     expect(page.find('.page-title').text()).toBe('Shed checklist')
   })
 
-  it('asks for the name of a new page when Home or another part sent the person for one, and Home then knows the page', async () => {
+  it('opens a new page when Home or another part sent the person for one, and Home then knows the page', async () => {
     const story = garden()
     window.location.hash = 'new'
     network = new Network()
@@ -1139,8 +1201,8 @@ describe('Folio Docs', () => {
     const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery: 0 }
     wrapper = mount(docsHarness(story.server.fetch, sync).Harness, { attachTo: document.body })
     for (let i = 0; i < 100 && !wrapper.find('.page-link').exists(); i++) await settle()
-    await wrapper.get('.side-input').setValue('Seeds to order')
-    await wrapper.get('.side-form').trigger('submit')
+    await wrapper.get('textarea.page-title').setValue('Seeds to order')
+    await wrapper.get('textarea.page-title').trigger('keydown', { key: 'Enter' })
     await settle()
     expect(wrapper.get('.page-title').text()).toBe('Seeds to order')
     const made = [...story.server.resources].find(([iri]) => story.server.body(`${iri}/meta`)?.includes('Seeds to order'))![0]

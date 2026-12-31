@@ -8,9 +8,12 @@ export interface Details {
   icon?: string
 }
 
+/** What a page is called while nobody gave it a title. */
+export const NO_TITLE = 'New page'
+
 /** The title a page shows: its stored title, else its first heading, else a placeholder. */
 export function shownTitle(details: Details, markdown?: string): string {
   if (details.title) return details.title
   const heading = markdown?.match(/^#\s+(\S.*)$/m)?.[1]?.trim()
-  return heading || 'Untitled'
+  return heading || NO_TITLE
 }

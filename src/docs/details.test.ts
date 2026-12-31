@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { shownTitle } from './details'
 
 describe('page details', () => {
-  it('shows the title, else the first heading, else Untitled', () => {
+  it('shows the title, else the first heading, else New page', () => {
     expect(shownTitle({ title: 'Stored', mentions: [] }, '# Heading')).toBe('Stored')
     expect(shownTitle({ mentions: [] }, 'Intro\n\n# Heading\n')).toBe('Heading')
-    expect(shownTitle({ mentions: [] }, '')).toBe('Untitled')
+    expect(shownTitle({ mentions: [] }, '')).toBe('New page')
   })
 })
 
@@ -28,7 +28,7 @@ describe('the access Docs asks for', () => {
 describe('shownTitle edge cases', () => {
   it('reads a heading whose text starts on a later line, and skips a bare mark at the end', () => {
     expect(shownTitle({ mentions: [] }, '#  \n  Late  ')).toBe('Late')
-    expect(shownTitle({ mentions: [] }, 'Intro\n#   ')).toBe('Untitled')
+    expect(shownTitle({ mentions: [] }, 'Intro\n#   ')).toBe('New page')
     expect(shownTitle({ mentions: [] }, '#\tTabbed title \t')).toBe('Tabbed title')
   })
 })

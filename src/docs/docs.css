@@ -82,7 +82,9 @@
 .phone-sheet .cover-choice img { height: 64px; }
 .phone-sheet .emoji-grid { grid-template-columns: repeat(7, 1fr); }
 .page-title { font-family: 'Bricolage Grotesque Variable', sans-serif; font-weight: 800; font-size: 52px; letter-spacing: -0.035em; line-height: 1.1; margin: 22px var(--page-side) 22px; color: var(--f-text); }
-input.page-title { border: 0; outline: 0; padding: 0; width: calc(100% - 2 * var(--page-side)); background: none; }
+h1.page-title { cursor: text; }
+textarea.page-title { display: block; box-sizing: content-box; border: 0; outline: 0; padding: 0; width: calc(100% - 2 * var(--page-side)); background: none; resize: none; overflow: hidden; }
+textarea.page-title::placeholder { color: var(--f-faint); opacity: 1; }
 .properties { display: grid; grid-template-columns: 150px 1fr; gap: 12px 0; margin: 0 var(--page-side) 24px; color: var(--f-muted); align-items: center; }
 .properties dt { display: flex; align-items: center; gap: 10px; }
 .properties dd { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--f-text); flex-wrap: wrap; }

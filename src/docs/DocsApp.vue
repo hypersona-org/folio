@@ -36,7 +36,9 @@ import Icon from '@/components/Icon.vue'
 import { partHref, useSuite } from '@/suite/suite'
 import type { LibraryOptions, Opened, Person } from './library'
 import { Library, LostAccess } from './library'
+import { NO_TITLE } from './details'
 import type { Page } from './pages'
+import { blankPage, isBlank, newPageHash, newPageIn } from './pages'
 import type { Words } from './left'
 import { leftWords } from './left'
 import type { Merged, Offer } from './merge'
@@ -107,12 +109,16 @@ const media = new MediaStore(props.client, authed, { ...KIND_OF, image: IMAGE })
 const addingPicture = ref(false)
 const renaming = ref(false)
 const titleDraft = ref('')
+/** The page that began blank, while it stays open: its title stays a field, also when it got words before a title. */
+const begun = ref<string>()
 const menuOpen = ref(false)
 const typing = ref(false)
 const keyOf = (s: Suggestion) => s.id
 
 const personaName = computed(() => props.persona.name ?? 'Your persona')
 const page = computed(() => opened.value?.page)
+/** What the sidebar lists: the stored pages, and a blank one while it is open. */
+const listed = computed(() => page.value !== undefined && isBlank(page.value) ? [...state.pages, page.value] : state.pages)
 const folderOf = (p: Page) => state.folders.find(f => f.container === p.folder)
 const elsewhere = computed(() => state.pages.filter(p => p.folder === undefined))
 const loose = computed(() => state.pages.filter(p => p.folder === state.home))
@@ -284,9 +290,13 @@ const recent = recents('docs')
 const goOnWith = recents('home')
 
 function open(p: Page) {
-  recent.touch(p.key)
+  if (!isBlank(p)) recent.touch(p.key)
   saveNow()
   leaveUnsaved()
+  renaming.value = false
+  titleDraft.value = p.details.title ?? ''
+  titleTyped = false
+  begun.value = isBlank(p) ? p.key : undefined
   phonePane.value = 'main'
   note.value = undefined
   refusal.value = undefined
@@ -304,10 +314,16 @@ function open(p: Page) {
   named(p)
 }
 
+/** A press on a page in the sidebar. The blank one is open already. */
+function pick(p: Page) {
+  if (isBlank(p)) phonePane.value = 'main'
+  else open(p)
+}
+
 /** The address of the tab names the open page, so Back and a reload show it. */
 function named(p: Page) {
-  goOnWith.touch(nameOf(p))
-  if (typeof window !== 'undefined') window.history.replaceState(null, '', `#${encodeURIComponent(nameOf(p))}`)
+  if (!isBlank(p)) goOnWith.touch(nameOf(p))
+  if (typeof window !== 'undefined') window.history.replaceState(null, '', isBlank(p) ? newPageHash() : `#${encodeURIComponent(nameOf(p))}`)
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -326,15 +342,19 @@ function changed(markdown: string) {
 function saveNow() {
   // What was typed a moment ago, and what another app stored meanwhile, go along.
   editorOfPage()?.flush()
+  saveTitle()
   if (pending !== undefined) catchUp()
   if (timer !== undefined) clearTimeout(timer)
   timer = undefined
   typing.value = false
-  const current = opened.value
   const markdown = pending
   pending = undefined
-  if (current === undefined || markdown === undefined) return
+  if (opened.value === undefined || markdown === undefined) return
+  // A blank page someone typed in and emptied again is still blank.
+  if (isBlank(opened.value.page) && markdown.trim() === '') return
   try {
+    begin()
+    const current = opened.value
     reconcile(current.page, markdown)
     library.save(current.page, markdown)
     reconciled = markdown
@@ -558,7 +578,7 @@ function closeNote() {
 /** Follows what is stored: another app changed the page, a write clashed with one, or the page got its address. */
 function catchUp() {
   const current = opened.value
-  if (current === undefined) return
+  if (current === undefined || isBlank(current.page)) return
   const now = state.pages.find(p => p.key === current.page.key)
   if (now === undefined) {
     opened.value = undefined
@@ -769,18 +789,50 @@ function removeLine() {
   if (todo !== undefined) editor.value?.removeTodoLine(todo)
 }
 
-/** The name being typed for a new page (in a folder) or a new folder, in the sidebar. */
-const adding = ref<{ kind: 'page', folder: string } | { kind: 'folder' }>()
+/** True while the name of a new folder is typed, in the sidebar. */
+const adding = ref(false)
 const addName = ref('')
 
-async function startAdding(what: { kind: 'page', folder: string } | { kind: 'folder' }) {
-  adding.value = what
+async function startFolder() {
+  adding.value = true
   addName.value = ''
   // The name field sits with the pages: on a phone, show that pane, even when the button was the empty state's.
   phonePane.value = 'side'
   // autofocus counts only when a page loads: the field comes later, from a button that keeps the focus.
   await nextTick()
   document.querySelector<HTMLInputElement>('.side-input')?.focus()
+}
+
+/**
+ * Opens a new page at once, with the caret in its title (THU-1437). It is blank until the person gives it a title,
+ * words, an icon or a cover: only then is it made, so a page nobody wrote on is never stored. With a `title`, typed in
+ * Find, it is made right away and the caret stands under it.
+ */
+function startPage(folder: string, title = '') {
+  // Pressed while the pages are still read: the new page does not wait for them, and stays once they are there.
+  beginning.value ||= !state.loaded
+  open(blankPage(folder))
+  titleDraft.value = title
+  titleTyped = title !== ''
+  if (title === '') {
+    caretNext = false
+    void nextTick(() => titleField.value?.focus())
+    return
+  }
+  caretNext = true
+  endTitle()
+}
+
+/** Makes the open page when it is still blank, and answers the page there is then. The editor goes on as it is. */
+function begin(): Page | undefined {
+  const current = opened.value
+  if (current === undefined || !isBlank(current.page)) return current?.page
+  const made = library.create(current.page.folder ?? state.home, titleDraft.value)
+  opened.value = { ...current, page: made }
+  begun.value = made.key
+  recent.touch(made.key)
+  named(made)
+  return made
 }
 
 /** A new editor is made: give it the caret when the page asked for it. */
@@ -792,23 +844,16 @@ function editorReady() {
   editor.value?.focus()
 }
 
-function finishAdding() {
-  const what = adding.value
+function finishFolder() {
   const title = addName.value.trim()
-  adding.value = undefined
-  if (what === undefined || title === '') return
+  if (!adding.value) return
+  adding.value = false
+  if (title === '') return
   try {
-    if (what.kind === 'folder') {
-      library.createFolder(title)
-      return
-    }
-    // The new page is empty: the next keys go into it, not to the sidebar or the page around the editor.
-    caretNext = true
-    open(library.create(what.folder, title))
+    library.createFolder(title)
   }
   catch (error) {
-    caretNext = false
-    failed(error, what.kind === 'folder' ? 'add the folder' : 'add the page')
+    failed(error, 'add the folder')
   }
 }
 
@@ -831,50 +876,121 @@ const finder: Finder = (query) => {
     ? []
     : query === ''
       ? [
-          { id: 'new-page', title: 'New page', icon: 'plus' as const, run: () => void startAdding({ kind: 'page', folder: home }) },
-          { id: 'new-folder', title: 'New folder', icon: 'plus' as const, run: () => void startAdding({ kind: 'folder' }) },
+          { id: 'new-page', title: 'New page', icon: 'plus' as const, run: () => startPage(home) },
+          { id: 'new-folder', title: 'New folder', icon: 'plus' as const, run: () => void startFolder() },
         ]
       : [{
           id: 'new-page-named',
           title: `New page “${query}”`,
           icon: 'plus' as const,
-          run: () => {
-            adding.value = { kind: 'page', folder: home }
-            addName.value = query
-            finishAdding()
-          },
+          run: () => startPage(home, query),
         }]
   return [{ label: query === '' ? 'Recent' : 'Pages', items: pages }, { label: DO, items: actions }]
 }
 
-const titleField = ref<HTMLInputElement>()
-function startRename() {
-  if (page.value === undefined) return
+const titleField = ref<HTMLTextAreaElement | null>()
+/** The title is a field while the person types in it, and on a page that has none yet. */
+const titling = computed(() => renaming.value || (page.value !== undefined && (page.value.key === begun.value || (page.value.details.title === undefined && page.value.title === NO_TITLE))))
+/** What the title was when the person began to type, for Esc. */
+let titleWas: string | undefined
+/** True while the field has something that is not stored yet. */
+let titleTyped = false
+let titleTimer: ReturnType<typeof setTimeout> | undefined
+
+/** The field is as high as its text, so a long title goes on over the next line as it does on the page. */
+function growTitle() {
+  const field = titleField.value
+  if (field == null) return
+  const line = Number.parseFloat(getComputedStyle(field).lineHeight)
+  if (Number.isNaN(line)) return
+  field.style.height = '0'
+  // Whole lines, so the title has the same height once it is no field: letters that hang below a line add to scrollHeight.
+  field.style.height = `${Math.max(1, Math.round(field.scrollHeight / line)) * line}px`
+}
+watch([titleField, titleDraft], () => void nextTick(growTitle))
+useEventListener(window, 'resize', growTitle)
+
+/** Turns the title into a field, with the caret where the person pressed, or after the last letter. */
+function startRename(event?: MouseEvent) {
+  // A title that was selected, to copy it, stays as it is.
+  if (page.value === undefined || (event !== undefined && document.getSelection()?.isCollapsed === false)) return
+  const spot = event === undefined ? undefined : document.caretPositionFromPoint?.(event.clientX, event.clientY)
   titleDraft.value = page.value.title
+  titleWas = page.value.title
+  titleTyped = false
   renaming.value = true
   // The title field takes the focus as it opens, the person just asked to rename.
-  void nextTick(() => titleField.value?.focus())
+  void nextTick(() => {
+    const at = spot?.offsetNode.nodeType === Node.TEXT_NODE ? spot.offset : titleDraft.value.length
+    titleField.value?.focus()
+    titleField.value?.setSelectionRange(at, at)
+  })
 }
 
-function rename() {
+function titleChanged() {
+  // A title is one line, also when lines are pasted in it.
+  titleDraft.value = titleDraft.value.replace(/[\r\n]+/g, ' ')
+  titleTyped = true
+  clearTimeout(titleTimer)
+  titleTimer = setTimeout(saveTitle, 700)
+}
+
+/** Stores the title that was typed. An empty one leaves the page the title it has. */
+function saveTitle() {
+  clearTimeout(titleTimer)
   const p = page.value
-  renaming.value = false
-  if (p === undefined || titleDraft.value.trim() === '' || titleDraft.value.trim() === p.title) return
+  const title = titleDraft.value.trim()
+  if (p === undefined || !titleTyped) return
+  titleTyped = false
+  if (title === '' || (!isBlank(p) && title === p.title)) return
   try {
-    library.rename(p, titleDraft.value)
+    wrote.value = true
+    if (isBlank(p)) begin()
+    else library.rename(p, title)
   }
   catch (error) {
-    failed(error, 'rename the page')
+    failed(error, isBlank(p) ? 'add the page' : 'rename the page')
+  }
+}
+
+function endTitle() {
+  saveTitle()
+  renaming.value = false
+  if (page.value?.details.title !== undefined) begun.value = undefined
+}
+
+/** Enter and the arrow down go from the title to the words under it. */
+function fromTitle(event: KeyboardEvent) {
+  if (event.isComposing) return
+  if (event.key === 'Escape') {
+    if (renaming.value && titleWas !== undefined) {
+      titleDraft.value = titleWas
+      titleTyped = true
+    }
+    titleField.value?.blur()
+  }
+  else if (event.key === 'Enter' || (event.key === 'ArrowDown' && titleField.value?.selectionStart === titleDraft.value.length)) {
+    event.preventDefault()
+    endTitle()
+    editor.value?.focus()
   }
 }
 
 function remove() {
-  const p = page.value
   menuOpen.value = false
+  // What was typed a moment ago makes a blank page a page, which Undo can bring back.
+  if (page.value !== undefined && isBlank(page.value)) saveNow()
+  const p = page.value
   if (p === undefined) return
   const pages = inOrder.value
   const at = pages.findIndex(each => each.key === p.key)
   const next = pages[at + 1] ?? pages[at - 1]
+  if (isBlank(p)) {
+    opened.value = undefined
+    if (next !== undefined) open(next)
+    if (narrowShell.value) phonePane.value = 'side'
+    return
+  }
   try {
     // What was typed last is on the page that Undo brings back, also when it could not be saved.
     saveNow()
@@ -980,9 +1096,9 @@ function insertPicture(chosen: Chosen) {
 function mention(person: Person) {
   picker.value = undefined
   editor.value?.insertMention(person)
-  const p = page.value
-  if (p === undefined) return
   try {
+    const p = begin()
+    if (p === undefined) return
     library.mention(p, person)
   }
   catch (error) {
@@ -991,9 +1107,9 @@ function mention(person: Person) {
 }
 
 function linkTodo(id: string, on: boolean) {
-  const p = page.value
-  if (p === undefined) return
   try {
+    const p = begin()
+    if (p === undefined) return
     library.linkTodo(p, id, on)
   }
   catch (error) {
@@ -1002,9 +1118,9 @@ function linkTodo(id: string, on: boolean) {
 }
 
 function linkDeck(id: string | undefined) {
-  const p = page.value
-  if (p === undefined) return
   try {
+    const p = begin()
+    if (p === undefined) return
     library.linkDeck(p, id)
     linking.value = undefined
   }
@@ -1030,7 +1146,7 @@ function setCover(cover: string | undefined) {
   if (page.value === undefined) return
   // A change the person made, so the top bar says Saved once it is stored.
   wrote.value = true
-  library.setCover(page.value, cover)
+  library.setCover(begin()!, cover)
 }
 
 function setIcon(icon: string | undefined) {
@@ -1038,7 +1154,7 @@ function setIcon(icon: string | undefined) {
   if (page.value === undefined) return
   // A change the person made, so the top bar says Saved once it is stored.
   wrote.value = true
-  library.setIcon(page.value, icon)
+  library.setIcon(begin()!, icon)
 }
 
 function closeMenus() {
@@ -1055,6 +1171,8 @@ useEventListener(window, 'pointerdown', (event: PointerEvent) => {
   if ((event.target as Element | null)?.closest?.('.more, .cover-picker, .icon-picker') == null) closeMenus()
 })
 
+/** The person asked for a new page: it is there before the other pages are read. */
+const beginning = ref(false)
 let narrow: MediaQueryList | undefined
 const follow = () => (phone.value = narrow?.matches ?? false)
 
@@ -1062,8 +1180,11 @@ onMounted(async () => {
   narrow = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : undefined
   follow()
   narrow?.addEventListener('change', follow)
-  // Home and the other parts send the person here for a new page: it asks for the name at once.
-  if (window.location.hash === '#new') void startAdding({ kind: 'page', folder: state.home })
+  // Home and the other parts send the person here for a new page, with its title when it was typed in Find.
+  const asked = newPageIn(window.location.hash)
+  if (asked !== undefined) {
+    startPage(state.home, asked)
+  }
   try {
     opening = library.open(() => dropKept(true))
     void held.resume(opening)
@@ -1072,14 +1193,14 @@ onMounted(async () => {
     const wanted = decodeURIComponent(window.location.hash.slice(1))
     const linked = pageLeft(wanted)
     const first = linked ?? loose.value[0] ?? state.pages[0]
-    if (first) {
-      const naming = adding.value !== undefined
+    // What the person opened while the pages were read stays: a new page, or a page of the list.
+    if (first && opened.value === undefined) {
       // The pane the person is in stays: a page they opened while the pages loaded, or the pages.
       const pane = phonePane.value
       open(first)
-      // A link to a page opens it, as a link to a list does in Tasks. Otherwise, and while a name for a new page is
-      // typed, the first page opens behind the pages.
-      phonePane.value = linked !== undefined && !naming ? 'main' : pane
+      // A link to a page opens it, as a link to a list does in Tasks. Otherwise, and while a folder gets its name, the
+      // first page opens behind the pages.
+      phonePane.value = linked !== undefined && !adding.value ? 'main' : pane
     }
   }
   catch (error) {
@@ -1137,26 +1258,26 @@ watch(() => state.suggestions, (list) => {
     </div>
   </DefineMore>
 
-  <FolioShell :trail="trail" :details="stored" :finder="finder" v-model:phone-pane="phonePane" :offline="state.offline" :due="due" :things="things" @new-page="startAdding({ kind: 'page', folder: state.home })">
+  <FolioShell :trail="trail" :details="stored" :finder="finder" v-model:phone-pane="phonePane" :offline="state.offline" :due="due" :things="things" @new-page="startPage(state.home)">
     <template #pages>
-      <PageList :folders="state.folders" :pages="state.pages" :home="state.home" :current="page?.key" @open="open" @add="startAdding({ kind: 'page', folder: $event })" />
-      <form v-if="adding" class="side-form" @submit.prevent="finishAdding">
+      <PageList :folders="state.folders" :pages="listed" :home="state.home" :current="page?.key" @open="pick" @add="startPage" />
+      <form v-if="adding" class="side-form" @submit.prevent="finishFolder">
         <Input
           v-model="addName"
           class="side-input"
-          :aria-label="adding.kind === 'folder' ? 'Name of the new folder' : 'Name of the new page'"
-          :placeholder="adding.kind === 'folder' ? 'Folder name' : 'Page name'"
+          aria-label="Name of the new folder"
+          placeholder="Folder name"
           autofocus
-          @keydown.esc="adding = undefined"
-          @blur="finishAdding"
+          @keydown.esc="adding = false"
+          @blur="finishFolder"
         />
       </form>
       <p v-else class="docs-add">
-        <button type="button" class="folio-nav folio-new" @click="startAdding({ kind: 'page', folder: state.home! })">
+        <button type="button" class="folio-nav folio-new" @click="startPage(state.home)">
           <Icon name="plus" :size="16" />
           <span class="folio-nav-name">New page</span>
         </button>
-        <button type="button" class="folio-nav folio-new" @click="startAdding({ kind: 'folder' })">
+        <button type="button" class="folio-nav folio-new" @click="startFolder">
           <Icon name="plus" :size="16" />
           <span class="folio-nav-name">New folder</span>
         </button>
@@ -1195,13 +1316,13 @@ watch(() => state.suggestions, (list) => {
         <Button type="button" variant="link" size="xs" class="h-auto p-0 text-(--f-agent)" @click="closeNote">Close</Button>
       </p>
 
-      <div v-if="!state.loaded" class="state" data-state="loading">
+      <div v-if="!state.loaded && !beginning" class="state" data-state="loading">
         Reading your docs…
       </div>
       <div v-else-if="!page" class="state" data-state="empty">
         <h2>No pages yet</h2>
         <p>Write notes and plans here. A to-do you type on a page shows up in Folio Tasks too.</p>
-        <Button type="button" class="primary" @click="startAdding({ kind: 'page', folder: state.home! })">
+        <Button type="button" class="primary" @click="startPage(state.home)">
           New page
         </Button>
       </div>
@@ -1245,10 +1366,10 @@ watch(() => state.suggestions, (list) => {
               @close="choosing = undefined"
             />
           </div>
-          <h1 v-if="!renaming" class="page-title" @dblclick="startRename">
+          <h1 v-if="!titling" class="page-title" @click="startRename">
             {{ page.title }}
           </h1>
-          <input v-else ref="titleField" v-model="titleDraft" class="page-title editing" aria-label="Page title" @keydown.enter="rename" @keydown.esc="renaming = false" @blur="rename">
+          <textarea v-else ref="titleField" v-model="titleDraft" class="page-title editing" rows="1" aria-label="Page title" :placeholder="NO_TITLE" @input="titleChanged" @keydown="fromTitle" @blur="endTitle" />
           <dl v-if="hasProperties" class="properties">
             <template v-if="mentioned.length > 0">
               <dt><span class="prop-icon people" aria-hidden="true" />People</dt>
