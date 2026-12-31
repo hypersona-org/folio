@@ -19,6 +19,8 @@ export interface Suite {
   readonly lost: boolean
   /** A request to Hypersona is on its way: Connect again and Switch persona wait. */
   readonly busy: boolean
+  /** Set while a disconnect sends what Folio still has. */
+  readonly sending?: boolean
   /** Set right after a switch: the persona the part now works in. */
   readonly switchedTo?: string
   /** The part lost access. `onScreen` says whether it has data on screen to keep, dimmed. */
@@ -38,11 +40,14 @@ export interface Suite {
   /** Runs before a disconnect, so a part can clear what it keeps on this device. */
   onDisconnect: (forget: () => unknown) => void
   /**
-   * Runs first on a disconnect, for what the person did and Folio has not sent yet, such as a delete that still offers
-   * Undo. The disconnect waits a few seconds at most for what it returns.
+   * Runs first on a disconnect, for what the person did and the part has not handed to its store yet, such as words typed
+   * a moment ago or a delete that still offers Undo. The disconnect waits a few seconds at most for what it returns.
    */
   beforeDisconnect: (finish: () => Promise<unknown> | undefined) => void
 }
+
+/** Sent to the window before a disconnect: an editor that waits a moment before it hands over what was typed does so now. */
+export const STORE_NOW = 'folio-store-now'
 
 export const SUITE: InjectionKey<Suite> = Symbol('suite')
 

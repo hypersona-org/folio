@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { computed, defineAsyncComponent, nextTick, provide, reactive, ref, shallowRef, onBeforeUnmount, onMounted } from 'vue'
+import { computed, defineAsyncComponent, nextTick, provide, reactive, ref, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue'
+import { useOnline } from '@vueuse/core'
 import type { OAuthSession, PersonaChangedDetail, Remembered, SessionStore, StartOptions } from '@hypersona-org/sdk'
 import { PERSONA_CHANGED_EVENT, bearerFetch } from '@hypersona-org/sdk'
 import BoardSkeleton from '@/components/BoardSkeleton.vue'
@@ -18,7 +19,11 @@ import { forgetMemories } from '@/memories/memory'
 import TasksApp from '@/tasks/TasksApp.vue'
 import { WRITERS_KEY } from '@/tasks/writers'
 import { Device, disconnectsElsewhere } from '@/suite/device'
+import type { Left } from '@/suite/last'
+import { LAST_CHANGES, sendLast, sendOpen, unsentOpen, within } from '@/suite/last'
 import { Owed } from '@/suite/owed'
+import { Tabs } from '@/suite/tabs'
+import UnsentDialog from '@/suite/UnsentDialog.vue'
 import SignedOut from '@/signed-out/SignedOut.vue'
 import { legalName } from '@/legal/path'
 
@@ -98,8 +103,6 @@ const switchedTo = ref<string>()
 /** What parts clear on this device before a disconnect. */
 const forgets: (() => unknown)[] = []
 const finishes: (() => Promise<unknown> | undefined)[] = []
-/** How long a disconnect waits at most for the last changes to be stored, in ms. */
-const LAST_CHANGES = 3000
 /** The deletes that the parts not on screen left. */
 let owed: Owed | undefined
 
@@ -224,7 +227,7 @@ function open() {
   if (phase.value === 'ready' && config.value !== undefined) {
     // An address that Folio does not know opens Home, and says so.
     if (config.value.part === 'home' && window.location.pathname !== PATHS.home) window.history.replaceState(null, '', PATHS.home)
-    if (who.value !== undefined) device().opened(who.value.id)
+    if (who.value !== undefined) device().opened(who.value.id, who.value.name)
     finishOthers()
   }
 }
@@ -237,11 +240,21 @@ function finishOthers() {
 }
 onBeforeUnmount(() => owed?.close())
 
-/** Sends what the person did last in any part, such as a delete that still offers Undo, and waits a few seconds for it. */
-async function lastChanges() {
-  const last = [owed?.finish(), ...finishes.map(finish => finish())].filter(each => each !== undefined)
-  if (last.length > 0) await Promise.race([Promise.allSettled(last), new Promise(resolve => setTimeout(resolve, LAST_CHANGES))])
-}
+/** Hands over what the person did last in any part, such as words typed just now or a delete that still offers Undo. */
+const finishAll = () => Promise.allSettled([owed?.finish(), ...finishes.map(finish => finish())])
+
+/** Sends that before Folio goes to Hypersona for another persona, and waits a few seconds for it. */
+const lastChanges = () => within(LAST_CHANGES, finishAll())
+
+/** This tab among the open tabs of Folio: another one that disconnects asks what this one still has. */
+const tabs = new Tabs(async () => {
+  const on = who.value
+  if (on === undefined || !['ready', 'lost'].includes(phase.value)) return []
+  // Its answer has to be there before the other tab stops waiting.
+  await within(LAST_CHANGES - 500, finishAll().then(() => sendOpen(on.id)))
+  return unsentOpen()
+})
+onBeforeUnmount(() => tabs.close())
 
 /**
  * Set once Connect sent the browser to Hypersona. The pending request it saved must still be there when Hypersona sends
@@ -484,8 +497,52 @@ async function leave(from: OAuthSession | undefined, how: StartOptions, memories
   }
 }
 
+/** True while a disconnect sends what Folio still has. */
+const sending = ref(false)
+/** What a disconnect would lose, while Folio asks about it. */
+const left = shallowRef<Left>()
+const online = useOnline()
+const offline = computed(() => !online.value)
+
+/** Sends what can still be sent, and asks only when something is left (HYP-442). */
 async function disconnect() {
-  await lastChanges()
+  const on = client.value
+  if (sending.value || on === undefined || config.value === undefined || session.value === undefined) return
+  sending.value = true
+  try {
+    const last = await sendLast({
+      client: on, device: device(), tabs, finish: finishAll, connected: phase.value === 'ready',
+      fetch: bearerFetch(session.value, config.value.issuer, props.fetch), remember: memory(), sync: props.sync,
+    })
+    // The connection ended meanwhile, here or in another tab.
+    if (client.value !== on || phase.value === 'welcome') return
+    if (last.unsent.length > 0 || last.silent > 0) left.value = last
+    else end()
+  }
+  catch (error) {
+    // The person can always disconnect, and hears that Folio does not know what is lost.
+    console.warn('Folio could not look for what is not sent yet', error)
+    left.value = { unsent: [], silent: 0 }
+  }
+  finally {
+    sending.value = false
+  }
+}
+// The network came back while Folio asks: it sends what waited, and disconnects as the person wanted.
+watch(offline, (now) => {
+  if (!now && left.value !== undefined) void disconnect()
+})
+
+/** Changes wait in another persona only: Hypersona is asked for that one. */
+function switchToLeft() {
+  const there = left.value?.unsent[0]?.persona
+  left.value = undefined
+  if (there !== undefined && config.value !== undefined) void connect(undefined, `${config.value.issuer}/p/${there}/storage`)
+}
+
+/** Ends the connection and takes everything of Folio off this device. */
+function end() {
+  left.value = undefined
   finishes.length = 0
   owed?.close()
   // Whichever part this is, nothing of any part stays on this device, and changes that still wait go too. The open part
@@ -517,6 +574,7 @@ async function endedElsewhere(event: StorageEvent) {
   const again = personaOf(since) !== undefined
   const own = forgets.splice(0)
   finishes.length = 0
+  left.value = undefined
   owed?.close()
   if (!again) own.forEach(forget => void forget())
   session.value = since
@@ -541,6 +599,7 @@ const suite = reactive({
   lost: computed(() => phase.value === 'lost'),
   busy,
   switchedTo,
+  sending,
   lose: (onScreen: boolean) => lose(onScreen),
   // A part's error after its connection ended here is not shown, and does not end the session again.
   fail: (error: unknown) => {
@@ -550,7 +609,7 @@ const suite = reactive({
   allowMemories: () => void allowMemories(),
   another: () => void connect('ask'),
   manage,
-  disconnect,
+  disconnect: () => void disconnect(),
   onDisconnect: (forget: () => unknown) => { forgets.push(forget) },
   beforeDisconnect: (finish: () => Promise<unknown> | undefined) => { finishes.push(finish) },
 }) as unknown as Suite
@@ -576,5 +635,17 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
     />
     <BoardSkeleton v-else-if="connecting && here === 'tasks'" />
     <p v-else class="starting" role="status" :aria-label="`Opening ${partInfo.name}`" />
+    <UnsentDialog
+      v-if="left !== undefined && who !== undefined"
+      :left="left"
+      :persona="who.id"
+      :name-of="id => device().nameOf(id)"
+      :offline="offline"
+      :lost="phase === 'lost'"
+      :sending="sending"
+      @keep="left = undefined"
+      @another="switchToLeft"
+      @disconnect="end"
+    />
   </div>
 </template>

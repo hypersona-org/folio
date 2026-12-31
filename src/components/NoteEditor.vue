@@ -10,6 +10,7 @@ import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/k
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import type { EditorView } from '@milkdown/kit/prose/view'
+import { STORE_NOW } from '@/suite/suite'
 
 // The note of a to-do: Markdown as stored, edited as rich text. Milkdown (ProseMirror and remark) reads and writes the
 // Markdown, so a note keeps everything Markdown can say: links, numbered lists, headings, code. It gives the note
@@ -76,6 +77,8 @@ const watching = $prose(() => new Plugin({
 
 const saveSoon = useDebounceFn(save, 700)
 useEventListener(window, 'pagehide', save)
+// Folio disconnects: what was typed a moment ago is stored first.
+useEventListener(window, STORE_NOW, save)
 
 /** A picture in a note is shown as its words. A note never makes the browser ask another site for anything. */
 const images = $view(imageSchema.node, () => (node) => {

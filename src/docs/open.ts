@@ -1,6 +1,6 @@
 import type { Client } from '@hypersona-org/sdk'
 import type { Synced, SyncOptions } from '@hypersona-org/sdk/sync'
-import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
+import { openFileSync, openSync } from '@/suite/copies'
 import type { Todo } from '@/generated/todo'
 import { todoShape } from '@/generated/todo'
 import type { ClashBases } from './bases'

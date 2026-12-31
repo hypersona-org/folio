@@ -1,7 +1,7 @@
 import type { Client, FileData, FileKind } from '@hypersona-org/sdk'
 import { createClient } from '@hypersona-org/sdk'
 import type { SyncOptions, Synced } from '@hypersona-org/sdk/sync'
-import { openFileSync } from '@hypersona-org/sdk/sync'
+import { openFileSync } from '@/suite/copies'
 
 const NOTES = 'https://hypersona.org/ns/notes#'
 const SCHEMA = 'https://schema.org/'

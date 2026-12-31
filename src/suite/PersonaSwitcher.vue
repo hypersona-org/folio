@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import PersonaMenu from '@/components/PersonaMenu.vue'
 import chev from './icons/chev.svg'
@@ -12,10 +12,12 @@ const props = withDefaults(defineProps<{
   personaName: string
   lost: boolean
   offline?: boolean
+  /** A disconnect sends what is left: the menu stays open and says so. */
+  sending?: boolean
   compact?: boolean
   rawSwitch?: boolean
   rawData?: boolean
-}>(), { offline: false, compact: false, rawSwitch: false, rawData: false })
+}>(), { offline: false, sending: false, compact: false, rawSwitch: false, rawData: false })
 const emit = defineEmits<{ 'another': [], 'manage': [], 'raw-data': [value: boolean], 'disconnect': [] }>()
 
 const open = ref(false)
@@ -31,11 +33,17 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 })
 
 function then(event: 'another' | 'manage' | 'disconnect') {
+  if (event === 'disconnect') {
+    if (!props.sending) emit('disconnect')
+    return
+  }
   open.value = false
   if (event === 'another') emit('another')
-  else if (event === 'manage') emit('manage')
-  else emit('disconnect')
+  else emit('manage')
 }
+watch(() => props.sending, (now) => {
+  if (!now) open.value = false
+})
 </script>
 
 <template>
@@ -59,6 +67,7 @@ function then(event: 'another' | 'manage' | 'disconnect') {
       :app-name="appName"
       :persona-name="personaName"
       :lost="lost"
+      :sending="sending"
       :raw-switch="rawSwitch"
       :raw-data="rawData"
       @close="open = false"

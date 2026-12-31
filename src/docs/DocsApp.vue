@@ -84,7 +84,10 @@ const things = computed<Things>(() => ({
 const left = leftWords(props.persona.id)
 /** A deleted page waits here while the note offers Undo. */
 const held = new HeldDeletes(heldKey('docs', props.persona.id), library.holder)
-suite.beforeDisconnect(() => held.owes ? held.finish(opening).then(() => library.flush()) : undefined)
+suite.beforeDisconnect(async () => {
+  await held.finish(opening)
+  await storeAll()
+})
 /** Resolves once the pages are there. */
 let opening: Promise<void> = Promise.resolve()
 suite.onDisconnect(() => {

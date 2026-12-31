@@ -5,7 +5,7 @@ import { HeldDeletes, heldKey } from './held'
 import type { FolioPartId } from './parts'
 
 /** What opens the things of a part that is not on screen, as that part does itself. */
-interface Store {
+export interface Store {
   readonly holder: Holder
   readonly ready: Promise<unknown>
   flush: () => Promise<void>
@@ -19,11 +19,11 @@ export interface OwedOptions {
   sync?: SyncOverrides
 }
 
-type Holding = Exclude<FolioPartId, 'home' | 'memories'>
+export type Holding = Exclude<FolioPartId, 'home' | 'memories'>
 const PARTS: readonly Holding[] = ['tasks', 'docs', 'slides']
 
-/** Each part is loaded only when a delete was left there. */
-async function storeOf(part: Holding, client: Client, options: OwedOptions): Promise<Store> {
+/** Each part is loaded only when something was left there. */
+export async function storeOf(part: Holding, client: Client, options: OwedOptions): Promise<Store> {
   const sync = { ...options.sync, live: false, refreshEvery: 0 }
   if (part === 'tasks') {
     const { Notebook } = await import('@/notebook')
