@@ -1,5 +1,8 @@
 import { DOCS, IMAGE, KINDS } from '@/suite/media'
 
+/** The folder at the storage root that Slides keeps decks in. */
+export const DECK_FOLDER = 'Slides'
+
 export const SUGGESTION_KIND = `${DOCS}Suggestion`
 
 const purpose = 'Keep your slide decks and the pictures, videos and PDFs on them in your persona, and show the changes your agents suggest'

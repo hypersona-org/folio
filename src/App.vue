@@ -17,7 +17,7 @@ import { moveToNewVersion } from '@/suite/version'
 import { forgetMemories } from '@/memories/memory'
 import TasksApp from '@/tasks/TasksApp.vue'
 import { WRITERS_KEY } from '@/tasks/writers'
-import { leftKey } from '@/docs/left'
+import { Device } from '@/suite/device'
 import SignedOut from '@/signed-out/SignedOut.vue'
 import { legalName } from '@/legal/path'
 
@@ -92,6 +92,8 @@ const switchedTo = ref<string>()
 /** What parts clear on this device before a disconnect. */
 const forgets: (() => unknown)[] = []
 
+/** What Folio keeps on this device, over all its parts and personas. */
+const device = () => new Device(memory(), props.sync)
 const partInfo = computed(() => PARTS[config.value?.part ?? 'tasks'])
 const root = computed(() => ROOTS[config.value?.part ?? 'tasks'])
 const client = computed(() => config.value && session.value && who.value
@@ -154,6 +156,7 @@ onMounted(async () => {
       // A new page loads the new persona's data only, so nothing of the old one is left to clear.
       switchedTo.value = (event as CustomEvent<PersonaChangedDetail>).detail.connection.name ?? 'another persona'
     })
+    await device().finish(config.value.issuer)
     if (isCallback(window.location.href)) {
       const href = window.location.href
       // The code is single use: take it out of the address bar before anything else happens. Hypersona sends every
@@ -209,6 +212,7 @@ function open() {
       document.title = PARTS[config.value.part].name
     }
     keepLastPart(config.value.part)
+    if (who.value !== undefined) device().opened(who.value.id)
   }
 }
 
@@ -444,12 +448,14 @@ async function leave(from: OAuthSession | undefined, how: StartOptions, memories
 }
 
 function disconnect() {
-  // Memories are sensitive: whichever part this is, none stays on this device. The part itself clears its own.
-  if (client.value !== undefined && config.value?.part !== 'memories') void forgetMemories(client.value, props.sync).catch(() => undefined)
-  forgets.splice(0).forEach(forget => void forget())
+  // Whichever part this is, nothing of any part stays on this device, and changes that still wait go too. The open part
+  // clears its own first; the others are not loaded, so Folio clears them.
+  const own = Promise.allSettled(forgets.splice(0).map(async forget => forget()))
+  if (client.value !== undefined && config.value !== undefined) {
+    void device().forget(client.value.base, client.value.persona, config.value.part, own)
+  }
   // Tasks and Docs keep these, and Folio may have opened on another part.
   memory()?.removeItem(WRITERS_KEY)
-  if (who.value !== undefined) memory()?.removeItem(leftKey(who.value.id))
   session.value?.disconnect()
   who.value = undefined
   note.value = undefined
@@ -498,7 +504,7 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
       :session="session"
       :client="client"
       :persona="who"
-      v-bind="config.part === 'tasks' ? tasksOptions : config.part === 'docs' || config.part === 'memories' ? { sync: props.sync } : {}"
+      v-bind="config.part === 'tasks' ? tasksOptions : { sync: props.sync }"
     />
     <BoardSkeleton v-else-if="connecting && (config?.part ?? 'tasks') === 'tasks'" />
     <p v-else class="starting" role="status" :aria-label="`Opening ${partInfo.name}`" />

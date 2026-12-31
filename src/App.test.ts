@@ -40,6 +40,9 @@ async function connected(refreshMs = 0): Promise<VueWrapper> {
   return board
 }
 
+/** Where the app remembers its to-dos and statuses live. */
+const homes = () => [...server.remembered.keys()].filter(key => key !== 'folio.device')
+
 /** Holds requests until it opens. */
 function gate() {
   let open!: () => void
@@ -822,7 +825,7 @@ describe('Round trips', () => {
   it('opens an empty persona with one storage description, one home listing and one search for each kind', async () => {
     await connected()
     // The statuses open once the to-dos show, and find their own container.
-    await until(() => server.remembered.size === 2, 'the statuses')
+    await until(() => homes().length === 2, 'the statuses')
     await until(() => server.op.storage.requests.filter(request => request.method === 'POST' && request.url.endsWith('/types/search')).length === 2, 'the second search')
     const seen = server.op.storage.requests.map(request => `${request.method} ${request.url}`)
     const count = (pattern: RegExp) => seen.filter(each => pattern.test(each)).length
@@ -858,7 +861,7 @@ describe('Opening again', () => {
   it('goes straight to the to-dos when it already knows where they live', async () => {
     const board = await connected()
     await add(board, 'Basil')
-    await until(() => server.remembered.size === 2, 'where the statuses live')
+    await until(() => homes().length === 2, 'where the statuses live')
     server.sent.length = 0
     const again = open()
     await until(() => again.find('.board:not(.skeleton)').exists(), 'the to-dos')
@@ -884,10 +887,12 @@ describe('Opening again', () => {
 
   it('forgets where the to-dos live when the person disconnects', async () => {
     const board = await connected()
-    await until(() => server.remembered.size === 2, 'where the statuses live')
+    await until(() => homes().length === 2, 'where the statuses live')
     await board.get('.persona-switch').trigger('click')
     await board.get('.menu-danger').trigger('click')
-    expect(server.remembered.size).toBe(0)
+    expect(homes()).toEqual([])
+    // What Folio noted to finish the disconnect with goes once every part is cleared.
+    await until(() => server.remembered.size === 0, 'nothing remembered')
   })
 })
 
@@ -1924,6 +1929,95 @@ describe('The suite', () => {
     await board.get('.menu-danger[role="menuitem"]').trigger('click')
     expect(board.find('.welcome').exists()).toBe(true)
     expect(server.remembered.has(leftKey(id))).toBe(false)
+  })
+
+  /** Opens every part once and answers the name of each copy they look for on this device. */
+  async function everyPart(): Promise<string[]> {
+    const looked = vi.spyOn(server.device, 'get')
+    for (const part of ['tasks', 'docs', 'slides', 'memories']) {
+      app?.unmount()
+      app = undefined
+      address(`${ORIGIN}/${part}`)
+      const page = open()
+      await until(() => page.find(`.part-${part} button.persona-switch`).exists(), part)
+      // A copy opens a moment after its part does, the statuses after the to-dos.
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    const names = [...new Set(looked.mock.calls.map(([key]) => /^hypersona \[.*?\]/.exec(key)?.[0] ?? '').filter(Boolean))]
+    looked.mockRestore()
+    return names
+  }
+
+  /** Puts something in each copy, and a change that waits with it. */
+  async function fill(names: string[]) {
+    for (const name of names) {
+      await server.device.set(name, JSON.stringify({ rows: [] }))
+      await server.outbox.set(`${name}|tx:1`, '{}')
+    }
+  }
+
+  async function disconnectIn(part: string): Promise<VueWrapper> {
+    app?.unmount()
+    app = undefined
+    address(`${ORIGIN}/${part}`)
+    const page = open()
+    await until(() => page.find(`.part-${part} button.persona-switch`).exists(), part)
+    await page.get('button.persona-switch').trigger('click')
+    await page.get('.menu-danger[role="menuitem"]').trigger('click')
+    expect(page.find('.welcome').exists()).toBe(true)
+    return page
+  }
+
+  it.each(['tasks', 'docs', 'slides', 'memories'])('leaves nothing of any part on this device after a disconnect in %s', async (part) => {
+    server.config = { issuer: BASE, parts: PARTS }
+    await connected()
+    const names = await everyPart()
+    expect(names).toHaveLength(8)
+    await fill(names)
+    await disconnectIn(part)
+    await until(() => server.remembered.get('folio.device') === undefined, 'everything gone')
+    expect([...server.device.values.keys()]).toEqual([])
+    expect([...server.outbox.values.keys()]).toEqual([])
+  })
+
+  it('clears the personas the person worked in before, too', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    await connected()
+    const names = (await everyPart()).map(name => name.replace(PERSONA, 'persona-work'))
+    await fill(names)
+    server.remembered.set('folio.device', JSON.stringify({ personas: ['persona-work', PERSONA] }))
+    server.remembered.set(leftKey('persona-work'), '{}')
+    await disconnectIn('tasks')
+    await until(() => server.remembered.get('folio.device') === undefined, 'everything gone')
+    expect([...server.device.values.keys()]).toEqual([])
+    expect(server.remembered.has(leftKey('persona-work'))).toBe(false)
+  })
+
+  it('remembers which personas it opened until a disconnect', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    await connected()
+    expect(JSON.parse(server.remembered.get('folio.device')!)).toEqual({ personas: [PERSONA] })
+    server.remembered.set('folio.device', 'not json')
+    await disconnectIn('tasks')
+    await until(() => server.remembered.get('folio.device') === undefined, 'forgotten')
+  })
+
+  it('finishes a disconnect whose tab was closed too soon, before it opens anything', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    await connected()
+    const names = await everyPart()
+    app!.unmount()
+    app = undefined
+    await until(() => server.outbox.values.size === 0, 'nothing on its way')
+    await fill(names)
+    server.remembered.set('folio.device', JSON.stringify({ personas: [PERSONA], leaving: true }))
+    address(`${ORIGIN}/tasks`)
+    const page = open()
+    await until(() => page.find('.part-tasks button.persona-switch').exists(), 'Tasks')
+    const docs = names.filter(name => !name.includes('/todo/'))
+    expect(docs).toHaveLength(6)
+    expect(docs.filter(name => server.device.values.has(name))).toEqual([])
+    expect(server.outbox.values.size).toBe(0)
   })
 
   it('forgets who wrote the to-dos on a disconnect, also when Folio opened on Docs', async () => {
