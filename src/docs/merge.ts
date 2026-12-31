@@ -285,3 +285,39 @@ export function withOthers(markdown: string, offer: Offer): string {
   const put = (after: number) => clashes.filter(clash => clash.after === after).map(({ theirs }) => ({ text: theirs, gap: 0 }))
   return written([...put(-1), ...blocks.flatMap((block, at) => [block, ...put(at)])])
 }
+
+/** The words of a block as a person reads them: a to-do line that became a link says the same. */
+const said = (text: string) => text.replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+
+/**
+ * What was typed (from `base` to `typed`) that the page as it is now does not say, each with the block it belongs
+ * after. A block that says all of its words has it, wherever that stands. Only blocks that are not from `base` count,
+ * or a short new line would seem to be there.
+ */
+export function unseen(base: string, now: string, typed: string): Clash[] {
+  const from = blocksOf(base)
+  const here = blocksOf(now)
+  const stays = sideOf(from, here).now
+  const wrote = sideOf(from, blocksOf(typed))
+  const old = new Set(from.map(block => block.text))
+  const changed = here.filter(block => !old.has(block.text)).map(block => said(block.text))
+  const clashes: Clash[] = []
+  let after = -1
+  const look = (block: Block, gone: boolean) => {
+    if (!changed.some(text => holds(text, said(block.text)))) clashes.push({ after, gone, theirs: block.text })
+  }
+  wrote.added[0]!.forEach(block => look(block, true))
+  from.forEach((was, at) => {
+    const place = stays[at]
+    if (place !== undefined) after = here.indexOf(place)
+    const block = wrote.now[at]
+    if (block !== undefined && block.text !== was.text) look(block, place === undefined)
+    wrote.added[at + 1]!.forEach(added => look(added, true))
+  })
+  return clashes
+}
+
+/** Whether a page has what was typed up to `typed`. One that still is a text from before does not, whatever that was. */
+export function hasWords(now: string, from: string[], typed: string): boolean {
+  return now === typed || (!from.includes(now) && unseen(from[0]!, now, typed).length === 0)
+}

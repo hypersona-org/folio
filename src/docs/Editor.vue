@@ -416,7 +416,7 @@ const todoLines = $prose(() => new Plugin<Leaving>({
     handleDOMEvents: {
       blur: (v) => {
         setTimeout(() => {
-          if (!v.hasFocus() && !inControls() && lineKey.getState(v.state)?.edited) v.dispatch(v.state.tr.setMeta(lineKey, 'blur'))
+          if (!v.hasFocus() && !inControls()) leaveLine()
         }, 0)
         return false
       },
@@ -1044,7 +1044,13 @@ function undo(): void {
   view()?.focus()
 }
 
-defineExpose({ insertBlock, setCallout, linkLine, forgetLine, syncTodos, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
+/** The person goes elsewhere: the to-do line they typed in counts as left now, not a moment later. */
+function leaveLine() {
+  const v = view()
+  if (v !== undefined && lineKey.getState(v.state)?.edited === true) v.dispatch(v.state.tr.setMeta(lineKey, 'blur'))
+}
+
+defineExpose({ insertBlock, setCallout, leaveLine, linkLine, forgetLine, syncTodos, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
 </script>
 
 <template>

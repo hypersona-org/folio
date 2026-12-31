@@ -66,17 +66,38 @@ test('what stands at the right of the to-do lines ends on one line', async ({ pa
   expect(new Set([...ends, ...listed]).size).toBe(1)
 })
 
-test('a linked list opens in the same tab, and the words typed just before are still there on the way back', async ({ page, context }) => {
+test('a linked list opens in the same tab, once the words and the to-do typed just before are stored', async ({ page, context }) => {
   test.setTimeout(60_000)
   await context.route('http://tasks.test/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Folio Tasks</h1>' }))
-  await openPlan(page, 'long')
-  await page.locator('.ProseMirror p', { hasText: 'Line 1 of' }).click()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openPlan(page, 'lines')
+  // The stand-in goes with the page: what it had stored when the tab left is kept for the test.
+  await page.evaluate(() => window.addEventListener('pagehide', () => {
+    const { server, plan } = window as unknown as { server: { body: (iri: string) => string }, plan: string }
+    window.sessionStorage.setItem('stored', server.body(plan))
+    window.sessionStorage.setItem('left', JSON.stringify(Object.keys(window.localStorage).filter(name => name.startsWith('folio-docs-left:'))))
+  }))
+  await page.locator('.ProseMirror p', { hasText: 'Clear the gutter' }).click()
   await page.keyboard.press('End')
-  await page.keyboard.type(' Typed just now')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Water the beans')
   await page.locator('.linked-list').first().click()
   await expect(page.getByRole('heading', { name: 'Folio Tasks' })).toBeVisible()
   expect(context.pages()).toHaveLength(1)
   await page.goBack()
+  await expect(page.locator('.ProseMirror')).toBeVisible()
+  const [stored, left] = await page.evaluate(() => [window.sessionStorage.getItem('stored'), window.sessionStorage.getItem('left')])
+  expect(stored).toMatch(/- \[ \] \[Water the beans\]\(http/)
+  expect(left).toBe('[]')
+})
+
+test('the words typed just before the tab goes away are there when it opens again', async ({ page }) => {
+  test.setTimeout(60_000)
+  await openPlan(page, 'long')
+  await page.locator('.ProseMirror p', { hasText: 'Line 1 of' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Typed just now')
+  await page.reload()
   await expect(page.locator('.ProseMirror')).toContainText('Typed just now')
 })
 

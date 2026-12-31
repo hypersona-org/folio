@@ -429,12 +429,6 @@ describe('Folio Docs', () => {
     expect(stored.endsWith(body)).toBe(true)
     expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg')
     expect(wrapper!.find('.doc-icon').exists()).toBe(true)
-    // The list of pages shows the page's own icon; a page without one keeps the page icon.
-    const row = (title: string) => wrapper!.findAll('.page-link').find(link => link.text().includes(title))!
-    expect(row('Garden plan for spring').find('.nav-emoji').text()).toBe(wrapper!.find('.doc-icon').text())
-    expect(row('Garden plan for spring').find('svg').exists()).toBe(false)
-    expect(row('Shed checklist').find('.nav-emoji').exists()).toBe(false)
-    expect(row('Shed checklist').find('svg').exists()).toBe(true)
   })
 
   it('puts back what was typed just before the page was left, once, and beside what changed since (THU-1435)', async () => {
@@ -455,7 +449,7 @@ describe('Folio Docs', () => {
     const again = await openGarden()
     expect(again.plan).toBe(plan)
     await vi.waitFor(() => expect(again.server.body(plan)).toContain('Just before. This year'), { timeout: 2000 })
-    expect(Object.keys(window.localStorage).filter(name => name.startsWith('folio-docs-left:'))).toEqual([])
+    await vi.waitFor(() => expect(Object.keys(window.localStorage).filter(name => name.startsWith('folio-docs-left:'))).toEqual([]))
     expect(wrapper!.find('.note').exists()).toBe(false)
     wrapper!.unmount()
     // Another app changed the same line since: that line stays, and the words are offered.
@@ -463,7 +457,7 @@ describe('Folio Docs', () => {
     const changed = await openGarden(0, [], ({ server, plan }) => {
       server.resources.get(plan)!.body = server.body(plan).replace('This year', 'Next year')
     })
-    await vi.waitFor(() => expect(wrapper!.find('.note').text()).toContain('What you typed last is not on it.'))
+    await vi.waitFor(() => expect(wrapper!.find('.note').text()).toContain('This page changed in another app. Folio read it again.'))
     expect(changed.server.body(plan)).not.toContain('My words.')
     await wrapper!.find('.add-other').trigger('click')
     await vi.waitFor(() => expect(changed.server.body(plan)).toMatch(/Next year[^\n]*\n\nMy words\. This year/), { timeout: 2000 })

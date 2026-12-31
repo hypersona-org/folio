@@ -34,7 +34,7 @@ import type { LibraryOptions, Opened, Page, Person } from './library'
 import { Library, LostAccess } from './library'
 import { leftWords } from './left'
 import type { Merged, Offer } from './merge'
-import { joined, merge, withOthers } from './merge'
+import { hasWords, joined, merge, unseen, withOthers } from './merge'
 import { HOME, IMAGE } from './vocab'
 import type { Suggestion } from './suggestions'
 import { lineChanges, lineTodos } from './todolines'
@@ -65,7 +65,7 @@ const library = new Library(props.client, {
 const state = library.state
 const left = leftWords(props.persona.id)
 suite.onDisconnect(() => {
-  lastSaved = undefined
+  handed = undefined
   left.forget()
   return library.forget()
 })
@@ -276,7 +276,13 @@ function open(p: Page) {
   void library.refreshSuggestions(p.resource).catch((error) => {
     if (error instanceof LostAccess || !state.offline) failed(error, 'read the suggestions')
   })
-  if (typeof window !== 'undefined') window.history.replaceState(null, '', `#${encodeURIComponent(p.resource ?? p.key)}`)
+  goingTo = undefined
+  named(p)
+}
+
+/** The address of the tab names the open page, so Back and a reload show it. */
+function named(p: Page) {
+  if (typeof window !== 'undefined') window.history.replaceState(null, '', `#${encodeURIComponent(nameOf(p))}`)
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -307,10 +313,13 @@ function saveNow() {
     reconcile(current.page, markdown)
     library.save(current.page, markdown)
     reconciled = markdown
-    const now = Date.now()
-    const goesOn = lastSaved?.page === nameOf(current.page) && now - lastSaved.at < KEPT_AFTER
-    lastSaved = { page: nameOf(current.page), base: goesOn ? lastSaved!.base : known ?? '', mine: markdown, at: now }
+    if (handed?.page.key !== current.page.key || handed.texts.at(-1)!.text !== known) handed = { page: current.page, texts: [{ text: known ?? '', at: 0 }] }
+    handed.texts.push({ text: markdown, at: Date.now() })
+    onlyRecent()
     known = markdown
+    // The words that were put back are the page's to keep from here on, or the person changed them.
+    const name = putBack.get(current.page.key)
+    if (name !== undefined) dropping = setTimeout(() => left.drop(name), KEPT_AFTER)
   }
   catch (error) {
     failed(error, 'save the page')
@@ -319,39 +328,86 @@ function saveNow() {
 
 /** How long the device may need to keep a change, in ms: well over what it took in a browser, some 200. */
 const KEPT_AFTER = 2000
-/** The change handed over last, with the text from before the changes that may not be kept yet. */
-let lastSaved: { page: string, base: string, mine: string, at: number } | undefined
+/**
+ * The texts of the open page handed over last, oldest first: the first one is surely kept, the ones after it may not be
+ * yet. What another app stored meanwhile is not the person's: once it came in (`bringIn`), the next change starts from it.
+ */
+let handed: { page: Page, texts: { text: string, at: number }[] } | undefined
+function onlyRecent() {
+  while (handed !== undefined && handed.texts.length > 1 && Date.now() - handed.texts[1]!.at >= KEPT_AFTER) handed.texts.shift()
+}
 const nameOf = (p: Page) => p.resource ?? p.key
 
-// The tab goes to another page, such as a linked list, or is closed: what was typed a moment ago is left in a note, as
-// the device's copy needs more time than there is.
+// The tab is closed, or goes away before all is stored: what was typed a moment ago is left in a note, as the device's
+// copy needs more time than there is. What Hypersona has needs none: it could be taken out elsewhere before this device
+// opens the page again.
 useEventListener(window, 'pagehide', () => {
   saveNow()
-  if (lastSaved !== undefined && Date.now() - lastSaved.at < KEPT_AFTER) left.leave(lastSaved.page, lastSaved)
+  onlyRecent()
+  if (handed === undefined || handed.texts.length === 1) return
+  const { page: { key }, texts } = handed
+  const p = state.pages.find(each => each.key === key) ?? handed.page
+  if (library.status(p) === 'saved') left.drop(nameOf(p))
+  else left.leave(nameOf(p), { from: texts.slice(0, -1).map(each => each.text), mine: texts.at(-1)!.text })
 })
 // The browser shows the tab as it was: nothing was lost, and the words are still in the page.
 useEventListener(window, 'pageshow', (event) => {
-  if (event.persisted && lastSaved !== undefined) left.take(lastSaved.page)
+  if (event.persisted && opened.value !== undefined) left.drop(nameOf(opened.value.page))
 })
 // A phone can end an app that is out of sight without saying so.
 useEventListener(document, 'visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveNow()
 })
 
-/** Puts back the words that were typed just before the page was left. What was stored since stays where they differ. */
+/** The page a note is of: by its address, or by the key it had before it was stored. */
+const pageLeft = (name: string) => state.pages.find(p => p.resource === name || p.key === name || p.key === library.keyOf(name))
+
+/**
+ * Drops the notes of pages that have their words. `first`: this is the device's own copy as it was, before anything
+ * newer is read. Later only what is stored counts, also what another tab stored.
+ */
+function dropKept(first: boolean) {
+  for (const [name, words] of left.all()) {
+    const p = pageLeft(name)
+    if (p !== undefined && (first || library.status(p) === 'saved') && hasWords(library.read(p).markdown, words.from, words.mine)) left.drop(name)
+  }
+}
+watch(() => state.pages, () => { if (state.loaded) dropKept(false) })
+// Another tab was closed and left a note, while this one may have its words already.
+useEventListener(window, 'storage', () => { if (state.loaded) dropKept(false) })
+
+/** The notes of pages that are no longer there, once all pages were read, go too: they hold a page's text. */
+async function dropGone() {
+  if (left.all().length === 0) return
+  await library.refresh()
+  for (const [name] of left.all()) if (pageLeft(name) === undefined) left.drop(name)
+}
+
+/** The pages whose words were put back, by key, with the name of the note, which stays until they are saved. */
+const putBack = new Map<string, string>()
+let dropping: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * Puts back the words that were typed just before the page was left. Where the page changed since, it stays as it is
+ * and the words it does not have are offered: they may have been stored and taken out elsewhere.
+ */
 function bringBack() {
   const current = opened.value
   const page = editorOfPage()
   const now = page?.text()
-  if (current === undefined || page === undefined || now === undefined) return
-  const words = left.take(nameOf(current.page))
-  if (words === undefined) return
-  const back = merge(page.normal(words.base), now, page.normal(words.mine))
-  if (back.text !== now) {
-    page.become(back.text, true)
-    changed(back.text)
+  if (current === undefined || page === undefined || now === undefined || putBack.has(current.page.key)) return
+  const [name, words] = left.all().find(([name]) => pageLeft(name)?.key === current.page.key) ?? []
+  if (name === undefined || words === undefined) return
+  const from = words.from.map(page.normal)
+  const mine = page.normal(words.mine)
+  if (now !== mine && from.includes(now)) {
+    putBack.set(current.page.key, name)
+    page.become(mine, true)
+    changed(mine)
+    return
   }
-  offer(current.page, back, 'This page changed after you left it. What you typed last is not on it.')
+  left.drop(name)
+  offer(current.page, { text: now, clashes: unseen(from[0]!, now, mine) }, 'This page changed in another app. Folio read it again.')
 }
 
 /** Hypersona's reason for not storing the open page, until a later save is stored. */
@@ -384,6 +440,7 @@ function bringIn(p: Page, base: string | undefined, mine: string, stored: string
   page.become(merged.text, true)
   known = stored
   settled = stored
+  handed = undefined
   reconciled = merged.text
   lineIds.value = lineTodos(merged.text, isTodo)
   offer(p, merged)
@@ -426,9 +483,11 @@ function catchUp() {
   if (page === undefined || mine === undefined) {
     if (stored !== known) show(now)
     else if (now !== current.page) opened.value = { ...current, page: now }
+    if (now.resource !== current.page.resource) named(now)
     return
   }
   if (now !== current.page) opened.value = { ...current, page: now }
+  if (now.resource !== current.page.resource) named(now)
   if (library.clashing(now)) return
   const status = library.status(now)
   if (status === 'conflict') {
@@ -505,7 +564,13 @@ function reconcile(p: Page, markdown: string) {
  * The editor finds the line again by `line`, so a line changed while the to-do was being added still links to it and
  * the to-do takes its new text (THU-549). Leaving the line again meanwhile adds nothing more.
  */
-async function typedTodo(text: string, line: string) {
+function typedTodo(text: string, line: string) {
+  const added = addTyped(text, line).finally(() => addingTodos.delete(added))
+  addingTodos.add(added)
+}
+/** The to-dos on their way to Folio Tasks, whose lines have no link yet. */
+const addingTodos = new Set<Promise<void>>()
+async function addTyped(text: string, line: string) {
   try {
     const iri = await library.addTodo(text)
     if (iri === undefined) {
@@ -523,6 +588,42 @@ async function typedTodo(text: string, line: string) {
     failed(error, 'add the to-do to Folio Tasks')
   }
 }
+
+/** How long a link waits for what the person just did to be stored, in ms, before it opens all the same. */
+const STORED_WITHIN = 1500
+/** Where the tab goes once that is stored. */
+let goingTo: string | undefined
+
+/** Stores what the person did up to now: a to-do line they just typed is a to-do first, and the line links to it. */
+async function storeAll() {
+  saveNow()
+  await Promise.all(addingTodos)
+  saveNow()
+  await library.flush()
+  // The page's address, for the way back, follows a page that was stored just now.
+  await nextTick()
+}
+
+/**
+ * A link that takes the tab away, such as the list of the to-do line just typed, first lets that be stored: the tab
+ * would end the requests, and the list would not have the to-do (THU-1435). A link that opens elsewhere goes its way.
+ */
+useEventListener(document, 'click', async (event: MouseEvent) => {
+  const link = (event.target as Element | null)?.closest?.('a')
+  if (link == null || link.href === '' || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  if ((link.target !== '' && link.target !== '_self') || link.hasAttribute('download') || link.closest('.ProseMirror') !== null) return
+  editorOfPage()?.leaveLine()
+  saveNow()
+  if (addingTodos.size === 0 && !library.waiting()) return
+  event.preventDefault()
+  const underWay = goingTo !== undefined
+  goingTo = link.href
+  if (underWay) return
+  await Promise.race([storeAll(), new Promise(resolve => setTimeout(resolve, STORED_WITHIN))])
+  const to = goingTo
+  goingTo = undefined
+  if (to !== undefined) window.location.assign(to)
+})
 
 /** The person ticked a to-do line: the to-do changes, and the line follows it. */
 function tick(todo: string, done: boolean) {
@@ -861,9 +962,10 @@ onMounted(async () => {
   follow()
   narrow?.addEventListener('change', follow)
   try {
-    await library.open()
+    await library.open(() => dropKept(true))
+    void dropGone().catch(() => undefined)
     const wanted = decodeURIComponent(window.location.hash.slice(1))
-    const linked = state.pages.find(p => p.resource === wanted || p.key === wanted)
+    const linked = pageLeft(wanted)
     const first = linked ?? loose.value[0] ?? state.pages[0]
     if (first) {
       const naming = adding.value !== undefined
@@ -884,6 +986,8 @@ onBeforeUnmount(() => {
   clearTimeout(toastTimer)
   narrow?.removeEventListener('change', follow)
   saveNow()
+  goingTo = undefined
+  clearTimeout(dropping)
   library.close()
   pictures.forEach(url => URL.revokeObjectURL(url))
 })
@@ -958,13 +1062,13 @@ watch(() => state.suggestions, (list) => {
               :aria-current="page?.key === p.key ? 'page' : undefined"
               @click="open(p)"
             >
-              <span v-if="p.details.icon" class="nav-emoji" aria-hidden="true">{{ p.details.icon }}</span><Icon v-else name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
+              <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
             </button>
           </li>
         </template>
         <li v-for="p in loose" :key="p.key">
           <button type="button" class="folio-nav page-link" :class="{ current: page?.key === p.key }" @click="open(p)">
-            <span v-if="p.details.icon" class="nav-emoji" aria-hidden="true">{{ p.details.icon }}</span><Icon v-else name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
+            <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
           </button>
         </li>
       </ul>
@@ -975,7 +1079,7 @@ watch(() => state.suggestions, (list) => {
         <ul class="folio-pages docs-pages">
           <li v-for="p in elsewhere" :key="p.key">
             <button type="button" class="folio-nav page-link" :class="{ current: page?.key === p.key }" @click="open(p)">
-              <span v-if="p.details.icon" class="nav-emoji" aria-hidden="true">{{ p.details.icon }}</span><Icon v-else name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
+              <Icon name="page" :size="16" /><span class="folio-nav-name">{{ p.title }}</span>
             </button>
           </li>
         </ul>

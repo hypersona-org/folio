@@ -10,6 +10,7 @@ import { HOME } from './notebook'
 import DropColumn from './tasks/DropColumn.vue'
 import TodoCard from './tasks/TodoCard.vue'
 import { WRITERS_KEY } from './tasks/writers'
+import { leftKey } from './docs/left'
 import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
 import { FOLIO_PURPOSE, folioAccess, memoriesAccess } from './suite/parts'
 
@@ -1912,6 +1913,17 @@ describe('The suite', () => {
     address(`${ORIGIN}/`)
     const again = open()
     await until(() => window.location.pathname === '/docs' && again.find('.part-docs').exists(), 'Docs from home')
+  })
+
+  it('forgets the last words of a page on a disconnect, also when Folio opened on Tasks (THU-1435)', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    const board = await connected()
+    const { id } = (board.vm as unknown as { who: { id: string } }).who
+    server.remembered.set(leftKey(id), '{}')
+    await board.get('button.persona-switch').trigger('click')
+    await board.get('.menu-danger[role="menuitem"]').trigger('click')
+    expect(board.find('.welcome').exists()).toBe(true)
+    expect(server.remembered.has(leftKey(id))).toBe(false)
   })
 
   it('forgets who wrote the to-dos on a disconnect, also when Folio opened on Docs', async () => {

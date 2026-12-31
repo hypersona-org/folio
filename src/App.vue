@@ -17,6 +17,7 @@ import { moveToNewVersion } from '@/suite/version'
 import { forgetMemories } from '@/memories/memory'
 import TasksApp from '@/tasks/TasksApp.vue'
 import { WRITERS_KEY } from '@/tasks/writers'
+import { leftKey } from '@/docs/left'
 import SignedOut from '@/signed-out/SignedOut.vue'
 import { legalName } from '@/legal/path'
 
@@ -446,8 +447,9 @@ function disconnect() {
   // Memories are sensitive: whichever part this is, none stays on this device. The part itself clears its own.
   if (client.value !== undefined && config.value?.part !== 'memories') void forgetMemories(client.value, props.sync).catch(() => undefined)
   forgets.splice(0).forEach(forget => void forget())
-  // Tasks keeps this, and Folio may have opened on another part.
+  // Tasks and Docs keep these, and Folio may have opened on another part.
   memory()?.removeItem(WRITERS_KEY)
+  if (who.value !== undefined) memory()?.removeItem(leftKey(who.value.id))
   session.value?.disconnect()
   who.value = undefined
   note.value = undefined
