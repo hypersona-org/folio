@@ -44,7 +44,7 @@ useEventListener(window, 'keydown', (event) => {
     <header>
       <h1>{{ opened.title }}</h1>
       <button type="button" class="shared-present" @click="presenting = true">
-        <Icon name="play" :size="15" />Present
+        <Icon name="play" :size="15" solid />Present
       </button>
     </header>
     <slot />

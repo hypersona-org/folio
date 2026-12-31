@@ -45,7 +45,6 @@
 @media (max-width: 899px) {
   .shared-phone { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; height: 52px; padding: 0 8px; background: var(--f2-bg); }
   .shared-phone button { display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px; border: 0; background: none; color: var(--f2-muted); font: 500 15px/20px var(--f2-ui); }
-  .shared-back { transform: scaleX(-1); }
   .shared .shared-deck > header > h1, .shared .shared-list > h1 { font-size: 34px; }
   .shared .shared-by { display: inline-flex; margin: 12px 0 0; }
   .shared .shared-page .shared-by { margin: 0 var(--page-side) 18px; }

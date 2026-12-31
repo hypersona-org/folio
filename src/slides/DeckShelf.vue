@@ -50,7 +50,7 @@ const count = (markdown: string) => {
             <small>{{ count(markdown(deck.key)) }}</small>
           </p>
           <button type="button" class="desk-tool square" :aria-label="`Present ${deck.title}`" title="Present" @click="emit('present', deck.key)">
-            <Icon name="play" :size="16" />
+            <Icon name="play" :size="16" solid />
           </button>
         </div>
       </li>

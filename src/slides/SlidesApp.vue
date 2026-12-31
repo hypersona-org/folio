@@ -11,6 +11,7 @@ import FolioShell from '@/suite/FolioShell.vue'
 import type { StoredDetails } from '@/suite/stored'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import AgentMark from '@/suite/AgentMark.vue'
 import AddMediaDialog from '@/suite/AddMediaDialog.vue'
 import type { Chosen } from '@/suite/AddMediaDialog.vue'
 import type { MediaKind } from '@/suite/media'
@@ -35,7 +36,6 @@ import SlideFrame from './SlideFrame.vue'
 import SlideStage from './SlideStage.vue'
 import DeckShelf from './DeckShelf.vue'
 import DeskBar from './DeskBar.vue'
-import BarIcon from '@/docs/BarIcon.vue'
 import TypingBar from '@/components/TypingBar.vue'
 import type { PageChoice } from './FromPage.vue'
 import { addPage, blankDeck, deckFromPage } from './frompage'
@@ -65,11 +65,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { HeldDeletes, UNDO_FOR, heldKey } from '@/suite/held'
 import { backdrop } from '@/suite/scrim'
-import imageIcon from './icons/image.svg'
-import videoIcon from './icons/video.svg'
-import fileIcon from './icons/file.svg'
-import embedIcon from './icons/embed.svg'
-import cameraIcon from './icons/camera.svg'
 
 // Folio Slides, built from the approved frames (Figma v45: Slides 384:10974, add media 386:116). A deck is one Markdown
 // file in the Marp format; pictures, videos and PDFs are files of their own next to it, which the Markdown links to.
@@ -1021,7 +1016,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
           </DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger class="theme-trigger">
-              Theme<span class="menu-key">{{ DECK_THEMES.find(t => t.key === theme)?.name }} ›</span>
+              Theme<span class="menu-key">{{ DECK_THEMES.find(t => t.key === theme)?.name }}<Icon name="chevron-right" :size="14" /></span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent class="theme-menu">
               <DropdownMenuRadioGroup :model-value="theme" @update:model-value="chooseTheme($event as ThemeKey)">
@@ -1054,7 +1049,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
       <div class="slides-main" @focusout="flush()">
         <header v-if="inDeck" class="slides-phone-bar">
           <Button v-if="!aside" variant="ghost" size="sm" class="slides-phone-back" @click="toPlace">
-            ‹ Slides
+            <Icon name="back" />Slides
           </Button>
           <span class="slides-phone-title" :class="{ aside }">
             <button type="button" class="slides-phone-name" :aria-label="`${deckName}, rename`" @click="startRename">{{ deckName }}</button>
@@ -1083,7 +1078,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
         <p v-if="notice" class="slides-notice" role="status">
           {{ notice }}
-          <Button variant="ghost" size="icon-xs" class="slides-notice-close" aria-label="Dismiss" @click="notice = undefined">×</Button>
+          <Button variant="ghost" size="icon-xs" class="slides-notice-close" aria-label="Dismiss" @click="notice = undefined"><Icon name="close" :size="14" /></Button>
         </p>
 
         <div v-if="!inDeck && !shelved" class="state">
@@ -1202,28 +1197,28 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                   </div>
                   <div class="pager split-pager">
                     <Button variant="outline" size="icon" class="pager-step" aria-label="Previous slide" :disabled="current === 0" @click="go(-1)">
-                      ‹
+                      <Icon name="back" />
                     </Button>
                     <p class="pager-where" aria-live="polite">
                       <span class="pager-main">Slide {{ current + 1 }} of {{ slideCount }}</span>
                       <span class="pager-sub">Follows the cursor</span>
                     </p>
                     <Button variant="outline" size="icon" class="pager-step" aria-label="Next slide" :disabled="current >= slideCount - 1" @click="go(1)">
-                      ›
+                      <Icon name="chevron-right" />
                     </Button>
                   </div>
                   <button v-if="pending.length > 0" type="button" class="split-suggest" @click="reviewSuggestions">
-                    <img src="./icons/agent.svg" alt="" width="20" height="20">
+                    <AgentMark :size="20" />
                     <span>{{ agentName }} suggested {{ pending.length }} {{ pending.length === 1 ? 'change' : 'changes' }}</span>
-                    <span class="split-suggest-go">Review in Slides ›</span>
+                    <span class="split-suggest-go">Review in Slides<Icon name="chevron-right" :size="14" /></span>
                   </button>
                 </div>
               </div>
             </template>
             <button v-if="phone && mode === 'slides' && pending.length > 0" type="button" class="suggest-chip" @click="openDeckSheet('suggestions')">
-              <img src="./icons/agent.svg" alt="" width="24" height="24">
+              <AgentMark :size="24" />
               <span class="suggest-text">{{ agentName }} suggested {{ pending.length }} {{ pending.length === 1 ? 'change' : 'changes' }}</span>
-              <span class="suggest-go">Review ›</span>
+              <span class="suggest-go">Review<Icon name="chevron-right" :size="14" /></span>
             </button>
           </section>
 
@@ -1247,43 +1242,43 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
       <TypingBar v-if="onSlide" label="Slide keys" @placed="placed">
         <button type="button" class="typing-key main wide" aria-label="New slide" @click="addHere">
-          <BarIcon name="plus" :size="18" />Slide
+          <Icon name="plus" :size="18" />Slide
         </button>
         <button type="button" class="typing-key" aria-label="Bold" @click="stage?.mark('**')">
-          <BarIcon name="bold" :size="20" />
+          <Icon name="bold" :size="20" />
         </button>
         <button type="button" class="typing-key" aria-label="Italic" @click="stage?.mark('*')">
-          <BarIcon name="italic" :size="20" />
+          <Icon name="italic" :size="20" />
         </button>
         <button type="button" class="typing-key" aria-label="List" :aria-pressed="onSlide.kind === 'item'" :aria-disabled="!onSlide.list" @click="stage?.list()">
-          <BarIcon name="bullet" :size="20" />
+          <Icon name="list" :size="20" />
         </button>
         <span class="typing-grow" />
         <span class="typing-rule" />
         <button type="button" class="typing-key" aria-label="Undo" :aria-disabled="!canUndo" @click="undoHere">
-          <BarIcon name="undo" :size="20" />
+          <Icon name="undo" :size="20" />
         </button>
       </TypingBar>
       <TypingBar v-else-if="inText" label="Deck keys" @placed="placed">
         <button type="button" class="typing-key main wide" aria-label="New slide" @click="editor?.insertLine('\n---\n\n## ', 9)">
-          <BarIcon name="plus" :size="18" />Slide
+          <Icon name="plus" :size="18" />Slide
         </button>
         <button type="button" class="typing-key" aria-label="Bold" @click="editor?.wrap('**', '**')">
-          <BarIcon name="bold" :size="20" />
+          <Icon name="bold" :size="20" />
         </button>
         <button type="button" class="typing-key" aria-label="List" @click="editor?.list()">
-          <BarIcon name="bullet" :size="20" />
+          <Icon name="list" :size="20" />
         </button>
         <button type="button" class="typing-key" aria-label="Picture" @click="openInsert('image')">
-          <BarIcon name="image" :size="20" />
+          <Icon name="picture" :size="20" />
         </button>
         <button type="button" class="typing-key" aria-label="Speaker note" @click="editor?.insertLine('<!--  -->', 5)">
-          <BarIcon name="note" :size="20" />
+          <Icon name="note" :size="20" />
         </button>
         <span class="typing-grow" />
         <span class="typing-rule" />
         <button type="button" class="typing-key" aria-label="Undo" :aria-disabled="!undoable" @click="editor?.undo()">
-          <BarIcon name="undo" :size="20" />
+          <Icon name="undo" :size="20" />
         </button>
       </TypingBar>
 
@@ -1293,28 +1288,28 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
         </h2>
         <ul class="insert-rows">
           <li v-for="row in [
-            { kind: 'image', name: 'Image', note: 'A picture from your Hypersona, or a new one', icon: imageIcon },
-            { kind: 'video', name: 'Video', note: 'An mp4 or webm, played on the slide', icon: videoIcon },
-            { kind: 'file', name: 'File', note: 'A PDF, listed under In this deck', icon: fileIcon },
+            { kind: 'image', name: 'Image', note: 'A picture from your Hypersona, or a new one', icon: 'picture' },
+            { kind: 'video', name: 'Video', note: 'An mp4 or webm, played on the slide', icon: 'video' },
+            { kind: 'file', name: 'File', note: 'A PDF, listed under In this deck', icon: 'file' },
           ] as const" :key="row.kind">
             <button type="button" class="insert-row" @click="openInsert(row.kind)">
-              <span class="insert-tile"><img :src="row.icon" alt="" width="18" height="18"></span>
+              <span class="insert-tile"><Icon :name="row.icon" :size="18" /></span>
               <span class="insert-text"><span class="insert-name">{{ row.name }}</span><span class="insert-note">{{ row.note }}</span></span>
-              <span class="insert-go" aria-hidden="true">›</span>
+              <Icon class="insert-go" name="chevron-right" />
             </button>
           </li>
           <li>
             <button type="button" class="insert-row" @click="openInsert('image', 'link')">
-              <span class="insert-tile"><img :src="embedIcon" alt="" width="18" height="18"></span>
+              <span class="insert-tile"><Icon name="embed" :size="18" /></span>
               <span class="insert-text"><span class="insert-name">Link or embed</span><span class="insert-note">An address, shown as a link</span></span>
-              <span class="insert-go" aria-hidden="true">›</span>
+              <Icon class="insert-go" name="chevron-right" />
             </button>
           </li>
           <li v-if="container">
             <label class="insert-row">
-              <span class="insert-tile"><img :src="cameraIcon" alt="" width="18" height="18"></span>
+              <span class="insert-tile"><Icon name="camera" :size="18" /></span>
               <span class="insert-text"><span class="insert-name">Take a photo</span><span class="insert-note">Opens the camera, then saves it to your Hypersona</span></span>
-              <span class="insert-go" aria-hidden="true">›</span>
+              <Icon class="insert-go" name="chevron-right" />
               <input ref="photoInput" type="file" accept="image/*" capture="environment" class="photo-input" @change="onPhoto(($event.target as HTMLInputElement).files)">
             </label>
           </li>
@@ -1407,7 +1402,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
             <button type="button" role="radio" class="insert-row" :aria-checked="theme === t.key" @click="chooseTheme(t.key)">
               <span class="slides-theme-chip" :class="t.key" aria-hidden="true"><span /></span>
               <span class="insert-text"><span class="insert-name">{{ t.name }}</span><span class="insert-note">{{ t.note }}</span></span>
-              <span v-if="theme === t.key" class="theme-check" aria-hidden="true">✓</span>
+              <span v-if="theme === t.key" class="theme-check"><Icon name="tick" :size="14" /></span>
             </button>
           </li>
         </ul>
@@ -1926,7 +1921,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   text-align: left;
 }
 
-.suggest-chip img {
+.suggest-chip .agent-mark {
   border-radius: 7px;
 }
 
@@ -2024,11 +2019,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   justify-content: center;
   border-radius: 9px;
   background: var(--f2-pink-bg);
-}
-
-/* The row icons are the toolbar's ink icons, shown in the Slides colour as in the frame. */
-.insert-tile img {
-  filter: invert(27%) sepia(52%) saturate(1960%) hue-rotate(310deg) brightness(88%);
+  color: var(--f2-pink);
 }
 
 .insert-text {

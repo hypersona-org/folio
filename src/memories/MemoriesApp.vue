@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { Client, OAuthSession } from '@hypersona-org/sdk'
 import type { Config, Persona } from '@/session'
+import Icon from '@/components/Icon.vue'
 import AgentMark from '@/suite/AgentMark.vue'
 import FolioShell from '@/suite/FolioShell.vue'
 import { useSideList } from '@/suite/side'
@@ -179,7 +180,7 @@ const finder: Finder = (query) => {
   <FolioShell :trail="['Memories']" :finder="finder" v-model:phone-pane="phonePane" :offline="state.offline">
     <main ref="page" class="mem">
       <button class="mem-back" type="button" @click="phonePane = 'side'">
-        ‹ Folio
+        <Icon name="back" />Folio
       </button>
       <h1>Memories</h1>
       <p class="mem-lead">
@@ -191,7 +192,7 @@ const finder: Finder = (query) => {
       </p>
 
       <section v-else-if="state.phase === 'refused'" class="mem-empty">
-        <span class="mem-pic"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></span>
+        <span class="mem-pic"><Icon name="lock" :size="26" /></span>
         <h2>Folio can’t see your memories yet</h2>
         <p>They are sensitive, so Hypersona asks you first.</p>
         <button class="mem-go" type="button" :disabled="suite.busy" @click="suite.allowMemories()">
@@ -232,7 +233,7 @@ const finder: Finder = (query) => {
         </form>
 
         <section v-if="state.memories.length === 0 && !writing" class="mem-empty">
-          <span class="mem-pic"><svg viewBox="0 0 16 16" width="24" height="24" aria-hidden="true"><path d="M8 0c.5 3.9 2.1 5.5 6 6-3.9.5-5.5 2.1-6 6-.5-3.9-2.1-5.5-6-6 3.9-.5 5.5-2.1 6-6Z" fill="currentColor" transform="translate(0 2)" /></svg></span>
+          <span class="mem-pic"><Icon name="spark" :size="26" /></span>
           <h2>Nothing remembered yet</h2>
           <p>Tell Claude “remember that I like short answers”, and it shows up here. You can also write one yourself.</p>
           <button class="mem-go" type="button" @click="write()">

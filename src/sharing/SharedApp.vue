@@ -132,7 +132,7 @@ const picture = (iri: string) => shared.value!.picture(opened.value!.entry, iri)
     <main class="shared">
       <header class="shared-phone">
         <button type="button" @click="phonePane = 'side'">
-          <Icon name="chevron-right" class="shared-back" />Pages
+          <Icon name="back" />Pages
         </button>
       </header>
       <div v-if="off !== undefined" class="shared-state">

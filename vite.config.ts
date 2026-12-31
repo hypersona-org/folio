@@ -10,6 +10,8 @@ export default defineConfig({
   build: {
     // A font inlined as a data address would need the content security policy of the container to allow one.
     assetsInlineLimit: file => (file.endsWith('.woff2') ? false : undefined),
+    // What others made keeps its licence notice in the built file: the icons (src/components/icons.ts) and the packages.
+    rolldownOptions: { output: { comments: { legal: true } } },
   },
   plugins: [
     vue(),

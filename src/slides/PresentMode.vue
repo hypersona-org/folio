@@ -278,7 +278,7 @@ onBeforeUnmount(() => {
       <div v-if="black && !(notes && audience !== undefined)" class="black" />
       <div class="controls" :class="{ phone }" role="toolbar" aria-label="Presenting" @click.stop>
         <button type="button" class="control" aria-label="Previous slide" :disabled="at === 0" @click="go(-1)">
-          <Icon name="chevron-right" class="back" />
+          <Icon name="back" />
         </button>
         <p class="count">
           {{ typed || at + 1 }} / {{ slides.length }}
@@ -293,7 +293,7 @@ onBeforeUnmount(() => {
           <Icon name="window" /><span class="word">Second window</span>
         </button>
         <button type="button" class="control" aria-label="Black screen" title="B" :aria-pressed="black" @click="black = !black">
-          <Icon name="black" :size="16" />
+          <Icon name="black" solid />
         </button>
         <button v-if="canFill && !phone" type="button" class="control" aria-label="Full screen" title="F" @click="full">
           <Icon name="full" />
@@ -415,10 +415,6 @@ onBeforeUnmount(() => {
 .control:disabled {
   opacity: 0.35;
   cursor: default;
-}
-
-.back {
-  transform: scaleX(-1);
 }
 
 .count {

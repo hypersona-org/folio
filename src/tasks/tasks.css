@@ -738,6 +738,7 @@
   height: 20px;
   border: 1.7px solid var(--f2-faint);
   border-radius: 50%;
+  color: var(--f2-on);
 }
 
 .card-check:hover:not(:disabled) .card-tick {
@@ -756,10 +757,6 @@
   margin-top: 3px;
   color: var(--f2-yellow);
   line-height: 0;
-}
-
-.card-star path {
-  fill: currentColor;
 }
 
 /* One quiet line under the name: when it is due, its steps and its tags. */

@@ -699,17 +699,17 @@ function steps(item: Item): string | undefined {
       <!-- The phone header (round v59, 496:9228): the lists, the name of this one, search and the page's menu. -->
       <header class="phone-bar">
         <button type="button" class="back" aria-label="Lists" @click="pane = 'lists'">
-          <Icon name="menu" :size="22" />
+          <Icon name="menu" :size="20" />
         </button>
         <span class="phone-title">{{ heading }}</span>
         <span class="phone-space" />
         <button type="button" class="phone-tool" aria-label="Search" :disabled="lost" @click="shell?.search()">
-          <Icon name="search" :size="22" />
+          <Icon name="search" :size="20" />
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
             <button type="button" class="phone-tool" aria-label="More">
-              <Icon name="more" :size="22" />
+              <Icon name="more" :size="20" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" @close-auto-focus="toListName">

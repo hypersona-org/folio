@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import PersonaMenu from '@/components/PersonaMenu.vue'
-import chev from './icons/chev.svg'
+import Icon from '@/components/Icon.vue'
 
 // The persona switcher every part of the suite shows (Figma v59 for Folio, v68 for Chronicle): the persona's picture,
 // its name and its state, opening the persona menu. Each part themes it with its own colours; `compact` is the
@@ -60,7 +60,7 @@ watch(() => props.sending, (now) => {
       <span class="persona-switch-picture" aria-hidden="true">{{ initial }}</span>
       <span class="persona-switch-name">{{ personaName }}</span>
       <span v-if="!compact" class="persona-switch-state" :class="{ off: lost, away: !lost && offline }">{{ state }}</span>
-      <img :src="chev" alt="" width="14" height="14">
+      <Icon class="persona-switch-chevron" name="chevron-down" :size="14" />
     </button>
     <PersonaMenu
       v-if="open"

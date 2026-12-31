@@ -3,11 +3,8 @@ import { computed } from 'vue'
 import type { PlacedSuggestion, Suggestion } from './tracked'
 import { label, readable, summary } from './tracked'
 import type { MediaKind } from '@/suite/media'
-import paperclip from './icons/paperclip.svg'
-import eye from './icons/eye.svg'
-import videoTile from './icons/video-tile.svg'
-import pdfTile from './icons/pdf-tile.svg'
-import agent from './icons/agent.svg'
+import Icon from '@/components/Icon.vue'
+import AgentMark from '@/suite/AgentMark.vue'
 import { Button } from '@/components/ui/button'
 
 // The right panel of the approved Slides frame (v45, 384:11193): suggestions as tracked changes, the files the deck
@@ -111,7 +108,7 @@ function where(attachment: Attachment): string {
 
     <section v-if="shows('attachments')" aria-labelledby="attachments-heading">
       <div class="heading-row">
-        <img :src="paperclip" alt="" width="14" height="14">
+        <Icon name="clip" :size="14" />
         <h2 id="attachments-heading">
           In this deck
         </h2>
@@ -122,7 +119,7 @@ function where(attachment: Attachment): string {
           <img v-if="file.kind === 'image' && file.thumbnail" class="thumbnail" :src="file.thumbnail" alt="" width="36" height="36">
           <span v-else-if="file.kind === 'image'" class="tile image-tile" />
           <span v-else class="tile" :class="file.kind === 'video' ? 'video-tile' : 'pdf-tile'">
-            <img :src="file.kind === 'video' ? videoTile : pdfTile" alt="" width="16" height="16">
+            <Icon :name="file.kind === 'video' ? 'video' : 'file'" />
           </span>
           <span class="file-text">
             <span class="file-name">{{ file.name }}</span>
@@ -130,7 +127,7 @@ function where(attachment: Attachment): string {
           </span>
           <span class="grow" />
           <Button variant="ghost" size="icon-xs" class="file-view" :aria-label="`View ${file.name}`" @click="emit('view', file)">
-            <img :src="eye" alt="" width="15" height="15">
+            <Icon name="eye" />
           </Button>
         </li>
       </ul>
@@ -146,7 +143,7 @@ function where(attachment: Attachment): string {
         About this deck
       </h2>
       <div v-if="author" class="fact">
-        <img :src="agent" alt="" width="24" height="24">
+        <AgentMark :size="24" />
         <span>
           <span class="fact-main">Made by {{ author }}</span>
           <span class="fact-sub">As the deck's author line says</span>

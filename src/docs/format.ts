@@ -1,4 +1,4 @@
-import type { IconName } from './icons'
+import type { IconName } from '@/components/icons'
 
 /** The inline formats the toolbar offers. Each is Markdown: `**`, `_`, `~~`, a backtick, a link. */
 export type Format = 'strong' | 'emphasis' | 'strike' | 'code' | 'link'
@@ -32,9 +32,9 @@ export const BLOCKS: { kind: BlockKind, name: string, glyph: IconName }[] = [
   { kind: 'h1', name: 'Large heading', glyph: 'h1' },
   { kind: 'h2', name: 'Heading', glyph: 'h2' },
   { kind: 'h3', name: 'Small heading', glyph: 'h3' },
-  { kind: 'bullet', name: 'List', glyph: 'bullet' },
+  { kind: 'bullet', name: 'List', glyph: 'list' },
   { kind: 'ordered', name: 'Numbered list', glyph: 'ordered' },
-  { kind: 'todo', name: 'Checklist', glyph: 'todo' },
+  { kind: 'todo', name: 'Checklist', glyph: 'checklist' },
   { kind: 'quote', name: 'Quote', glyph: 'quote' },
   { kind: 'codeblock', name: 'Code', glyph: 'code' },
 ]
@@ -42,8 +42,8 @@ export const BLOCKS: { kind: BlockKind, name: string, glyph: IconName }[] = [
 /** What the menu of a block can turn it into: the kinds of text, and the two that hold other blocks. */
 export const TURNS: { kind: BlockKind | 'callout' | 'toggle', name: string, glyph: IconName }[] = [
   ...BLOCKS.slice(0, 7),
-  { kind: 'callout', name: 'Callout', glyph: 'info' },
-  { kind: 'toggle', name: 'Toggle', glyph: 'toggle' },
+  { kind: 'callout', name: 'Callout', glyph: 'callout' },
+  { kind: 'toggle', name: 'Toggle', glyph: 'chevron-right' },
   ...BLOCKS.slice(7),
 ]
 
@@ -66,18 +66,18 @@ export interface SlashItem {
 export const SLASH_ITEMS: SlashItem[] = [
   { id: 'h2', name: 'Heading', hint: 'A new section', glyph: 'h2', also: 'title h2', group: 'write', action: { block: 'h2' } },
   { id: 'h3', name: 'Small heading', hint: 'A part of a section', glyph: 'h3', also: 'subheading h3', group: 'write', action: { block: 'h3' } },
-  { id: 'bullet', name: 'List', hint: 'With bullets', glyph: 'bullet', also: 'bulleted', group: 'write', action: { block: 'bullet' } },
+  { id: 'bullet', name: 'List', hint: 'With bullets', glyph: 'list', also: 'bulleted', group: 'write', action: { block: 'bullet' } },
   { id: 'ordered', name: 'Numbered list', hint: 'One after the other', glyph: 'ordered', also: 'ordered steps', group: 'write', action: { block: 'ordered' } },
-  { id: 'todo', name: 'Checklist', hint: 'Tick things off', glyph: 'todo', also: 'to-do todo task checkbox', group: 'write', action: { block: 'todo' } },
-  { id: 'callout', name: 'Callout', hint: 'Make a note stand out', glyph: 'info', also: 'tip warning', group: 'write', action: { insert: 'callout' } },
-  { id: 'toggle', name: 'Toggle', hint: 'Hide the details', glyph: 'toggle', also: 'fold collapse', group: 'write', action: { insert: 'toggle' } },
+  { id: 'todo', name: 'Checklist', hint: 'Tick things off', glyph: 'checklist', also: 'to-do todo task checkbox', group: 'write', action: { block: 'todo' } },
+  { id: 'callout', name: 'Callout', hint: 'Make a note stand out', glyph: 'callout', also: 'tip warning', group: 'write', action: { insert: 'callout' } },
+  { id: 'toggle', name: 'Toggle', hint: 'Hide the details', glyph: 'chevron-right', also: 'fold collapse', group: 'write', action: { insert: 'toggle' } },
   { id: 'quote', name: 'Quote', hint: 'Someone else’s words', glyph: 'quote', group: 'write', action: { block: 'quote' } },
   { id: 'table', name: 'Simple table', hint: 'Rows and columns in the text', glyph: 'table', group: 'write', action: { insert: 'table' } },
   { id: 'code', name: 'Code', hint: 'Shown as it is', glyph: 'code', group: 'write', action: { block: 'codeblock' } },
   { id: 'divider', name: 'Divider', hint: 'Between two parts', glyph: 'divider', also: 'line rule', group: 'write', action: { insert: 'divider' } },
   { id: 'mention', name: 'Mention a person', hint: 'From your people', glyph: 'at', group: 'hypersona', action: { hypersona: 'mention' } },
-  { id: 'picture', name: 'Picture', hint: 'From your pictures', glyph: 'image', also: 'image photo', group: 'hypersona', action: { hypersona: 'picture' } },
-  { id: 'todos', name: 'Link to-dos', hint: 'From your lists', glyph: 'listTodo', group: 'hypersona', action: { hypersona: 'todos' } },
+  { id: 'picture', name: 'Picture', hint: 'From your pictures', glyph: 'picture', also: 'image photo', group: 'hypersona', action: { hypersona: 'picture' } },
+  { id: 'todos', name: 'Link to-dos', hint: 'From your lists', glyph: 'todos', group: 'hypersona', action: { hypersona: 'todos' } },
 ]
 
 /** The filter after a `/` that is all a paragraph holds, or undefined when the paragraph is anything else. */

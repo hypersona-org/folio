@@ -69,7 +69,7 @@ const mark = computed(() => {
     <button type="button" class="row-main" @click="$emit('open')">
       <span class="row-title">{{ todo.name }}</span>
       <span v-if="meta || by || mark" class="row-meta">
-        <svg v-if="arrived" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5L6.95 4.4L10 5.5L6.95 6.6L6 9.5L5.05 6.6L2 5.5L5.05 4.4L6 1.5Z" fill="currentColor" /></svg>
+        <Icon v-if="arrived" name="spark" :size="12" />
         <template v-if="item.mark !== 'failed'">
           <span v-if="arrived" class="row-by">{{ by }} · {{ meta }}</span>
           <template v-else>
@@ -99,7 +99,7 @@ const mark = computed(() => {
       :disabled="disabled"
       @click="$emit('star', !todo.starred)"
     >
-      <Icon name="star-row" :size="20" />
+      <Icon name="star" :size="20" />
     </button>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from '@/components/Icon.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import { backdrop } from '@/suite/scrim'
@@ -115,7 +116,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               <span class="starter-name">{{ s.name }}</span>
               <span class="starter-note">{{ phone ? shortNote(s.note) : s.note }}</span>
             </span>
-            <span v-if="phone && starter === s.key" class="starter-check" aria-hidden="true">✓</span>
+            <span v-if="phone && starter === s.key" class="starter-check"><Icon name="tick" :size="14" /></span>
           </button>
         </div>
       </section>

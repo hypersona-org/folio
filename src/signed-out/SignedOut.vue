@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from '@/components/Icon.vue'
 import '@fontsource/instrument-serif/400.css'
 import '@fontsource/instrument-serif/400-italic.css'
 import '@fontsource-variable/instrument-sans'
@@ -152,7 +153,7 @@ const host = computed(() => {
           {{ SIGNED_OUT[item.id].kicker }}
         </p>
         <component :is="href(item.id) ? 'a' : 'span'" class="so-app-open" :href="href(item.id)">
-          Open {{ item.label }} <span aria-hidden="true">→</span>
+          Open {{ item.label }} <Icon name="arrow-right" />
         </component>
       </article>
     </section>

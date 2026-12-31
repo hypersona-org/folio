@@ -32,7 +32,7 @@ test('Folio follows the device, keeps what the person chose, and prints by day',
   expect(await ground(page)).toBe(DAY)
 })
 
-test('the mark on "Connect again" stays white at night, and the icons turn over on the screen only', async ({ page }) => {
+test('the mark on "Connect again" stays white at night, and the icons follow the text, on the screen only', async ({ page }) => {
   test.setTimeout(60_000)
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -40,10 +40,11 @@ test('the mark on "Connect again" stays white at night, and the icons turn over 
   await page.goto('/tasks', { waitUntil: 'networkidle' })
   await page.reload({ waitUntil: 'networkidle' })
   const filter = (selector: string) => page.locator(selector).first().evaluate(picture => window.getComputedStyle(picture).filter)
-  const icon = '.folio img[width]'
-  expect(await filter(icon)).toContain('invert(1)')
+  const line = () => page.locator('.folio svg.icon').first().evaluate(icon => window.getComputedStyle(icon).stroke.match(/\d+/g)!.slice(0, 3).map(Number))
+  const light = async () => Math.min(...await line()) > 128
+  expect(await light()).toBe(true)
   await page.emulateMedia({ colorScheme: 'dark', media: 'print' })
-  expect(await filter(icon)).toBe('none')
+  expect(await light()).toBe(false)
   await page.emulateMedia({ colorScheme: 'dark', media: 'screen' })
 
   // Access taken back at Hypersona: the next answer is a 401.

@@ -227,13 +227,11 @@
   text-decoration: none;
 }
 
-/* One row style for every list in the sidebar (round v326): 34 high, an 18 icon at 9 from the edge, then the name, and
+/* One row style for every list in the sidebar (round v326): 34 high, an icon in a box of 18 at 9 from the edge, then the name, and
    a count at the right. */
 
 .folio-nav > .icon {
-  flex: none;
-  width: 18px;
-  height: 18px;
+  margin: 0 1px;
 }
 
 .folio-nav.nested {
@@ -1116,14 +1114,9 @@ button.folio-nav:hover,
   }
 }
 
-/* At night the icons that are pictures turn over with the page, and the colours of the statuses, which are stored with
-   the lists, get lighter. Covers and pictures have no `width`, and stay as they are, and so does the mark on the Connect
-   button, which keeps its own colours. Only on the screen: a page is printed by day. */
+/* At night the colours of the statuses, which are stored with the lists, get lighter. Only on the screen: a page is
+   printed by day. */
 @media screen {
-  :root.night img[width]:is([src*='.svg'], [src^='data:image/svg+xml']):not(.hs-connect *) {
-    filter: invert(1) hue-rotate(180deg);
-  }
-
   :root.night .status-dot {
     filter: brightness(1.55);
   }

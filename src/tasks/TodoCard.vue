@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import { useDraggable } from '@dnd-kit/vue'
 import Icon from '@/components/Icon.vue'
-import checkWhite from '@/suite/icons/check-white.svg'
 import { daysFromToday, dueLabel } from '@/dates'
 import type { Item } from '@/notebook'
 import { isDone } from '@/notebook'
@@ -60,12 +59,12 @@ const detailed = computed(() => (todo.value.due !== undefined && !done.value) ||
         :disabled="disabled"
         @click="$emit('done', !done)"
       >
-        <span class="card-tick"><img v-if="done" :src="checkWhite" alt="" width="11" height="11"></span>
+        <span class="card-tick"><Icon v-if="done" name="tick" :size="14" /></span>
       </button>
       <button type="button" class="card-title" @click="$emit('open')">
         {{ todo.name }}
       </button>
-      <span v-if="todo.starred" class="card-star" role="img" aria-label="Starred"><Icon name="star" :size="15" /></span>
+      <span v-if="todo.starred" class="card-star" role="img" aria-label="Starred"><Icon name="star" :size="15" solid /></span>
     </div>
     <div v-if="detailed" class="card-details">
       <span v-if="todo.due !== undefined && !done" class="due-chip" :class="{ now }"><Icon name="calendar" :size="13" />{{ dueLabel(todo.due) }}</span>

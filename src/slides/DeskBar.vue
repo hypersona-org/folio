@@ -59,16 +59,16 @@ const rect = (event: MouseEvent) => (event.currentTarget as HTMLElement).getBoun
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" class="desk-menu">
         <DropdownMenuItem @select="emit('insert', 'image')">
-          Picture
+          <Icon name="picture" />Picture
         </DropdownMenuItem>
         <DropdownMenuItem @select="emit('insert', 'video')">
-          Video
+          <Icon name="video" />Video
         </DropdownMenuItem>
         <DropdownMenuItem @select="emit('insert', 'file')">
-          File
+          <Icon name="file" />File
         </DropdownMenuItem>
         <DropdownMenuItem @select="emit('insert', 'link')">
-          Link
+          <Icon name="link" />Link
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -83,7 +83,7 @@ const rect = (event: MouseEvent) => (event.currentTarget as HTMLElement).getBoun
       <Icon name="delete" :size="18" />
     </button>
     <button type="button" class="desk-solid" @click="emit('present')">
-      <Icon name="play" :size="14" />Present
+      <Icon name="play" :size="14" solid />Present
     </button>
   </div>
 </template>

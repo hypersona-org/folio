@@ -33,7 +33,7 @@ const groups = computed(() => [
         <Icon name="folder" />
         <span class="folio-nav-name">{{ group.folder.title }}</span>
         <Button v-if="link === undefined" type="button" variant="ghost" size="icon-xs" class="icon-button text-base text-(--f-muted)" :aria-label="`New page in ${group.folder.title}`" @click="$emit('add', group.folder.container)">
-          +
+          <Icon name="plus" :size="14" />
         </Button>
       </li>
       <li v-else-if="group.key === 'elsewhere'" class="folio-label">

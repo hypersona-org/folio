@@ -101,8 +101,10 @@ button:disabled {
   background-color: transparent;
 }
 
+/* An icon that stands in a line of text sits on the middle of its small letters. */
 .icon {
   flex: none;
+  vertical-align: -0.2em;
 }
 
 .app {
