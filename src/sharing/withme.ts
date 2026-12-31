@@ -87,10 +87,12 @@ export interface SharedSources {
   read: () => Promise<SharedWithMe>
   /** Whether this Hypersona lets people share at all (`shared_with_me_supported` in its metadata). */
   supported: () => Promise<boolean>
-  /** A client for the other person's storage, with a visit token. */
-  clientOf: (storage: string) => Client
-  /** A fetch that carries the visit token for that storage, for pictures. */
-  fetchOf: (storage: string) => typeof fetch
+  /**
+   * The visit of the other person's storage: a client with a visit token and a fetch that carries the same token, for
+   * pictures. `SharedWithYou` asks for one visit per storage and keeps it until `forget()`, so a page full of pictures
+   * costs one token request, not one each (the token endpoint limits how often an app asks).
+   */
+  visitOf: (storage: string) => { client: Client, fetch: typeof fetch }
   /** The page where the person lets Folio see what people share with them. */
   turnOn: string
 }
@@ -104,7 +106,11 @@ function kindName(iri: string): string | undefined {
   return match === null ? undefined : `${match[1]}#${match[2]}`
 }
 
-function kindOf(thing: SharedThing): SharedKind | undefined {
+/**
+ * The kind Folio opens a shared thing as. A collection shared whole names no kinds (`'unknown'`): what is in it decides,
+ * see `SharedWithYou`.
+ */
+function kindOf(thing: SharedThing): SharedKind | 'unknown' | undefined {
   if (thing.scope === 'kinds') return undefined
   const names = new Set((thing.kinds ?? []).map(kindName))
   if (thing.scope === 'item') {
@@ -112,17 +118,21 @@ function kindOf(thing: SharedThing): SharedKind | undefined {
     if (names.has('docs#Document')) return 'page'
     return undefined
   }
-  // A collection shared whole names no kinds: Folio shares lists that way, so it opens as one.
-  return thing.kinds === undefined || names.has('todo#Todo') ? 'list' : undefined
+  if (thing.kinds === undefined) return 'unknown'
+  return names.has('todo#Todo') ? 'list' : undefined
 }
 
-/** The things Folio can open, in the order Hypersona lists them, each once. Kinds alone and other kinds are left out. */
-export function entriesOf(shared: SharedWithMe): SharedEntry[] {
+/**
+ * The things Folio can open, in the order Hypersona lists them, each once. Kinds alone and other kinds are left out. A
+ * collection shared whole takes the kind `whole` says for it, and is left out without one.
+ */
+export function entriesOf(shared: SharedWithMe, whole: (collection: string) => SharedKind | undefined = () => undefined): SharedEntry[] {
   const seen = new Set<string>()
   const entries: SharedEntry[] = []
   for (const from of shared.shared) {
     for (const thing of from.things) {
-      const kind = kindOf(thing)
+      const found = kindOf(thing)
+      const kind = found === 'unknown' && thing.scope === 'collection' ? whole(thing.collection) : found === 'unknown' ? undefined : found
       if (kind === undefined || thing.scope === 'kinds') continue
       const key = thing.scope === 'item' ? thing.item : thing.collection
       if (seen.has(key)) continue
@@ -143,6 +153,9 @@ export function entriesOf(shared: SharedWithMe): SharedEntry[] {
 export function nameOf(entry: SharedEntry): string {
   return entry.title ?? { page: 'Shared page', deck: 'Shared deck', list: 'Shared list' }[entry.kind]
 }
+
+/** The to-do class: a member of a collection shared whole with one of these makes it a list. */
+const ACTION = 'https://schema.org/Action'
 
 /** A refusal that means the share, or Folio's right to see it, has ended. */
 function ended(error: unknown): boolean {
@@ -168,9 +181,15 @@ async function opening<T>(read: () => Promise<T>): Promise<T> {
 export class SharedWithYou {
   readonly state: { list: SharedState } = reactive({ list: { state: 'loading' } as SharedState })
   private readonly sources: SharedSources
-  private readonly pictures = new Map<string, string>()
+  /** Pictures by address: the object URL, or the read that makes it, so two asks at once read once. */
+  private readonly pictures = new Map<string, Promise<string>>()
+  /** One visit per storage, until `forget()`. */
+  private readonly visits = new Map<string, { client: Client, fetch: typeof fetch }>()
+  /** What a collection shared whole holds, by its address: read once, until `forget()`. */
+  private readonly wholes = new Map<string, SharedKind | undefined>()
   private timer?: ReturnType<typeof setInterval>
   private reading?: Promise<void>
+  /** Raised by `forget()`: whatever started before it ends without a trace. */
   private generation = 0
   private readonly onVisible = () => {
     if (document.visibilityState === 'visible') void this.refresh()
@@ -190,10 +209,43 @@ export class SharedWithYou {
 
   /** Reads the list again. Two calls at once read it once. */
   refresh(): Promise<void> {
-    this.reading ??= this.read().finally(() => {
-      this.reading = undefined
+    if (this.reading !== undefined) return this.reading
+    const reading = this.read().finally(() => {
+      if (this.reading === reading) this.reading = undefined
     })
-    return this.reading
+    this.reading = reading
+    return reading
+  }
+
+  private visit(storage: string): { client: Client, fetch: typeof fetch } {
+    let visit = this.visits.get(storage)
+    if (visit === undefined) {
+      visit = this.sources.visitOf(storage)
+      this.visits.set(storage, visit)
+    }
+    return visit
+  }
+
+  /**
+   * What a collection shared whole holds: a list when a document in it is a to-do, or when it is empty (Folio shares
+   * lists that way, and a new one has nothing in it yet); left out when it holds only other things, such as pages.
+   */
+  private async whole(storage: string, collection: string): Promise<void> {
+    if (this.wholes.has(collection)) return
+    try {
+      const { client } = this.visit(storage)
+      const members = (await client.lws.list(collection)).flatMap(page => page.items)
+      if (members.length === 0 || members.some(member => member.type.includes(ACTION))) {
+        this.wholes.set(collection, 'list')
+        return
+      }
+      // A listing need not name a document's own class: read the to-dos in it, which skips what is not one.
+      const todos = await (await client.shape(todoShape, { anywhere: true })).in(collection).list()
+      this.wholes.set(collection, todos.length > 0 ? 'list' : undefined)
+    }
+    catch {
+      // Not readable now: left out of this read, asked again on the next.
+    }
   }
 
   private async read(): Promise<void> {
@@ -205,12 +257,16 @@ export class SharedWithYou {
       }
       else {
         const shared = await this.sources.read()
-        next = shared.permission ? { state: 'ready', entries: entriesOf(shared) } : { state: 'off', turnOn: this.sources.turnOn }
+        if (shared.permission) {
+          await Promise.all(shared.shared.flatMap(from => from.things.flatMap(thing =>
+            thing.scope === 'collection' && thing.kinds === undefined ? [this.whole(from.storage, thing.collection)] : [])))
+        }
+        next = shared.permission ? { state: 'ready', entries: entriesOf(shared, collection => this.wholes.get(collection)) } : { state: 'off', turnOn: this.sources.turnOn }
       }
     }
     catch (error) {
       // Folio's own grant ended, or sharing is not on for this account: nothing to show.
-      if (error instanceof LwsError && (error.problem.status === 401 || error.problem.status === 404)) next = { state: 'hidden' }
+      if ((error instanceof LwsError && (error.problem.status === 401 || error.problem.status === 404)) || (error instanceof OAuthError && error.code === 'invalid_grant')) next = { state: 'hidden' }
       else next = { state: 'failed', entries: 'entries' in this.state.list ? this.state.list.entries : [] }
     }
     // A forget() while the list was read wins: nothing of before comes back.
@@ -227,17 +283,19 @@ export class SharedWithYou {
    * stopped, the thing is gone, or Folio may no longer see what is shared; the list is then read again.
    */
   async open(entry: SharedEntry): Promise<OpenedShared> {
+    const mine = this.generation
     try {
       return await opening(() => this.read1(entry))
     }
     catch (error) {
-      if (error instanceof NoLongerShared) void this.refresh()
+      // After forget() nothing is read again: the list stays empty until the next start().
+      if (error instanceof NoLongerShared && mine === this.generation) void this.refresh()
       throw error
     }
   }
 
   private async read1(entry: SharedEntry): Promise<OpenedShared> {
-    const client = this.sources.clientOf(entry.storage)
+    const { client } = this.visit(entry.storage)
     if (entry.kind === 'list') {
       const todos = await (await client.shape(todoShape, { anywhere: true })).in(entry.key).list()
       return { kind: 'list', entry, title: nameOf(entry), todos: todos.filter(todo => todo.data.stepOf === undefined).map(linked).sort(byName) }
@@ -263,16 +321,36 @@ export class SharedWithYou {
    * A picture in a shared thing, as an address an `<img>` can show (an object URL, dropped by `forget()`). Only a file
    * on the same storage is read, so a page cannot make Folio send the visit token, or ask, anywhere else.
    */
-  async picture(entry: SharedEntry, iri: string): Promise<string> {
-    const kept = this.pictures.get(iri)
+  picture(entry: SharedEntry, iri: string): Promise<string> {
+    let address: string
+    try {
+      // The address as the browser will ask for it, `..` and `%2e%2e` resolved, before it is checked.
+      address = new URL(iri).href
+    }
+    catch {
+      return Promise.reject(new TypeError('Not a file of this storage'))
+    }
+    if (!address.startsWith(entry.storage.replace(/storage$/, 'r/'))) return Promise.reject(new TypeError('Not a file of this storage'))
+    const kept = this.pictures.get(address)
     if (kept !== undefined) return kept
-    if (!iri.startsWith(entry.storage.replace(/storage$/, 'r/'))) throw new TypeError('Not a file of this storage')
-    const response = await this.sources.fetchOf(entry.storage)(iri, { credentials: 'omit' })
+    const reading = this.readPicture(entry.storage, address)
+    this.pictures.set(address, reading)
+    // A read that failed is not kept, so the next ask tries again.
+    reading.catch(() => {
+      if (this.pictures.get(address) === reading) this.pictures.delete(address)
+    })
+    return reading
+  }
+
+  private async readPicture(storage: string, address: string): Promise<string> {
+    const mine = this.generation
+    const response = await this.visit(storage).fetch(address, { credentials: 'omit' })
     if (response.status === 401 || response.status === 403 || response.status === 404) throw new NoLongerShared()
     if (!response.ok) throw new Error(`Reading the picture answered ${response.status}`)
-    const url = URL.createObjectURL(await response.blob())
-    this.pictures.set(iri, url)
-    return url
+    const blob = await response.blob()
+    // forget() came while it was read: make no URL that nothing would drop.
+    if (mine !== this.generation) throw new NoLongerShared()
+    return URL.createObjectURL(blob)
   }
 
   /** Drops the list, the pictures and the timer: on Disconnect and before a switch of persona. */
@@ -280,9 +358,15 @@ export class SharedWithYou {
     this.generation++
     if (this.timer !== undefined) clearInterval(this.timer)
     this.timer = undefined
+    // A read that still runs ends without a trace, and the next start() reads afresh instead of waiting on it.
+    this.reading = undefined
     document.removeEventListener('visibilitychange', this.onVisible)
-    for (const url of this.pictures.values()) URL.revokeObjectURL(url)
+    for (const reading of this.pictures.values()) {
+      reading.then(url => URL.revokeObjectURL(url), () => undefined)
+    }
     this.pictures.clear()
+    this.visits.clear()
+    this.wholes.clear()
     this.state.list = { state: 'loading' }
   }
 }
@@ -303,7 +387,8 @@ function byName(a: LinkedTodo, b: LinkedTodo): number {
 /** The metadata of Hypersona's authorization server says whether people can share there. */
 async function sharingSupported(issuer: string, fetchImpl: typeof fetch): Promise<boolean> {
   const response = await fetchImpl(`${issuer}/.well-known/oauth-authorization-server`, { credentials: 'omit' })
-  if (!response.ok) return false
+  // A busy server says nothing about sharing: the list reads as failed and keeps what it showed.
+  if (!response.ok) throw new Error(`The metadata answered ${response.status}`)
   const metadata = await response.json() as { shared_with_me_supported?: unknown }
   return metadata.shared_with_me_supported === true
 }
@@ -314,8 +399,11 @@ export function sharedWithYou(config: Config, session: OAuthSession, who: Person
   return new SharedWithYou({
     read: () => own.sharedWithMe(),
     supported: () => sharingSupported(config.issuer, fetchImpl),
-    clientOf: storage => createClient({ storage, auth: session.visit(storage), fetch: fetchImpl }),
-    fetchOf: storage => bearerFetch(session.visit(storage), new URL(storage).origin, fetchImpl),
+    visitOf: (storage) => {
+      // One visit: the client and the pictures share its token, and it trades again only shortly before it lapses.
+      const visit = session.visit(storage)
+      return { client: createClient({ storage, auth: visit, fetch: fetchImpl }), fetch: bearerFetch(visit, new URL(storage).origin, fetchImpl) }
+    },
     turnOn: `${config.issuer}/admin/apps`,
   })
 }
