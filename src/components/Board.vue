@@ -472,14 +472,14 @@ async function run(action: () => unknown) {
   }
 }
 
-/** Adds a to-do to the open list, in a status of the board when it is typed in a column. */
-async function add(name: string, detail: { due?: string } = {}, status?: BoardStatus, to: { list: string | undefined } = { list: listKey.value }) {
+/** Adds a to-do to the open list or the one named, in a status of the board when it is typed in a column. */
+async function add(name: string, detail: { due?: string } = {}, status?: BoardStatus, to?: { list: string | undefined }) {
   if (name === '') return
   const placed = status === undefined ? {} : withoutEmpty(patchFor(status, { actionStatus: 'PotentialActionStatus' }))
   // A filter that would hide what is added opens: otherwise the to-do would be nowhere to be seen.
   const open = showing(filter.value, when.value, { due: detail.due, done: status?.group === 'CompletedActionStatus' })
   if (open.filter !== filter.value || open.when !== when.value) setArrange(open)
-  await run(() => props.notebook.add(name, to.list, { ...detailFor(filter.value, when.value), ...detail, ...placed }))
+  await run(() => props.notebook.add(name, to === undefined ? listKey.value : to.list, { ...detailFor(filter.value, when.value), ...detail, ...placed }))
 }
 
 /** The day that a to-do gets here without one of its own. */

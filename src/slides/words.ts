@@ -198,14 +198,15 @@ export function marked(text: string, from: number, to: number, sign: '**' | '*')
   let [start, end] = [from, to]
   if (from === to) {
     // Only a caret: the word it is in.
-    start = from - /\S*$/.exec(text.slice(0, from))![0].length
-    end = to + /^\S*/.exec(text.slice(to))![0].length
+    while (start > 0 && !/\s/.test(text[start - 1]!)) start--
+    while (end < text.length && !/\s/.test(text[end]!)) end++
     while (start < end && !/[\p{L}\p{N}*]/u.test(text[start]!)) start++
     while (end > start && !/[\p{L}\p{N}*]/u.test(text[end - 1]!)) end--
     if (from < start || from > end) [start, end] = [from, to]
   }
   const words = text.slice(start, end)
-  const stars = Math.min(/^\**/.exec(words)![0].length, /\**$/.exec(words)![0].length)
+  let stars = 0
+  while (stars < words.length && words[stars] === '*' && words.at(-1 - stars) === '*') stars++
   // Three stars are both: bold and italic.
   const on = words === sign + sign || (words.length > stars * 2 && (sign === '**' ? stars >= 2 : stars % 2 === 1))
   const said = on ? words.slice(sign.length, -sign.length) : `${sign}${words}${sign}`
