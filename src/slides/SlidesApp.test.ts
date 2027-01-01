@@ -208,6 +208,32 @@ describe('Folio Slides', () => {
     expect(window.location.hash).not.toBe('')
   })
 
+  // Leaving Folio by a link of the sidebar or by closing the tab gives the device no time for what was not stored yet.
+  it('stores a new deck at its first change, and goes on storing while the person types without a pause', async () => {
+    const fake = new SlidesFake()
+    const app = await open(fake)
+    const stored = () => [...fake.resources.values()].filter(r => r.conformsTo.includes(KINDS.deck)).map(r => String(r.body))
+    await button(app, 'New slides').trigger('click')
+    await settle()
+    const stage = app.findComponent({ name: 'SlideStage' })
+    const type = (words: string) => stage.vm.$emit('write', `---\nmarp: true\n---\n\n# ${words}\n`)
+    type('O')
+    await settle()
+    expect(stored()).toEqual([expect.stringContaining('# O\n')])
+    // For two seconds no pause is as long as the 0.7 s after which a change is stored.
+    for (let i = 1; i <= 20; i++) {
+      type(`Orchard plan ${i}`)
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    expect(stored()).toHaveLength(1)
+    expect(stored()[0]).toMatch(/# Orchard plan 1\d\n/)
+    // Pressing a link takes the caret out of the slide, and what was typed last is stored at once.
+    type('Orchard plan, the end')
+    await app.find('.slides-main').trigger('focusout')
+    await settle()
+    expect(stored()[0]).toContain('# Orchard plan, the end\n')
+  })
+
   it('leaves nothing behind when a blank deck is left untouched', async () => {
     const fake = new SlidesFake()
     const app = await open(fake)

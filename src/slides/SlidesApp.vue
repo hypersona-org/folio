@@ -610,13 +610,15 @@ function edit(next: string) {
   if (next === text.value) return
   text.value = next
   dirty = true
-  clearTimeout(saveTimer)
-  saveTimer = setTimeout(flush, 700)
+  // The first change makes a new deck. After that it is stored while the person types on, not only at a pause.
+  if (drafting.value) flush()
+  else saveTimer ??= setTimeout(flush, 700)
 }
 
 /** Hands what the person changed to the sync now, if anything. The SDK stores it in the background. */
 function flush() {
   clearTimeout(saveTimer)
+  saveTimer = undefined
   if (!dirty) return
   if (drafting.value) keepDraft()
   if (openKey.value === undefined) return
@@ -833,6 +835,10 @@ function onKey(event: KeyboardEvent) {
 
 const offline = computed(() => store.state.offline)
 const side = useSideList(props.client, { todos: true, ...(props.sync === undefined ? {} : { sync: props.sync }) })
+// A phone can end an app that is out of sight without saying so.
+useEventListener(document, 'visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flush()
+})
 suite.beforeDisconnect(async () => {
   flush()
   await held.finish(opening)
@@ -964,7 +970,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     </template>
 
     <div class="slides-root">
-      <div class="slides-main">
+      <!-- Leaving a field, such as for another part of Folio, stores what was typed in it. -->
+      <div class="slides-main" @focusout="flush()">
         <header v-if="inDeck" class="slides-phone-bar">
           <Button variant="ghost" size="sm" class="slides-phone-back" @click="toPlace">
             ‹ Slides
