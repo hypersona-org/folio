@@ -1,7 +1,7 @@
 import type { FileData, FileKind } from '@hypersona-org/sdk'
 import type { Folder as SyncedFolder, Row } from '@hypersona-org/sdk/sync'
 import type { Details } from './details'
-import { shownTitle } from './details'
+import { NO_TITLE, shownTitle } from './details'
 import type { PageFront } from './frontmatter'
 import { markdownOf, parse } from './frontmatter'
 import type { LinkedDeck } from './links'
@@ -84,6 +84,26 @@ export function pageOf(row: Row<Body>, shown: (key: string) => string = key => k
   }
 }
 
+const BLANK = 'new'
+
+/** A page the person opened and did not write on yet: it is on the screen only, and made with the first letter. */
+export const blankPage = (folder: string): Page => ({ key: BLANK, folder, title: NO_TITLE, details: { mentions: [] } })
+export const isBlank = (page: Page) => page.key === BLANK
+
+/** What a link to a new page ends with, and the title it gives, from Find in another part. */
+export const newPageHash = (title = '') => title === '' ? `#${BLANK}` : `#${BLANK}=${encodeURIComponent(title)}`
+export function newPageIn(hash: string): string | undefined {
+  if (hash === newPageHash()) return ''
+  const start = `${newPageHash()}=`
+  if (!hash.startsWith(start)) return undefined
+  try {
+    return decodeURIComponent(hash.slice(start.length)).trim()
+  }
+  catch {
+    return ''
+  }
+}
+
 /** The folders of Docs, by name. */
 export function foldersOf(folders: readonly SyncedFolder[], shown: (key: string) => string = key => key): Folder[] {
   return folders
@@ -105,7 +125,11 @@ export const deckKind: FileKind<{ title: string }> = {
 
 /** The stored decks, by title. */
 export function linkedDecks(rows: readonly Row<DeckBody>[]): LinkedDeck[] {
+  const named = (row: Row<DeckBody>) => {
+    const title = row.data.title ?? shownTitle({ mentions: [] }, row.data.body)
+    return title === NO_TITLE ? 'Untitled deck' : title
+  }
   return rows
-    .map(row => ({ id: row.resource ?? row.key, title: row.data.title ?? shownTitle({ mentions: [] }, row.data.body).replace(/^Untitled$/, 'Untitled deck') }))
+    .map(row => ({ id: row.resource ?? row.key, title: named(row) }))
     .sort((a, b) => a.title.localeCompare(b.title))
 }

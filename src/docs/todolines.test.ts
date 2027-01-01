@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineChanges, lineTodos, linkText, todoLines } from './todolines'
+import { lineChanges, lineTodos, linkedLine, linkText, todoLines } from './todolines'
 
 const BASE = 'https://hypersona.test'
 const isTodo = (href: string) => href.startsWith(`${BASE}/`) && !href.endsWith('#anna')
@@ -44,6 +44,15 @@ describe('to-do lines in a page', () => {
     expect(lineChanges(`- [ ] [Plant the garlic](${garlic})\n`, before, isTodo)).toEqual({ changed: [], removed: [], added: [potatoes] })
     // A line moved elsewhere in the page is the same line.
     expect(lineChanges(before, `Intro\n\n- [ ] [Order seed potatoes](${potatoes})\n- [ ] [Plant the garlic](${garlic})\n`, isTodo)).toEqual({ changed: [], removed: [], added: [] })
+  })
+})
+
+describe('linking a line on a page that is not open', () => {
+  it('links the first line that says it and has no to-do yet', () => {
+    const page = `- [ ] [Buy string](${garlic})\n\n\`\`\`\n- [ ] Buy string\n\`\`\`\n\n  * [x] Buy string  \n* [ ] Buy string\n`
+    expect(linkedLine(page, 'Buy string', potatoes, isTodo)).toBe(page.replace('  * [x] Buy string  ', `  * [x] [Buy string](${potatoes})`))
+    expect(linkedLine('- [ ] Buy \\[two] barrels', 'Buy [two] barrels', garlic, isTodo)).toBe(`- [ ] [Buy \\[two] barrels](${garlic})`)
+    expect(linkedLine('Buy string', 'Buy string', garlic, isTodo)).toBeUndefined()
   })
 })
 

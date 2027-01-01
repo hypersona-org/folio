@@ -278,11 +278,12 @@ export class Library {
 
   /**
    * Adds a page to a folder: an empty Markdown file of the Document kind, with its title in its metadata and its front
-   * matter. The page shows its title above the text, so a heading in the body would show it twice.
+   * matter. The page shows its title above the text, so a heading in the body would show it twice. A page without a
+   * title yet has none in either.
    */
   create(folder: string, title: string): Page {
     const name = title.trim()
-    const row = this.pages.insert({ body: withFront('', { title: name }), title: name }, folder === HOME_KEY ? {} : { folder })
+    const row = this.pages.insert({ body: withFront('', { title: name }), ...(name === '' ? {} : { title: name }) } as Body, folder === HOME_KEY ? {} : { folder })
     this.own.add(row.key)
     this.rebuild()
     return this.pageOf(row as Row<Body>)

@@ -4,7 +4,7 @@ Tasks, docs, slides and what your assistants remember, with no backend of their 
 
 - **Home** (`/`): what is to do today, and the pages and decks you opened last. The sidebar beside every part holds Find, the places, your pages and your persona; on a phone it is a drawer, with a bar at the bottom. The list scrolls and your persona stays in view below it. When Hypersona refuses a tick on Home, Home says why. Find (Ctrl K) finds your pages, to-dos, lists and decks from every part, by name and then by what is written in them.
 - **To-dos** (`/tasks`): lists and boards with your own statuses, a calendar and this week, steps, tags and notes. A to-do an app or assistant added or finished says so, such as "Added by Claude".
-- **Pages** (`/docs`): pages in Markdown, edited as rich text. Claude suggests edits as tracked changes; nothing changes until you accept.
+- **Pages** (`/docs`): pages in Markdown, edited as rich text. A new page opens at once, and its title is typed on the page. Claude suggests edits as tracked changes; nothing changes until you accept.
 - **Slides** (`/slides`): decks in Markdown (Marp), with pictures, videos and files from your persona. Claude drafts the next slide. Present full screen, or with the presenter view: notes, the next slide and a timer in Folio, and the slides in a second window for the big screen.
 - **Memories** (`/memories`): what your assistants remember about you, each with who wrote it. Correct one, and the assistant reads your version; delete one, or add your own. Memories are sensitive, so Connect leaves them out: this page asks for them on Hypersona's approval page, and the rest of Folio works without them.
 

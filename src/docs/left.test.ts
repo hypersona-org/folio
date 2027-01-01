@@ -267,8 +267,8 @@ describe('the last words of a page', { timeout: 20_000 }, () => {
     const first = await Tab.open(server, plan, undefined, request => hold && request.method === 'POST' && !request.url.includes('search') ? new Promise(() => undefined) : undefined)
     hold = true
     await first.wrapper.find('button.folio-new').trigger('click')
-    await first.wrapper.find('input.side-input').setValue('Fresh page')
-    await first.wrapper.find('.side-form').trigger('submit')
+    await first.wrapper.find('textarea.page-title').setValue('Fresh page')
+    await first.wrapper.find('textarea.page-title').trigger('keydown', { key: 'Enter' })
     await vi.waitFor(() => expect(first.wrapper.find('.page-title').text()).toBe('Fresh page'))
     await settle(800)
     first.type('First')
@@ -346,6 +346,47 @@ describe('a link that takes the tab away', () => {
     await tab.goTo('Shed checklist')
     await new Promise(resolve => setTimeout(resolve, 1600))
     expect(go).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Typing on without a pause of 0.7 s: nothing is told by the editor, nor stored, until the tab goes.
+describe('a new page the person types on without a pause', { timeout: 20_000 }, () => {
+  const blank = async () => {
+    const { server, plan } = start()
+    const tab = await Tab.open(server, plan)
+    await tab.wrapper.find('.folio-add').trigger('click')
+    await vi.waitFor(() => expect(tab.text()).toBe(''), { timeout: 2000 })
+    return { server, plan, tab }
+  }
+  const again = async (server: StandIn, plan: string, device: Device, title: string) => {
+    const tab = await Tab.open(server, plan, device)
+    await tab.goTo(title)
+    return tab
+  }
+
+  it('is there with its words after the tab goes', async () => {
+    const { server, plan, tab } = await blank()
+    for (let n = 0; n < 20; n++) {
+      tab.type(`word${n} `)
+      await settle(100)
+    }
+    const back = await again(server, plan, tab.leave(), 'New page')
+    expect(back.text()).toMatch(/^word0 .*word19\s*$/)
+  })
+
+  it('is there with its title after the tab goes', async () => {
+    const { server, plan, tab } = await blank()
+    const field = tab.wrapper.find('textarea.page-title')
+    let title = 'Seeds'
+    await field.setValue(title)
+    for (let n = 0; n < 20; n++) {
+      title += ` ${n}`
+      await field.setValue(title)
+      await settle(100)
+    }
+    // The device needs a moment to keep a title, so the last of it can be missing, but no more than that.
+    const back = await again(server, plan, tab.leave(), 'Seeds 0 1 2 3 4 5')
+    expect(back.wrapper.find('h1.page-title').text().length).toBeGreaterThan(title.length / 2)
   })
 })
 

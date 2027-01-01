@@ -149,3 +149,42 @@ for (const [what, size] of [['desktop', { width: 1440, height: 900 }], ['phone',
     await expect.poll(stored, { timeout: 15_000 }).toBe(false)
   })
 }
+
+for (const [what, size] of [['desktop', { width: 1440, height: 900 }], ['phone', undefined]] as const) {
+  test(`a new page opens at once and takes its title, then its words, on a ${what} (THU-1437)`, async ({ page }) => {
+    test.setTimeout(60_000)
+    if (size !== undefined) await page.setViewportSize(size)
+    await openPlan(page, 'long')
+    // Ctrl K in the words of a page opens the link field there.
+    const leave = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await leave()
+    await page.keyboard.press('Control+k')
+    await page.getByRole('option', { name: 'New page' }).click()
+    const title = page.getByRole('textbox', { name: 'Page title' })
+    await expect(title).toBeFocused()
+    await page.waitForTimeout(300)
+    await page.keyboard.type('A title that is so long that it does not fit on one line of the page, on any screen')
+    const [height, line] = await title.evaluate(field => [field.getBoundingClientRect().height, parseFloat(getComputedStyle(field).lineHeight)])
+    expect(height).toBeGreaterThan(1.9 * line!)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/title-${what}.png` })
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Its first words')
+    await expect(page.locator('.ProseMirror')).toHaveText('Its first words')
+    const heading = page.locator('h1.page-title')
+    expect(Math.abs((await heading.boundingBox())!.height - height!), 'the title keeps its height').toBeLessThanOrEqual(1)
+
+    await leave()
+    await page.keyboard.press('Control+k')
+    await page.keyboard.type('Seeds')
+    await page.getByRole('option', { name: 'New page “Seeds”' }).click()
+    await expect(heading).toHaveText('Seeds')
+    await page.waitForTimeout(300)
+    await page.keyboard.type('Beans')
+    await expect(page.locator('.ProseMirror')).toHaveText('Beans')
+    const texts = () => page.evaluate(() => {
+      const { server } = window as unknown as { server: { resources: Map<string, { body?: unknown }> } }
+      return [...server.resources.values()].map(each => String(each.body))
+    })
+    await expect.poll(texts).toEqual(expect.arrayContaining([expect.stringMatching(/^---\ntitle: "A title that .*"\n---\nIts first words\n?$/), expect.stringMatching(/^---\ntitle: "Seeds"\n---\nBeans\n?$/)]))
+  })
+}
