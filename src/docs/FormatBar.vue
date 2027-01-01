@@ -1,20 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { BlockKind, Format, Formatting } from './format'
 import { ToolbarButton, ToolbarRoot, ToolbarSeparator, TooltipContent, TooltipPortal, TooltipProvider, TooltipRoot, TooltipTrigger } from 'reka-ui'
 import BarIcon from './BarIcon.vue'
 import { BLOCKS, linkAddress } from './format'
 
 /**
- * The formatting controls of a page. On a wide screen a bar floats above the selected text, with icons for its keys,
+ * The formatting controls of a page on a wide screen: a bar floats above the selected text, with icons for its keys,
  * their names and shortcuts on rest, and the Text menu (round v66, frame 517:9759, on the keys and order of v54). With
- * the caret in a link a card under it says where the link goes, with Open, Edit and Remove. On a phone one row sits
- * above the keyboard while the page is being typed in (v54, frame 467:8946). Every control writes Markdown, so the page
- * stays a plain file other apps and agents can read.
+ * the caret in a link a card under it says where the link goes, with Open, Edit and Remove. Every control writes
+ * Markdown, so the page stays a plain file other apps and agents can read. A phone has PhoneBar.vue.
  */
 const props = defineProps<{
   state: Formatting
-  phone: boolean
   /** The caret is in a link to a web or email address: show its card instead of the keys. */
   card?: boolean
 }>()
@@ -22,10 +20,6 @@ const emit = defineEmits<{
   format: [what: Format | BlockKind]
   link: [href: string | undefined]
   mention: [at: DOMRect]
-  picture: []
-  done: []
-  /** What the menu of a block does, on a phone, which has no grip beside a block. */
-  block: [action: 'copy' | 'up' | 'down' | 'delete']
   /** Back to the page without a change: the link field was closed. */
   back: []
 }>()
@@ -54,21 +48,13 @@ const LISTS: { what: BlockKind, icon: 'bullet' | 'ordered' | 'todo' | 'quote', n
   { what: 'todo', icon: 'todo', name: 'Checklist' },
   { what: 'quote', icon: 'quote', name: 'Quote' },
 ]
-/** What the phone does with the block the caret is in. Up and down leave the menu open, to go on. */
-const MINE = [
-  { action: 'copy', icon: 'copy', name: 'Duplicate' },
-  { action: 'up', icon: 'up', name: 'Move up' },
-  { action: 'down', icon: 'down', name: 'Move down' },
-  { action: 'delete', icon: 'trash', name: 'Delete' },
-] as const
 /** The link's address as the card shows it: without the scheme, which the Open key makes plain anyway. */
 const shown = computed(() => (props.state.href ?? '').replace(/^(https?:\/\/|mailto:)/, '').replace(/\/$/, ''))
-const showCard = computed(() => props.card === true && !props.phone && !linking.value)
+const showCard = computed(() => props.card === true && !linking.value)
 const blockName = computed(() => BLOCKS.find(b => b.kind === props.state.block)?.name ?? 'Text')
 
 /** Above the selection, centered on it and kept on the screen; below it when there is no room above. */
 const place = computed(() => {
-  if (props.phone) return above.value === undefined ? { bottom: '0px' } : { top: `${above.value}px`, bottom: 'auto' }
   const { rect } = props.state
   const room = typeof window === 'undefined' ? 1024 : window.innerWidth
   // The card of a link, and the field opened from it, hang under the caret, so the link stays in view.
@@ -79,39 +65,10 @@ const place = computed(() => {
   return { left: `${left}px`, top: `${top}px` }
 })
 
-/**
- * Where the phone row starts, from the top of the layout viewport: the bottom of the visible area, which ends at the
- * keyboard, less the row's own height. Only the visual viewport is read. `window.innerHeight` shrinks with the keyboard
- * on some phones (iOS Safari among them), so a distance measured from it put the row behind the keyboard.
- */
-const above = ref<number>()
-/** The menu over the phone row ends under the phone bar and scrolls: with the keyboard up it is higher than the page. */
-const room = computed(() => props.phone && above.value !== undefined ? { maxHeight: `${Math.max(160, above.value - 62)}px` } : undefined)
-/**
- * The keyboard is up: the visible area ends well above the bottom of the layout viewport. The row then sits on the
- * keyboard and leaves out the room it keeps for the home indicator at the foot of the screen, which iOS still reports
- * as the bottom safe area while the keyboard covers it.
- */
-const overKeys = ref(false)
 function measure() {
-  const vv = window.visualViewport
-  const keys = vv != null && document.documentElement.clientHeight - (vv.offsetTop + vv.height) > 80
-  // The row's height changes with it: measure again once it is drawn so.
-  if (keys !== overKeys.value) void nextTick(measure)
-  overKeys.value = keys
-  const height = bar.value?.offsetHeight ?? 0
-  above.value = vv == null ? undefined : Math.max(0, vv.offsetTop + vv.height - height)
   if (bar.value !== undefined) width.value = bar.value.offsetWidth
 }
-onMounted(() => {
-  measure()
-  window.visualViewport?.addEventListener('resize', measure)
-  window.visualViewport?.addEventListener('scroll', measure)
-})
-onBeforeUnmount(() => {
-  window.visualViewport?.removeEventListener('resize', measure)
-  window.visualViewport?.removeEventListener('scroll', measure)
-})
+onMounted(measure)
 watch(() => [props.state.rect, linking.value, menu.value, showCard.value], () => void nextTick(measure))
 
 // Cmd or Ctrl and K opens the link field.
@@ -156,7 +113,7 @@ function mention(event: MouseEvent) {
 </script>
 
 <template>
-  <ToolbarRoot ref="root" class="format-bar" :class="{ phone, 'over-keys': phone && overKeys, 'link-card': showCard }" :style="place" :aria-label="showCard ? 'Link' : 'Formatting'">
+  <ToolbarRoot ref="root" class="format-bar" :class="{ 'link-card': showCard }" :style="place" :aria-label="showCard ? 'Link' : 'Formatting'">
     <form v-if="linking" class="format-link" @submit.prevent="applyLink">
       <label class="format-link-box" :class="{ wrong }">
         <BarIcon name="link" :size="14" />
@@ -173,9 +130,6 @@ function mention(event: MouseEvent) {
       </label>
       <button type="submit" class="format-key strong">
         {{ has('link') ? 'Save' : 'Link' }}
-      </button>
-      <button v-if="phone && has('link')" type="button" class="format-key" @click="linking = false; emit('link', undefined)">
-        Remove
       </button>
       <button type="button" class="format-key quiet" aria-label="Back to the page" @click="closeLink">
         <BarIcon name="x" :size="14" />
@@ -197,7 +151,7 @@ function mention(event: MouseEvent) {
       </ToolbarButton>
     </template>
 
-    <TooltipProvider v-else-if="!phone" :delay-duration="400" :skip-delay-duration="200">
+    <TooltipProvider v-else :delay-duration="400" :skip-delay-duration="200">
       <ToolbarButton class="format-key text-menu" :aria-expanded="menu" aria-haspopup="menu" @mousedown.prevent @click="menu = !menu">
         {{ blockName }}<BarIcon class="caret" name="chevron" :size="14" />
       </ToolbarButton>
@@ -246,27 +200,7 @@ function mention(event: MouseEvent) {
       </ToolbarButton>
     </TooltipProvider>
 
-    <template v-else>
-      <button type="button" class="format-key" aria-label="Text style" :aria-expanded="menu" aria-haspopup="menu" @mousedown.prevent @click="menu = !menu">Aa</button>
-      <button type="button" class="format-key bold" aria-label="Bold" :aria-pressed="has('strong')" @mousedown.prevent @click="emit('format', 'strong')">B</button>
-      <button type="button" class="format-key italic" aria-label="Italic" :aria-pressed="has('emphasis')" @mousedown.prevent @click="emit('format', 'emphasis')">I</button>
-      <button type="button" class="format-key strike" aria-label="Strikethrough" :aria-pressed="has('strike')" @mousedown.prevent @click="emit('format', 'strike')">S</button>
-      <button type="button" class="format-key" aria-label="List" :aria-pressed="state.block === 'bullet'" @mousedown.prevent @click="emit('format', 'bullet')">•</button>
-      <button type="button" class="format-key" aria-label="Checklist" :aria-pressed="state.block === 'todo'" @mousedown.prevent @click="emit('format', 'todo')"><span class="box" aria-hidden="true" /></button>
-      <button type="button" class="format-key mention-key" aria-label="Mention a person" @mousedown.prevent @click="mention">@</button>
-      <button type="button" class="format-key" aria-label="Picture" @mousedown.prevent @click="emit('picture')"><span class="pic" aria-hidden="true" /></button>
-      <button type="button" class="format-key" aria-label="Hide the keyboard" @mousedown.prevent @click="emit('done')">⌄</button>
-    </template>
-
-    <div v-if="menu" class="text-menu-list" role="menu" aria-label="Turn into" :style="room">
-      <template v-if="phone">
-        <p class="format-label">
-          This block
-        </p>
-        <div class="text-menu-marks">
-          <button v-for="each in MINE" :key="each.action" type="button" class="format-key" :aria-label="each.name" @mousedown.prevent @click="menu = each.action === 'up' || each.action === 'down'; emit('block', each.action)"><BarIcon :name="each.icon" :size="18" /></button>
-        </div>
-      </template>
+    <div v-if="menu" class="text-menu-list" role="menu" aria-label="Turn into">
       <p class="format-label">
         Turn into
       </p>
@@ -284,15 +218,6 @@ function mention(event: MouseEvent) {
         <span class="text-menu-name">{{ b.name }}</span>
         <span v-if="state.block === b.kind" class="text-menu-check" aria-hidden="true"><BarIcon name="check" :size="14" /></span>
       </button>
-      <template v-if="phone">
-        <p class="format-label">
-          Style
-        </p>
-        <div class="text-menu-marks">
-          <button type="button" class="format-key mono" aria-label="Code" :aria-pressed="has('code')" @mousedown.prevent @click="menu = false; emit('format', 'code')">&lt;/&gt;</button>
-          <button type="button" class="format-key link" :aria-pressed="has('link')" @mousedown.prevent @click="openLink">Link</button>
-        </div>
-      </template>
     </div>
   </ToolbarRoot>
 </template>

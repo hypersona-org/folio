@@ -8,7 +8,7 @@ import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state'
 import type { Transaction } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { calloutSchema, remarkCallouts } from './callout'
-import { act, blockAt, follow, kindAt } from './blocks'
+import { act, blockAt, follow, kindAt, lineUnder, turnTyped } from './blocks'
 import type { BlockAction, TurnKind } from './blocks'
 import { flip, openToggles, remarkToggles, toggleKeys, toggleSchema, toggleTitleSchema, toggleView, toggles } from './toggle'
 
@@ -410,5 +410,97 @@ describe('the block of an open menu, while the page changes elsewhere', () => {
     expect(await after((view, at) => view.state.tr.delete(at, at + 5))).toBeUndefined()
     expect(await after((view, at) => view.state.tr.insertText('x', at + 1))).toBeUndefined()
     expect(await after(view => view.state.tr.replaceWith(0, view.state.doc.content.size, line(view, 'Other')))).toBeUndefined()
+  })
+})
+
+describe('the keys above the keyboard of a phone', () => {
+  const turn = (view: EditorView, kind: TurnKind) => {
+    const tr = turnTyped(view.state, kind)
+    if (tr !== undefined) view.dispatch(tr)
+    view.state.doc.check()
+    return tr !== undefined
+  }
+  /** What stands before the caret in its line. */
+  const before = (view: EditorView) => {
+    const { $from } = view.state.selection
+    return $from.parent.textBetween(0, $from.parentOffset)
+  }
+
+  it.each<[TurnKind, string]>([
+    ['h2', '## Water the beans'],
+    ['todo', '* [ ] Water the beans'],
+    ['ordered', '1. Water the beans'],
+    ['quote', '> Water the beans'],
+    ['callout', '> [!NOTE]\n>\n> Water the beans'],
+    ['toggle', '<summary>Water the beans</summary>'],
+    ['codeblock', '```\nWater the beans\n```'],
+  ])('make the line another kind (%s), with the caret where it was, and text again', async (kind, markdown) => {
+    const view = await open('Before\n\nWater the beans\n\nAfter')
+    caret(view, 'beans', 2)
+    expect(turn(view, kind)).toBe(true)
+    expect(text()).toContain(markdown)
+    expect(before(view)).toBe('Water the be')
+    expect(kindAt(view.state.doc, blockAt(view.state)!)).toBe(kind)
+    expect(turn(view, 'text')).toBe(true)
+    expect(text().trim()).toBe('Before\n\nWater the beans\n\nAfter')
+    expect(before(view)).toBe('Water the be')
+  })
+
+  it('change every line that is chosen, in one step to take back', async () => {
+    const view = await open('One\n\nTwo\n\nThree\n\nFour')
+    caret(view, 'One', 1)
+    const from = view.state.selection.from
+    caret(view, 'Three', 2)
+    const to = view.state.selection.to
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+    expect(turn(view, 'todo')).toBe(true)
+    expect(text().trim()).toBe('* [ ] One\n* [ ] Two\n* [ ] Three\n\nFour')
+    const { from: start, to: end } = view.state.selection
+    expect(view.state.doc.textBetween(start, end, ' ')).toBe('ne Two Th')
+    editor!.action(callCommand(undoCommand.key))
+    expect(text().trim()).toBe('One\n\nTwo\n\nThree\n\nFour')
+  })
+
+  it('make every chosen line a toggle that is open', async () => {
+    const view = await open('One\n\nTwo')
+    caret(view, 'One')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, view.state.doc.content.size - 1)))
+    expect(turn(view, 'toggle')).toBe(true)
+    expect(openToggles(view.state)).toHaveLength(2)
+  })
+
+  it('leave a table as it is', async () => {
+    const view = await open('| a | b |\n| - | - |\n| c | d |')
+    caret(view, 'c')
+    expect(turn(view, 'h2')).toBe(false)
+  })
+
+  it.each([
+    ['the line', 'One\n\nTwo', 'One', 1],
+    ['the whole list', '* One\n* More\n\nTwo', 'One', 1],
+    ['the whole table', '| One | b |\n| - | - |\n| c | d |\n\nTwo', 'One', 1],
+    ['the toggle, from its name', '<details>\n<summary>One</summary>\n\nIn it\n\n</details>\n\nTwo', 'One', 1],
+  ])('put a new block under %s', async (_, markdown, words, index) => {
+    const view = await open(markdown)
+    caret(view, words)
+    view.dispatch(lineUnder(view.state)!)
+    const { $from } = view.state.selection
+    expect([$from.depth, $from.parent.type.name, $from.parent.content.size, $from.index(0)]).toEqual([1, 'paragraph', 0, index])
+  })
+
+  it('put a new block in the callout or the toggle the line is in', async () => {
+    const view = await open('<details>\n<summary>Name</summary>\n\nIn it\n\n</details>')
+    caret(view, 'In it')
+    view.dispatch(lineUnder(view.state)!)
+    expect(view.state.selection.$from.node(1).type.name).toBe('toggle')
+  })
+
+  it('use the empty line the caret is on, but not an empty cell of a table', async () => {
+    const empty = await open('')
+    expect(lineUnder(empty.state)).toBeUndefined()
+    const table = await open('|  | b |\n| - | - |\n| c | d |')
+    table.dispatch(table.state.tr.setSelection(TextSelection.near(table.state.doc.resolve(3))))
+    expect(table.state.selection.$from.parent.content.size).toBe(0)
+    expect(lineUnder(table.state)).toBeDefined()
   })
 })

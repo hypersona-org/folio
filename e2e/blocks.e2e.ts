@@ -42,21 +42,3 @@ test('a toggle is written from the slash menu, folds, and its block is moved, tu
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(stored).toContain('> What to bring in May')
 })
-
-test('on a phone the keys of the row move and delete a block, in a menu that stays on the screen over the keyboard', async ({ page }) => {
-  test.setTimeout(60_000)
-  const { stored } = await openPlan(page, 'long')
-  await page.locator('.ProseMirror p', { hasText: 'Line 2 of' }).click()
-  // As high as what a keyboard leaves of a phone.
-  await page.setViewportSize({ width: 390, height: 420 })
-  await page.getByRole('button', { name: 'Text style' }).click()
-  const menu = page.getByRole('menu', { name: 'Turn into' })
-  await expect(menu).toBeVisible()
-  await expect.poll(async () => (await menu.boundingBox())!.y).toBeGreaterThanOrEqual(48)
-  await page.getByRole('button', { name: 'Move down' }).click()
-  await expect.poll(stored).toMatch(/Line 3 of[^\n]*\n\nLine 2 of/)
-  await page.getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect.poll(stored).not.toContain('Line 2 of')
-  await page.getByRole('button', { name: 'Undo' }).click()
-  await expect.poll(stored).toMatch(/Line 3 of[^\n]*\n\nLine 2 of/)
-})

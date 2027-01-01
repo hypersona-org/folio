@@ -1,0 +1,117 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { openPlan } from './docs-page'
+import { withKeyboard } from './keyboard'
+
+// The bar above the keyboard of a phone (round v336), on the synthetic garden story.
+const line = (page: Page, words: string) => page.locator('.ProseMirror p', { hasText: words })
+const key = (page: Page, name: string) => page.locator('.typing-pill').getByRole('button', { name, exact: true })
+const tile = (page: Page, name: string) => page.locator('.typing-panel').getByRole('button', { name, exact: true })
+const top = (page: Page) => page.locator('.typing-pill').evaluate(el => Math.round(el.getBoundingClientRect().bottom))
+
+test('the bar stands on the keyboard, and Aa takes the place of the keyboard without moving anything', async ({ page }) => {
+  test.setTimeout(60_000)
+  const keyboard = await withKeyboard(page)
+  const { stored } = await openPlan(page, 'long')
+  await line(page, 'Line 2 of').tap()
+  await expect.poll(keyboard.up).toBe(true)
+  const height = page.viewportSize()!.height
+  await expect.poll(() => top(page)).toBe(height - 336 - 8)
+
+  await key(page, 'Text style').tap()
+  await expect(tile(page, 'Text')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(keyboard.up).toBe(false)
+  expect(await top(page)).toBe(height - 336 - 8)
+  await expect(page.locator('.held-caret')).toBeVisible()
+
+  // Moving goes on and on; the panel stays.
+  await tile(page, 'Down').tap()
+  await tile(page, 'Down').tap()
+  await expect.poll(stored).toMatch(/Line 4 of[^\n]*\n\nLine 2 of/)
+  await key(page, 'Undo').tap()
+  await key(page, 'Undo').tap()
+  await expect.poll(stored).toMatch(/Line 2 of[^\n]*\n\nLine 3 of/)
+
+  // A kind is done in one tap: the keyboard is back, and the typing goes on where it was.
+  await page.keyboard.press('End')
+  await tile(page, 'Heading').tap()
+  await expect(page.locator('.typing-panel')).toHaveCount(0)
+  await expect(page.locator('.held-caret')).toHaveCount(0)
+  await expect.poll(keyboard.up).toBe(true)
+  await expect(page.locator('.ProseMirror')).toBeFocused()
+  await page.keyboard.type('X')
+  await expect.poll(stored).toMatch(/## [^\n]*X[^\n]*\n\nLine 3 of/)
+  expect(await top(page)).toBe(height - 336 - 8)
+})
+
+test('Plus puts a block under the line, and a deleted block comes back from the note above the bar', async ({ page }) => {
+  test.setTimeout(60_000)
+  await withKeyboard(page)
+  const { stored } = await openPlan(page, 'long')
+  await line(page, 'Line 2 of').tap()
+  await key(page, 'Add').tap()
+  await tile(page, 'Callout').tap()
+  await page.keyboard.type('Bring gloves')
+  await expect.poll(stored).toMatch(/Line 2 of[^\n]*\n\n> \[!NOTE\]\n>\n> Bring gloves\n\nLine 3 of/)
+  await key(page, 'Text style').tap()
+  await tile(page, 'Delete').tap()
+  await expect.poll(stored).not.toContain('Bring gloves')
+  const note = page.locator('.docs-toast')
+  await expect(note).toContainText('Deleted this block')
+  await expect.poll(async () => await note.evaluate(el => el.getBoundingClientRect().bottom) <= await page.locator('.typing-pill').evaluate(el => el.getBoundingClientRect().top)).toBe(true)
+  await note.getByRole('button', { name: 'Undo' }).tap()
+  await expect.poll(stored).toContain('Bring gloves')
+})
+
+test('a line low on the page comes above the bar, with the keyboard and with a panel', async ({ page }) => {
+  test.setTimeout(60_000)
+  await withKeyboard(page)
+  await openPlan(page, 'long')
+  const last = page.locator('.ProseMirror p').last()
+  await last.tap()
+  const clear = async () => await last.evaluate(el => el.getBoundingClientRect().bottom) <= await page.locator('.typing-pill').evaluate(el => el.getBoundingClientRect().top)
+  await expect.poll(clear).toBe(true)
+  await key(page, 'Add').tap()
+  await expect(page.locator('.typing-panel')).toBeVisible()
+  await expect.poll(clear).toBe(true)
+})
+
+test('the chosen words get a link typed in the bar, and a tap in the text closes a panel', async ({ page }) => {
+  test.setTimeout(60_000)
+  const keyboard = await withKeyboard(page)
+  const { stored } = await openPlan(page, 'long')
+  await line(page, 'Line 2 of').tap()
+  await page.keyboard.press('Home')
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight')
+  await key(page, 'Link').tap()
+  await expect(page.locator('.held-words')).toHaveText('Line 2')
+  await page.keyboard.type('openstudio.example')
+  await page.keyboard.press('Enter')
+  await expect.poll(stored).toContain('[Line 2](https://openstudio.example/) of')
+  await expect(page.locator('.held-words')).toHaveCount(0)
+  await page.locator('.typing-chip').tap()
+  await expect(page.locator('.typing-panel')).toBeVisible()
+  await line(page, 'Line 1 of').tap()
+  await expect(page.locator('.typing-panel')).toHaveCount(0)
+  await expect.poll(keyboard.up).toBe(true)
+  await page.getByRole('button', { name: 'Done' }).tap()
+  await expect(page.locator('.typing-pill')).toHaveCount(0)
+})
+
+test('a person from Plus is picked above the keyboard and stands where the caret was', async ({ page }) => {
+  test.setTimeout(60_000)
+  const keyboard = await withKeyboard(page)
+  const { stored } = await openPlan(page, 'lines')
+  await page.locator('.ProseMirror p').first().tap()
+  await page.keyboard.press('End')
+  await key(page, 'Add').tap()
+  await tile(page, 'Person').tap()
+  const picker = page.getByRole('dialog', { name: 'Mention a person' })
+  await expect(picker).toBeVisible()
+  await expect.poll(keyboard.up).toBe(true)
+  await expect.poll(() => picker.evaluate(el => el.getBoundingClientRect().bottom <= window.visualViewport!.height && el.getBoundingClientRect().top >= 0)).toBe(true)
+  await picker.getByRole('listitem').first().getByRole('button').tap()
+  await expect(picker).toHaveCount(0)
+  await expect(page.locator('.ProseMirror')).toBeFocused()
+  await expect.poll(stored).toMatch(/\[Anna[^\]]*\]\(http/)
+})

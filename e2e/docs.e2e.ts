@@ -47,7 +47,7 @@ for (const [size, viewport] of [['phone', undefined], ['desktop', { width: 1440,
       await page.keyboard.press('Enter')
       await page.keyboard.type(`More ${i}`)
       const typed = await page.locator('.ProseMirror p', { hasText: `More ${i}` }).boundingBox()
-      const bars = await page.locator('.review-bar:visible, .format-bar.phone:visible').evaluateAll(all => all.map(bar => bar.getBoundingClientRect().top))
+      const bars = await page.locator('.review-bar:visible, .typing-pill:visible').evaluateAll(all => all.map(bar => bar.getBoundingClientRect().top))
       expect(bars.length).toBeGreaterThan(0)
       expect(typed!.y + typed!.height, `line ${i}`).toBeLessThanOrEqual(Math.min(...bars))
     }
@@ -101,7 +101,7 @@ test('the words typed just before the tab goes away are there when it opens agai
   await expect(page.locator('.ProseMirror')).toContainText('Typed just now')
 })
 
-test('the note about an added to-do stands above the formatting row of a phone', async ({ page }) => {
+test('the note about an added to-do stands above the typing bar of a phone', async ({ page }) => {
   test.setTimeout(60_000)
   await openPlan(page, 'lines')
   await page.locator('.ProseMirror p', { hasText: 'Clear the gutter' }).click()
@@ -113,7 +113,7 @@ test('the note about an added to-do stands above the formatting row of a phone',
   await expect(note).toContainText('Added')
   const [bottom, top] = await Promise.all([
     note.evaluate(el => el.getBoundingClientRect().bottom),
-    page.locator('.format-bar.phone').evaluate(el => el.getBoundingClientRect().top),
+    page.locator('.typing-pill').evaluate(el => el.getBoundingClientRect().top),
   ])
   expect(bottom).toBeLessThanOrEqual(top)
 })

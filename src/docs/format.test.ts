@@ -51,7 +51,7 @@ describe('link address', () => {
 
 describe('formatting bar', () => {
   it('shows the marks the selection has and asks for the format a button names', async () => {
-    wrapper = mount(FormatBar, { props: { state: selected({ marks: ['strong'], block: 'h2' }), phone: false }, attachTo: document.body })
+    wrapper = mount(FormatBar, { props: { state: selected({ marks: ['strong'], block: 'h2' }) }, attachTo: document.body })
     expect(wrapper.find('.text-menu').text()).toBe('Heading')
     expect(wrapper.find('[aria-label=Bold]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.find('[aria-label=Italic]').attributes('aria-pressed')).toBe('false')
@@ -62,7 +62,7 @@ describe('formatting bar', () => {
   })
 
   it('turns the block into another kind from the Text menu', async () => {
-    wrapper = mount(FormatBar, { props: { state: selected(), phone: false }, attachTo: document.body })
+    wrapper = mount(FormatBar, { props: { state: selected() }, attachTo: document.body })
     await wrapper.find('.text-menu').trigger('click')
     const items = wrapper.findAll('.text-menu-item')
     expect(items.map(i => i.find('.text-menu-name').text())).toEqual(['Text', 'Large heading', 'Heading', 'Small heading', 'List', 'Numbered list', 'Checklist', 'Quote', 'Code'])
@@ -73,7 +73,7 @@ describe('formatting bar', () => {
   })
 
   it('links the selection to a web address and refuses anything else', async () => {
-    wrapper = mount(FormatBar, { props: { state: selected(), phone: false }, attachTo: document.body })
+    wrapper = mount(FormatBar, { props: { state: selected() }, attachTo: document.body })
     await wrapper.find('.format-key.link').trigger('click')
     const field = wrapper.find('.format-link-field')
     await field.setValue('javascript:alert(1)')
@@ -86,7 +86,7 @@ describe('formatting bar', () => {
   })
 
   it('opens the link field on Ctrl K, and its cross goes back to the page', async () => {
-    wrapper = mount(FormatBar, { props: { state: selected({ marks: ['link'], askLink: true }), phone: false }, attachTo: document.body })
+    wrapper = mount(FormatBar, { props: { state: selected({ marks: ['link'], askLink: true }) }, attachTo: document.body })
     await wrapper.vm.$nextTick()
     expect(document.activeElement).toBe(wrapper.find('.format-link-field').element)
     // On a wide screen Remove is on the link's card; the field has Save and a cross that goes back to the page.
@@ -94,88 +94,6 @@ describe('formatting bar', () => {
     await wrapper.find('[aria-label="Back to the page"]').trigger('click')
     expect(wrapper.find('.format-link').exists()).toBe(false)
     expect(wrapper.emitted('back')).toHaveLength(1)
-  })
-
-  it('on a phone keeps Remove in the link field, where no card shows', async () => {
-    wrapper = mount(FormatBar, { props: { state: selected({ marks: ['link'], askLink: true }), phone: true }, attachTo: document.body })
-    await wrapper.vm.$nextTick()
-    await wrapper.findAll('.format-link .format-key').find(b => b.text() === 'Remove')!.trigger('click')
-    expect(wrapper.emitted('link')).toEqual([[undefined]])
-  })
-
-  it('on a phone shows one row with style, marks, lists, a mention, a picture and the keyboard key', async () => {
-    wrapper = mount(FormatBar, { props: { state: selected({ empty: true }), phone: true }, attachTo: document.body })
-    expect(wrapper.classes()).toContain('phone')
-    expect(wrapper.findAll('.format-key').map(k => k.attributes('aria-label'))).toEqual(['Text style', 'Bold', 'Italic', 'Strikethrough', 'List', 'Checklist', 'Mention a person', 'Picture', 'Hide the keyboard'])
-    await wrapper.find('[aria-label=Picture]').trigger('click')
-    await wrapper.find('[aria-label="Hide the keyboard"]').trigger('click')
-    await wrapper.find('[aria-label="Mention a person"]').trigger('click')
-    expect(wrapper.emitted('picture')).toHaveLength(1)
-    expect(wrapper.emitted('done')).toHaveLength(1)
-    expect(wrapper.emitted('mention')).toHaveLength(1)
-  })
-
-  it('on a phone does with the block the caret is in what the menu beside a block does on a computer', async () => {
-    wrapper = mount(FormatBar, { props: { state: selected({ empty: true }), phone: true }, attachTo: document.body })
-    await wrapper.find('[aria-label="Text style"]').trigger('click')
-    // Up and down can be pressed again; a copy or a delete is done.
-    await wrapper.find('[aria-label="Move up"]').trigger('click')
-    await wrapper.find('[aria-label="Move up"]').trigger('click')
-    await wrapper.find('[aria-label="Delete"]').trigger('click')
-    expect(wrapper.emitted('block')).toEqual([['up'], ['up'], ['delete']])
-    expect(wrapper.find('.text-menu-list').exists()).toBe(false)
-  })
-
-  it('on a phone sits at the bottom of the visible area, above the keyboard, also when innerHeight shrinks with it', async () => {
-    // As iOS Safari reports it with the keyboard open: innerHeight and the visual viewport are both 400 high, and the
-    // page is scrolled 120 down inside the layout viewport.
-    const viewport = Object.assign(new EventTarget(), { height: 400, offsetTop: 120, width: 390 })
-    vi.stubGlobal('visualViewport', viewport)
-    vi.stubGlobal('innerHeight', 400)
-    try {
-      wrapper = mount(FormatBar, { props: { state: selected({ empty: true }), phone: true }, attachTo: document.body })
-      await nextTick()
-      Object.defineProperty(wrapper.element, 'offsetHeight', { configurable: true, value: 48 })
-      viewport.dispatchEvent(new Event('resize'))
-      await nextTick()
-      expect((wrapper.element as HTMLElement).style.top).toBe('472px')
-      // The menu over the row stays under the phone bar.
-      await wrapper.find('[aria-label="Text style"]').trigger('click')
-      expect((wrapper.find('.text-menu-list').element as HTMLElement).style.maxHeight).toBe('410px')
-      viewport.height = 844
-      viewport.offsetTop = 0
-      viewport.dispatchEvent(new Event('resize'))
-      await nextTick()
-      expect((wrapper.element as HTMLElement).style.top).toBe('796px')
-    }
-    finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('on a phone leaves out the room for the home indicator while it sits on the keyboard', async () => {
-    // iOS reports the bottom safe area also while the keyboard covers it, so the row kept 34 px of empty space under
-    // its keys. The layout viewport keeps its 844 px; the visual viewport ends at the keyboard.
-    const viewport = Object.assign(new EventTarget(), { height: 844, offsetTop: 0, width: 390 })
-    vi.stubGlobal('visualViewport', viewport)
-    const layout = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(844)
-    try {
-      wrapper = mount(FormatBar, { props: { state: selected({ empty: true }), phone: true }, attachTo: document.body })
-      await nextTick()
-      expect(wrapper.classes()).not.toContain('over-keys')
-      viewport.height = 508
-      viewport.dispatchEvent(new Event('resize'))
-      await nextTick()
-      expect(wrapper.classes()).toContain('over-keys')
-      viewport.height = 844
-      viewport.dispatchEvent(new Event('resize'))
-      await nextTick()
-      expect(wrapper.classes()).not.toContain('over-keys')
-    }
-    finally {
-      layout.mockRestore()
-      vi.unstubAllGlobals()
-    }
   })
 })
 

@@ -18,6 +18,12 @@ export interface Formatting {
   href?: string
   /** Set when the person pressed Cmd or Ctrl and K. */
   askLink?: boolean
+  /** What the whole block is, for the keys that turn it into another kind. None for a table or a divider. */
+  kind?: BlockKind | 'callout' | 'toggle'
+  /** The block holds a picture or a link, which code cannot show. */
+  noCode?: boolean
+  /** There is a change of the person to take back. */
+  undo?: boolean
 }
 
 /** The block kinds as the Text menu lists them, in the words of the slash menu (round v326). */
