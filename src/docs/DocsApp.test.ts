@@ -1636,7 +1636,7 @@ describe('Folio Docs', () => {
         for (let i = 0; i < 40 && !server.body(page).includes(todos()[0]!); i++) await pass(800)
         await pass(3000)
         expect(JSON.parse(server.body(todos()[0]!)).actionStatus).toBe('CompletedActionStatus')
-        expect(server.body(page)).toContain(`] [Measure the roof and the gutter](${todos()[0]})`)
+        expect(server.body(page)).toContain(`[x] [Measure the roof and the gutter](${todos()[0]})`)
       })
 
       it.each([
@@ -1810,6 +1810,55 @@ describe('Folio Docs', () => {
         await settle()
       }
       expect(server.body(page)).toContain(`[x] [Fix the rain barrel tap](${todos[3]})`)
+    })
+
+    // HYP-475: every change of the to-dos put the last stored name back in the line, over the words typed since.
+    it.each([['words', ' today'], ['a space', ' ']])('keeps %s typed on in the line while the to-dos change', async (_what, more) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(40, [], (story) => { page = withLinePage(story) })
+      const pass = async (ms: number) => {
+        await vi.advanceTimersByTimeAsync(ms)
+        await settle()
+      }
+      const line = () => view().state.doc.textContent
+      await openPage('Allotment jobs')
+      caretAfter('tap')
+      type(' and hose')
+      for (let i = 0; i < 40 && !server.body(todos[3]!).includes('tap and hose'); i++) await pass(200)
+      type(more)
+      // Another to-do is renamed, and this one is done, in Folio Tasks.
+      server.change(todos[2]!, { body: server.body(todos[2]!).replace('Dig over bed 2', 'Dig over bed 3') })
+      server.change(todos[3]!, { body: server.body(todos[3]!).replace('PotentialActionStatus', 'CompletedActionStatus') })
+      for (let i = 0; i < 60 && !wrapper!.find('.page-editor li[data-checked="true"]').exists(); i++) await pass(10)
+      expect(line()).toContain(`tap and hose${more}`)
+      await pass(2000)
+      expect(line()).toContain(`tap and hose${more}`)
+      type('!')
+      for (let i = 0; i < 40 && !server.body(todos[3]!).includes('!'); i++) await pass(200)
+      expect(JSON.parse(server.body(todos[3]!))).toMatchObject({ name: `Fix the rain barrel tap and hose${more}!`, actionStatus: 'CompletedActionStatus' })
+      expect(server.body(page)).toContain(`[x] [Fix the rain barrel tap](${todos[3]}) and hose${more}!`)
+    })
+
+    it('shows the tick and the name of a to-do that changed while its page was not open, and a change of the line keeps them', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(40, [], (story) => {
+        page = withLinePage(story)
+        story.server.change(story.todos[3]!, { body: story.server.body(story.todos[3]!).replace('PotentialActionStatus', 'CompletedActionStatus').replace('Fix the rain barrel tap', 'Fix the barrel tap') })
+      })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('li.todo-linked').exists(); i++) await settle()
+      expect(wrapper!.find('li.todo-linked').classes()).toContain('todo-done')
+      expect(view().state.doc.textContent).toContain('Fix the barrel tap')
+      caretAfter('tap')
+      type(' too')
+      for (let i = 0; i < 40 && !server.body(todos[3]!).includes('too'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(JSON.parse(server.body(todos[3]!))).toMatchObject({ name: 'Fix the barrel tap too', actionStatus: 'CompletedActionStatus' })
+      expect(server.body(page)).toContain('[x] [Fix the barrel tap]')
     })
 
     it('ticks and renames the line when Folio Tasks changes the to-do', async () => {

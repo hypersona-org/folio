@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineChanges, lineTodos, linkedLine, linkText, todoLines, todoSource } from './todolines'
+import { lineChanges, lineTodos, linkedLine, linkText, todoLines, todoSource, typedOn } from './todolines'
 
 const BASE = 'https://hypersona.test'
 const isTodo = (href: string) => href.startsWith(`${BASE}/`) && !href.endsWith('#anna')
@@ -53,6 +53,12 @@ describe('linking a line on a page that is not open', () => {
     expect(linkedLine(page, { text: 'Buy string' }, potatoes, isTodo)).toEqual({ markdown: page.replace('  * [x] Buy string  ', `  * [x] [Buy string](${potatoes})`), checked: true })
     expect(linkedLine('- [ ] Buy \\[two] barrels', { text: 'Buy [two] barrels' }, garlic, isTodo)?.markdown).toBe(`- [ ] [Buy \\[two\\] barrels](${garlic})`)
     expect(linkedLine('Buy string', { text: 'Buy string' }, garlic, isTodo)).toBeUndefined()
+  })
+
+  it('tells which lines say something else than before, or are ticked differently', () => {
+    const before = `- [ ] [Plant the garlic](${garlic})\n- [ ] [Order potatoes](${potatoes})\n`
+    expect(typedOn(before, before.replace('garlic]', 'garlic today]').replace('[ ] [Order', '[x] [Order'), isTodo)).toEqual({ names: new Set([garlic]), ticks: new Set([potatoes]) })
+    expect(typedOn('', before, isTodo)).toEqual({ names: new Set(), ticks: new Set() })
   })
 
   it.each([

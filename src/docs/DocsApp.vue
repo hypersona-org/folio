@@ -49,7 +49,7 @@ import type { Merged, Offer } from './merge'
 import { joined, merge, unseen, withOthers } from './merge'
 import { HOME, IMAGE } from './vocab'
 import type { Suggestion } from './suggestions'
-import { lineTodos, linkedLine } from './todolines'
+import { lineTodos, linkedLine, typedOn } from './todolines'
 import './docs.css'
 
 const props = defineProps<{
@@ -794,6 +794,7 @@ function linkWaiting(line: string, waiting: WaitingLine, sure: boolean) {
   if (now.text !== waiting.name) library.renameTodo(added.address, now.text)
   // A line that is not ticked says nothing: the to-do can have been done in Folio Tasks meanwhile.
   if (now.checked) library.setTodoDone(added.address, true)
+  else if (open) followTodos()
   const href = tasksHref()
   showToast({ text: `Added “${now.text}” to Folio Tasks, Inbox`, action: 'Open', ...(href === undefined ? {} : { href }) })
 }
@@ -860,7 +861,11 @@ function tick(todo: string, done: boolean) {
 }
 
 // A to-do changed in Folio Tasks, or here: its lines in the open page show the same tick and name.
-watch(() => state.todos, () => editor.value?.syncTodos(), { deep: true, flush: 'post' })
+function followTodos() {
+  const page = editorOfPage()
+  page?.syncTodos(() => typedOn(page.normal(reconciled ?? ''), page.text() ?? '', isTodo))
+}
+watch([() => state.todos, () => state.linksRead], followTodos, { deep: true, flush: 'post' })
 
 /** The menu of one to-do line (frame 472:9363): open it in Folio Tasks, give it a due date, or take it off the page. */
 const lineMenu = shallowRef<{ todo: string, at: DOMRect }>()
@@ -938,6 +943,8 @@ function editorReady() {
   const on = page.value
   editorOfPage()?.stillAdding(lines.all().filter(([, waiting]) => pageLeft(waiting.page)?.key === on?.key).map(([line, { text }]) => [line, text]))
   linkLines()
+  // The to-dos can have changed while the page was not open: its lines show that before the person changes one.
+  followTodos()
   if (!caretNext) return
   caretNext = false
   editor.value?.focus()

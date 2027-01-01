@@ -36,6 +36,7 @@ import type { Suggestion } from './suggestions'
 import { apply, kindOf } from './suggestions'
 import type { Tracked } from './track'
 import { readable, track } from './track'
+import type { TypedOn } from './todolines'
 import { todoSource } from './todolines'
 import type { BlockKind, Format, Formatting } from './format'
 import { slashQuery } from './format'
@@ -931,22 +932,27 @@ function quietly(v: EditorView, tr: import('@milkdown/kit/prose/state').Transact
 }
 
 /**
- * Brings to-do lines in line with their to-dos after a change in Folio Tasks: the tick and the name. Answers true when
- * a line changed, which the page then stores.
+ * Brings to-do lines in line with their to-dos after a change in Folio Tasks: the tick and the name. What `typed` says
+ * the person changed on a line, and no to-do has yet, stays: the to-do takes that when the page is stored (HYP-475).
+ * Answers true when a line changed, which the page then stores.
  */
-function syncTodos(): boolean {
+function syncTodos(typed: () => TypedOn): boolean {
   const v = view()
   if (v === undefined || !props.todosRead) return false
   const todos = new Map((props.todos ?? []).map(todo => [todo.id, todo]))
+  // Asked only when a line differs, as it reads the whole page.
+  let asked: TypedOn | undefined
+  const isTyped = (what: keyof TypedOn, iri: string) => (asked ??= typed())[what].has(iri)
   let tr = v.state.tr
   for (const { pos, node } of taskItems(v.state.doc)) {
     const iri = linkedTodo(node)
     const todo = iri === undefined ? undefined : todos.get(iri)
     if (iri === undefined || todo === undefined) continue
     const at = tr.mapping.map(pos)
-    if ((node.attrs.checked === true) !== todo.done) tr = tr.setNodeMarkup(at, undefined, { ...node.attrs, checked: todo.done })
+    if ((node.attrs.checked === true) !== todo.done && !isTyped('ticks', iri)) tr = tr.setNodeMarkup(at, undefined, { ...node.attrs, checked: todo.done })
     const paragraph = node.firstChild!
-    if (paragraph.textContent !== todo.name && todo.name.trim() !== '') {
+    // A space at the end is one the person just typed, and no part of a name.
+    if (paragraph.textContent.trim() !== todo.name.trim() && todo.name.trim() !== '' && !isTyped('names', iri)) {
       const link = v.state.schema.marks.link!.create({ href: iri })
       tr = tr.replaceWith(at + 2, at + 2 + paragraph.content.size, v.state.schema.text(todo.name, [link]))
     }
