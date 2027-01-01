@@ -758,17 +758,20 @@ describe('Folio Docs', () => {
     const open = async (words: string) => {
       const story = await openGarden()
       const view = wrapper!.findComponent(Editor).vm.view()!
-      let at = -1
-      view.state.doc.descendants((node, pos) => {
-        if (at < 0 && node.isText && node.text!.includes(words)) at = pos + node.text!.indexOf(words)
-        return at < 0
-      })
-      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at)))
+      const caret = (words: string) => {
+        let at = -1
+        view.state.doc.descendants((node, pos) => {
+          if (at < 0 && node.isText && node.text!.includes(words)) at = pos + node.text!.indexOf(words)
+          return at < 0
+        })
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at)))
+      }
+      caret(words)
       const key = async (name: string, shiftKey = false) => {
         view.someProp('handleKeyDown', handle => handle(view, new KeyboardEvent('keydown', { key: name, ctrlKey: true, shiftKey })))
         await settle()
       }
-      return { ...story, view, key }
+      return { ...story, view, key, caret }
     }
     const item = (name: string) => wrapper!.findAll('.block-menu-item').find(each => each.text().startsWith(name))!
 
@@ -816,6 +819,28 @@ describe('Folio Docs', () => {
       await vi.advanceTimersByTimeAsync(400)
       await settle()
       expect(wrapper!.find('.docs-toast').exists()).toBe(false)
+    })
+
+    it('stays with its block when another device adds a line above it, and closes when the block is gone', async () => {
+      const { view, key, caret } = await open('Beds')
+      const words = () => view.state.doc.children.map(each => each.textContent)
+      const editor = wrapper!.findComponent(Editor).vm
+      await key('/')
+      const before = words()
+      editor.become(editor.text()!.replace('## Beds', 'From the other phone.\n\n## Beds'), true)
+      await settle()
+      await item('Delete').trigger('click')
+      await settle()
+      expect(words()).toEqual(before.flatMap(each => each === 'Beds' ? ['From the other phone.'] : [each]))
+      expect(wrapper!.find('.block-menu').exists()).toBe(false)
+      await wrapper!.find('.docs-toast .toast-action').trigger('click')
+      expect(words()).toContain('Beds')
+      caret('Beds')
+      await key('/')
+      expect(wrapper!.find('.block-menu').exists()).toBe(true)
+      editor.become(editor.text()!.replace('\n\n## Beds', ''), true)
+      await settle()
+      expect(wrapper!.find('.block-menu').exists()).toBe(false)
     })
 
     it('names the parts of the page once there are two headings', async () => {

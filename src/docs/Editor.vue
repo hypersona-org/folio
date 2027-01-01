@@ -19,7 +19,7 @@ import { calloutSchema, remarkCallouts } from './callout'
 import type { CalloutKind } from './callout'
 import { TABLE_ICONS } from './table'
 import { remarkToggles, toggleKeys, toggleSchema, toggleTitleSchema, toggleView, toggles } from './toggle'
-import { act, blockAt, holdsMore, kindAt, move } from './blocks'
+import { act, blockAt, follow, holdsMore, kindAt, move } from './blocks'
 import type { BlockAction, TurnKind } from './blocks'
 import type { BlockMenuFor } from './BlockMenu.vue'
 import type { Part } from './PageOutline.vue'
@@ -72,6 +72,8 @@ const props = defineProps<{
   todosRead?: boolean
   /** The service's address: a to-do line is a link to a to-do stored there. */
   base?: string
+  /** The block whose menu is open, which the editor follows while the page changes. */
+  menu?: BlockMenuFor
 }>()
 
 const emit = defineEmits<{
@@ -102,8 +104,8 @@ const emit = defineEmits<{
   tick: [todo: string, done: boolean]
   /** The person opened the menu of a to-do line. */
   todoMenu: [todo: string, at: DOMRect]
-  /** The person asked for the menu of a block. */
-  blockMenu: [block: BlockMenuFor]
+  /** The person asked for the menu of a block, or that block is elsewhere after a change; undefined when it is gone. */
+  blockMenu: [block: BlockMenuFor | undefined]
   /** The headings of the page, when they changed. */
   outline: [parts: Part[]]
 }>()
@@ -169,6 +171,9 @@ function blockHandle(ctx: import('@milkdown/kit/ctx').Ctx) {
   return { update: () => provider.update(), destroy: () => provider.destroy() }
 }
 
+/** Where the block at `pos` can move to. */
+const ways = (state: EditorState, pos: number) => ({ up: move(state, pos, 'up') !== undefined, down: move(state, pos, 'down') !== undefined })
+
 /** Asks for the menu of the block that starts at `pos`, with what can be done with it. */
 function askMenu(v: EditorView, pos: number, at: DOMRect): void {
   const { state } = v
@@ -176,8 +181,30 @@ function askMenu(v: EditorView, pos: number, at: DOMRect): void {
   if (node === null) return
   const kind = kindAt(state.doc, pos)
   const turns: TurnKind[] = kind === undefined ? [] : TURNS.map(each => each.kind).filter(each => each !== 'codeblock' || each === kind || !holdsMore(node))
-  emit('blockMenu', { pos, at, ...(kind === undefined ? {} : { kind }), turns, up: move(state, pos, 'up') !== undefined, down: move(state, pos, 'down') !== undefined })
+  v.dispatch(state.tr.setMeta(asked, { pos }))
+  emit('blockMenu', { pos, at, ...(kind === undefined ? {} : { kind }), turns, ...ways(state, pos) })
 }
+
+/** Where the block whose menu was asked for starts now: the page may change under the open menu, by a save on another device. */
+const asked = new PluginKey<number | undefined>('folio-block-menu')
+const following = $prose(() => new Plugin<number | undefined>({
+  key: asked,
+  state: {
+    init: () => undefined,
+    apply: (tr, pos, old) => {
+      const now = tr.getMeta(asked) as { pos?: number } | undefined
+      if (now !== undefined) return now.pos
+      return pos === undefined || !tr.docChanged ? pos : follow(old.doc, pos, tr)
+    },
+  },
+  view: () => ({
+    update: ({ state }, before) => {
+      if (props.menu === undefined || before.doc.eq(state.doc)) return
+      const pos = asked.getState(state)
+      emit('blockMenu', pos === undefined ? undefined : { ...props.menu, pos, ...ways(state, pos) })
+    },
+  }),
+}))
 
 /** Does what the menu of a block says, on the block at `pos` or the one the caret is in. Answers false when it cannot. */
 function onBlock(action: BlockAction, pos?: number): boolean {
@@ -187,7 +214,8 @@ function onBlock(action: BlockAction, pos?: number): boolean {
   const tr = at === undefined ? undefined : act(v.state, at, action)
   v.focus()
   if (tr === undefined) return false
-  v.dispatch(tr)
+  // The menu did its work: it follows the block no longer.
+  v.dispatch(tr.setMeta(asked, {}))
   return true
 }
 
@@ -760,6 +788,7 @@ onMounted(async () => {
     .use(watching)
     .use(images)
     .use(todoLines)
+    .use(following)
     .create()
   unfilled.splice(0).forEach(fill => fill())
   retrack()

@@ -22,6 +22,25 @@ export function blockAt(state: EditorState): number | undefined {
   return depth > 1 && $from.index(depth - 1) === 0 ? $from.before(depth - 1) : $from.before(depth)
 }
 
+/**
+ * Where the block that started at `pos` starts after a change, such as one from another device, or undefined when it is
+ * gone or says something else by then: what was asked of it is not done to the block that took its place. A new tick or
+ * the like leaves it the same block.
+ */
+export function follow(before: Node, pos: number, tr: Transaction): number | undefined {
+  const node = before.nodeAt(pos)
+  if (node === null) return undefined
+  const same = (now: Node | null) => now !== null && now.type === node.type && now.content.eq(node.content)
+  // A block put in just before it can take its start along: then its end still says where it is.
+  const near = [tr.mapping.map(pos), tr.mapping.map(pos + node.nodeSize, -1) - node.nodeSize]
+    .find(at => at >= 0 && at <= tr.doc.content.size && same(tr.doc.nodeAt(at)))
+  if (near !== undefined) return near
+  // A change from elsewhere can take it out and write it again further on: it is that one, when there is only one.
+  const found: number[] = []
+  tr.doc.descendants((now, at) => { if (same(now)) found.push(at) })
+  return found.length === 1 ? found[0] : undefined
+}
+
 const LISTS = ['bullet_list', 'ordered_list']
 const isList = (node: Node | null | undefined) => node != null && LISTS.includes(node.type.name)
 

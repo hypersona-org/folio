@@ -49,30 +49,28 @@ function htmlOf(node: MdNode): string | undefined {
  * than a name in its summary, stays as it is.
  */
 export function gather(node: MdNode): void {
-  const children = node.children
-  if (children === undefined) return
+  if (node.children === undefined) return
+  const gathered: MdNode[] = []
   const waiting: { at: number, name: string, open: boolean }[] = []
-  for (let i = 0; i < children.length; i++) {
-    const html = htmlOf(children[i]!)
+  for (const child of node.children) {
+    const html = htmlOf(child)
     const opening = html === undefined ? null : OPENING.exec(html)
     // An item of a list starts with a paragraph, so a toggle cannot be the first thing in it.
-    const name = opening === null || (node.type === 'listItem' && i === 0) ? undefined : nameIn(opening[2]!)
-    if (name !== undefined) waiting.push({ at: i, name, open: opening![1] !== undefined })
+    const name = opening === null || (node.type === 'listItem' && gathered.length === 0) ? undefined : nameIn(opening[2]!)
+    if (name !== undefined) waiting.push({ at: gathered.length, name, open: opening![1] !== undefined })
     else if (html !== undefined && /^<details/i.test(html)) waiting.push({ at: -1, name: '', open: false })
     else if (html !== undefined && CLOSING.test(html)) {
       const start = waiting.pop()
-      if (start === undefined || start.at < 0) continue
-      const inside = children.slice(start.at + 1, i)
-      children.splice(start.at, i - start.at + 1, {
-        type: 'toggle',
-        name: start.name,
-        open: start.open,
-        children: inside.length === 0 ? [{ type: 'paragraph', children: [] }] : inside,
-      })
-      i = start.at
+      if (start !== undefined && start.at >= 0) {
+        const inside = gathered.splice(start.at).slice(1)
+        gathered.push({ type: 'toggle', name: start.name, open: start.open, children: inside.length === 0 ? [{ type: 'paragraph', children: [] }] : inside })
+        continue
+      }
     }
+    gathered.push(child)
   }
-  for (const child of children) gather(child)
+  node.children = gathered
+  for (const child of gathered) gather(child)
 }
 
 /** The tags of a toggle stand apart from what is inside, also in a tight list: HTML goes on until an empty line. */

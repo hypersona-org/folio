@@ -1567,6 +1567,7 @@ watch(() => state.suggestions, (list) => {
             :lists="state.linksRead ? listTitles : undefined"
             :todos-read="state.linksRead"
             :base="client.base"
+            :menu="blockMenu"
             @ready="editorReady"
             @change="changed"
             @words="firstWords"

@@ -5,9 +5,10 @@ import { gfm } from '@milkdown/kit/preset/gfm'
 import { history, undoCommand } from '@milkdown/kit/plugin/history'
 import { callCommand, getMarkdown } from '@milkdown/kit/utils'
 import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state'
+import type { Transaction } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { calloutSchema, remarkCallouts } from './callout'
-import { act, blockAt, kindAt } from './blocks'
+import { act, blockAt, follow, kindAt } from './blocks'
 import type { BlockAction, TurnKind } from './blocks'
 import { flip, openToggles, remarkToggles, toggleKeys, toggleSchema, toggleTitleSchema, toggleView, toggles } from './toggle'
 
@@ -322,5 +323,38 @@ describe('turn into', () => {
     expect(on(view, 'Look', { turn: 'codeblock' })).toBe(false)
     on(view, 'Look', { turn: 'quote' })
     expect(text()).toContain('> Look ![a hill](https://example.org/hill.png) there')
+  })
+})
+
+describe('the block of an open menu, while the page changes elsewhere', () => {
+  /** Where the second of three blocks is after the change, by its words. */
+  async function after(change: (view: EditorView, at: number) => Transaction): Promise<string | undefined> {
+    const view = await open('One\n\nTwo\n\nThree\n')
+    const at = view.state.doc.child(0).nodeSize
+    const before = view.state.doc
+    const tr = change(view, at)
+    const now = follow(before, at, tr)
+    return now === undefined ? undefined : tr.doc.nodeAt(now)!.textContent
+  }
+  const line = (view: EditorView, words: string) => view.state.schema.nodes.paragraph!.create(null, view.state.schema.text(words))
+
+  it('is the same block when one is put in above it, or takes its start along', async () => {
+    expect(await after(view => view.state.tr.insert(0, line(view, 'New')))).toBe('Two')
+    expect(await after((view, at) => view.state.tr.insert(at, line(view, 'New')))).toBe('Two')
+    // The words "New" and a new paragraph after them, from inside the block: its start is the start of the new one now.
+    expect(await after((view, at) => view.state.tr.insertText('New', at + 1).split(at + 4))).toBe('Two')
+  })
+
+  it('is the one written again elsewhere, unless there are two of them', async () => {
+    const again = (...words: string[]) => (view: EditorView, at: number) =>
+      view.state.tr.insert(view.state.doc.content.size, words.map(each => line(view, each))).delete(at, at + 5)
+    expect(await after(again('Two'))).toBe('Two')
+    expect(await after(again('Two', 'Two'))).toBeUndefined()
+  })
+
+  it('is none when it is gone or says something else', async () => {
+    expect(await after((view, at) => view.state.tr.delete(at, at + 5))).toBeUndefined()
+    expect(await after((view, at) => view.state.tr.insertText('x', at + 1))).toBeUndefined()
+    expect(await after(view => view.state.tr.replaceWith(0, view.state.doc.content.size, line(view, 'Other')))).toBeUndefined()
   })
 })
