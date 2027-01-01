@@ -339,6 +339,60 @@ describe('Folio Slides', () => {
     expect(app.findAll('.rail .thumb').findIndex(each => each.attributes('aria-current') !== undefined)).toBe(2)
   })
 
+  describe('a deck another app changes while the person writes in it', () => {
+    /** What typing on a slide or in the Markdown hands to the app. */
+    const typed = (app: VueWrapper, from: string, to: string) => {
+      const state = (app.vm as unknown as { $: { setupState: { edit: (text: string) => void, text: string } } }).$.setupState
+      state.edit(state.text.replace(from, to))
+    }
+
+    it('keeps both when the other change comes in before what is typed is stored', async () => {
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      typed(app, 'Three beds', 'Four beds')
+      fake.update(iri, AGENT_DECK.replace('# Allotment season 2027', '# Allotment season 2028').replace('- Bed 3', '- Bed 1: peas\n- Bed 3'), 'text/markdown')
+      await vm(app).refresh()
+      await settle()
+      expect(titles(app)).toEqual(['Allotment season 2028', 'Four beds this season'])
+      await vm(app).settle()
+      await settle()
+      const { body } = fake.resources.get(iri)!
+      expect(body).toBe(AGENT_DECK.replace('# Allotment season 2027', '# Allotment season 2028').replace('- Bed 3', '- Bed 1: peas\n- Bed 3').replace('Three beds', 'Four beds'))
+      expect(app.find('.slides-notice').exists()).toBe(false)
+    })
+
+    it('keeps both when the two are stored at the same moment', async () => {
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      typed(app, 'Three beds', 'Four beds')
+      fake.update(iri, AGENT_DECK.replace('# Allotment season 2027', '# Allotment season 2028'), 'text/markdown')
+      await vm(app).settle()
+      await settle()
+      await vm(app).settle()
+      await settle()
+      expect(titles(app)).toEqual(['Allotment season 2028', 'Four beds this season'])
+      expect(fake.resources.get(iri)!.body).toBe(AGENT_DECK.replace('# Allotment season 2027', '# Allotment season 2028').replace('Three beds', 'Four beds'))
+      expect(app.find('.slides-notice').exists()).toBe(false)
+    })
+
+    it('keeps the words of the person where both changed the same text, and says so', async () => {
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      typed(app, 'Three beds', 'Four beds')
+      fake.update(iri, AGENT_DECK.replace('Three beds', 'Five beds'), 'text/markdown')
+      await vm(app).settle()
+      await settle()
+      await vm(app).settle()
+      await settle()
+      expect(titles(app)).toEqual(['Allotment season 2027', 'Four beds this season'])
+      expect(fake.resources.get(iri)!.body).toContain('Four beds')
+      expect(app.find('.slides-notice').text()).toContain('Where you both changed the same text, yours is in the deck.')
+    })
+  })
+
   describe('deleting a deck', () => {
     /** Deletes the open deck from the deck menu. */
     async function remove(app: VueWrapper) {

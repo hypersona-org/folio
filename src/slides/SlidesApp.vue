@@ -38,6 +38,7 @@ import DeskBar from './DeskBar.vue'
 import type { PageChoice } from './FromPage.vue'
 import { addPage, blankDeck, deckFromPage } from './frompage'
 import { followed } from './follow'
+import { mergeDecks } from './merge'
 import SuggestionBar from './SuggestionBar.vue'
 import DeckPanel from './DeckPanel.vue'
 import type { Attachment } from './DeckPanel.vue'
@@ -126,6 +127,10 @@ const editor = ref<InstanceType<typeof MarkdownEditor>>()
 const stage = ref<InstanceType<typeof SlideStage>>()
 
 let dirty = false
+/** The deck's text as it was last read from the sync or handed to it: what the person types grows from it. */
+let known = ''
+/** The last text of the open deck that Hypersona had. Undefined when that is not known. */
+let settled: string | undefined
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 
 const parsed = computed(() => parseDeck(text.value))
@@ -317,7 +322,8 @@ function openDeck(key: string) {
   renaming.value = undefined
   pane.value = 'main'
   openKey.value = key
-  text.value = store.markdown(key)
+  text.value = known = store.markdown(key)
+  settled = store.status(key) === 'saved' ? known : undefined
   current.value = 0
   dirty = false
   status.value = 'ready'
@@ -428,6 +434,8 @@ function keepDraft() {
   drafting.value = false
   dirty = false
   openKey.value = store.create(parsed.value.title, text.value).key
+  known = text.value
+  settled = undefined
 }
 
 function makeDeck(name: string, markdown: string) {
@@ -628,10 +636,31 @@ function flush() {
   if (drafting.value) keepDraft()
   if (openKey.value === undefined) return
   dirty = false
+  known = text.value
   store.save(openKey.value, text.value)
 }
 
-// A change made elsewhere, such as an agent writing the deck, shows when the person is not typing.
+/** Shows the deck as it is now. The open slide stays open, also when slides came or went before it. */
+function become(next: string) {
+  const [before, after] = [parsed.value, parseDeck(next)].map(each => each.slides.map(slide => slide.text.trim())) as [string[], string[]]
+  text.value = next
+  current.value = followed(before, after, current.value) ?? Math.max(0, Math.min(current.value, after.length - 1))
+}
+
+/**
+ * Brings what another app stored into the deck the person is changing, and keeps what the person wrote. `base` is the
+ * text both started from.
+ */
+function bringIn(base: string, stored: string) {
+  const merged = mergeDecks(base, text.value, stored)
+  become(merged.text)
+  known = settled = stored
+  dirty = merged.text !== stored
+  if (dirty) saveTimer ??= setTimeout(flush, 700)
+  if (merged.clashed) notice.value = 'This deck changed in another app while you were writing. Where you both changed the same text, yours is in the deck.'
+}
+
+// A change made elsewhere, such as an agent writing the deck, shows at once, also while the person types.
 watch(() => store.state.changes, () => {
   const key = openKey.value
   if (key === undefined) {
@@ -647,20 +676,31 @@ watch(() => store.state.changes, () => {
   }
   const state = store.state.saves[key]
   if (state === 'conflict') {
+    if (store.clashing(key)) return
     store.keepStored(key)
+    const stored = store.markdown(key)
+    if (settled !== undefined && text.value !== stored) {
+      bringIn(settled, stored)
+      return
+    }
     notice.value = 'This deck changed somewhere else while you were editing. Folio shows the newest version; your last change was not saved.'
   }
   else if (state === 'failed') {
     notice.value = 'Hypersona did not take your last change to this deck. Folio shows the deck as it is stored.'
     store.keepStored(key)
+    // What was typed since stays, and is handed over again: it did not come from another app.
+    if (dirty) known = store.markdown(key)
   }
   const stored = store.markdown(key)
-  if (!dirty && stored !== text.value) {
-    const [before, after] = [parsed.value, parseDeck(stored)].map(each => each.slides.map(slide => slide.text.trim())) as [string[], string[]]
-    text.value = stored
-    // The open slide stays open, also when slides came or went before it.
-    current.value = followed(before, after, current.value) ?? Math.max(0, Math.min(current.value, after.length - 1))
+  if (dirty && stored !== known) {
+    bringIn(known, stored)
+    return
   }
+  if (!dirty && stored !== text.value) {
+    become(stored)
+    known = stored
+  }
+  if (store.status(key) === 'saved') settled = stored
 })
 
 watch(() => deck.value?.resource, async (resource) => {

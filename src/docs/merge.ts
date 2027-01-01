@@ -10,7 +10,7 @@
  */
 
 /** One block of a page, with the empty lines that stood before it. */
-interface Block {
+export interface Block {
   text: string
   gap: number
 }
@@ -196,10 +196,14 @@ function sideOf(base: Block[], blocks: Block[]): Side {
  * in common stands in for it.
  */
 export function merge(base: string | undefined, mine: string, theirs: string): Merged {
-  const ours = blocksOf(mine)
-  const others = blocksOf(theirs)
-  const shared = same(ours, others)
-  const from = base === undefined ? ours.filter((_, at) => shared[at]! >= 0) : blocksOf(base)
+  const { blocks, clashes } = mergeBlocks(base === undefined ? undefined : blocksOf(base), blocksOf(mine), blocksOf(theirs))
+  return { text: written(blocks), clashes }
+}
+
+/** The same for the blocks themselves, also for a text that is cut in another way, such as a deck in its slides. */
+export function mergeBlocks(base: Block[] | undefined, ours: Block[], others: Block[]): { blocks: Block[], clashes: Clash[] } {
+  const shared = base === undefined ? same(ours, others) : []
+  const from = base ?? ours.filter((_, at) => shared[at]! >= 0)
   const here = sideOf(from, ours)
   const there = sideOf(from, others)
   const out: Block[] = []
@@ -238,7 +242,7 @@ export function merge(base: string | undefined, mine: string, theirs: string): M
     if (changed && changedThere && other !== undefined && other.text !== own?.text) clash(other, own === undefined, was.text)
     both(at + 1)
   })
-  return { text: written(out), clashes }
+  return { blocks: out, clashes }
 }
 
 /** What another app wrote in a page, with the page the places of the clashes are counted in. */

@@ -9,12 +9,12 @@ import { LAYOUTS } from './templates'
  */
 
 /** A slide's text with an empty line at its end: a `---` right under a line of words would make those words a heading. */
-function closed(text: string): string {
+export function closed(text: string): string {
   return text.trim() === '' || /\n[ \t]*\r?\n$/.test(text) ? text : `${text.trimEnd()}\n\n`
 }
 
 /** The text of the last slide, which no separator follows. */
-const last = (text: string) => `${text.trimEnd()}\n`
+export const last = (text: string) => `${text.trimEnd()}\n`
 
 /** Writes the slides' texts back in the order given, with the deck's own separators between them. */
 function written(markdown: string, slides: readonly Slide[], texts: readonly string[]): string {
@@ -24,7 +24,7 @@ function written(markdown: string, slides: readonly Slide[], texts: readonly str
 }
 
 /** A slide that comes after a separator starts with an empty line, as Folio writes them. */
-const opened = (text: string) => /^[ \t]*\r?\n/.test(text) ? text : `\n${text}`
+export const opened = (text: string) => /^[ \t]*\r?\n/.test(text) ? text : `\n${text}`
 
 /** Moves slide `from` to place `to`. */
 export function moveSlide(markdown: string, from: number, to: number): string {
