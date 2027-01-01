@@ -110,14 +110,40 @@ export function todoSource(markdown: string): string | undefined {
   return TASK.exec(markdown.trim().split('\n')[0]!)?.[3]!.trim()
 }
 
-/** An escaped character or a code span, which stay as they are, or a bracket that would end or open a link. */
-const BRACKETS = /\\.|(`+)(?!`).*?[^`]\1(?!`)|[[\]]/g
-
 /** A line's Markdown as the text of one link around all of it: no link in it, and no bare bracket. */
 function asLinkText(markdown: string): string {
-  return replaceAddressLinks(markdown, link => link.text)
-    .replace(/<((?:https?:|mailto:)[^<>\s]*)>/g, '$1')
-    .replace(BRACKETS, found => (found === '[' || found === ']' ? `\\${found}` : found))
+  return withEscapedBrackets(replaceAddressLinks(markdown, link => link.text).replace(/<((?:https?:|mailto:)[^<>\s]*)>/g, '$1'))
+}
+
+/** Escapes each bracket that would end or open a link. What is escaped already stays, and so does a code span. */
+function withEscapedBrackets(markdown: string): string {
+  let out = ''
+  let at = 0
+  while (at < markdown.length) {
+    const char = markdown[at]!
+    let end = at + 1
+    if (char === '\\') end++
+    else if (char === '`') end = codeEnd(markdown, at)
+    out += char === '[' || char === ']' ? `\\${char}` : markdown.slice(at, end)
+    at = end
+  }
+  return out
+}
+
+/** Where the code span that starts at `start` ends: after the next run of as many backticks, or else after its own. */
+function codeEnd(markdown: string, start: number): number {
+  const runEnd = (from: number) => {
+    let to = from
+    while (markdown[to] === '`') to++
+    return to
+  }
+  const opened = runEnd(start)
+  for (let from = markdown.indexOf('`', opened); from !== -1; from = markdown.indexOf('`', from)) {
+    const to = runEnd(from)
+    if (to - from === opened - start) return to
+    from = to
+  }
+  return opened
 }
 
 function unescape(text: string): string {

@@ -58,6 +58,8 @@ describe('linking a line on a page that is not open', () => {
   it.each([
     ['bold', '**Order** the *garlic*', '**Order** the *garlic*'],
     ['code with brackets', 'Run `a[0]` and \\[b] ]', 'Run `a[0]` and \\[b\\] \\]'],
+    ['longer code', '``a`]`` ]', '``a`]`` \\]'],
+    ['a lone backtick', 'a ` [b', 'a ` \\[b'],
     ['signs', '50% \\~ #tag \\\\ back', '50% \\~ #tag \\\\ back'],
     ['links', 'See [the list](https://example.org/a) or <https://example.org/b>', 'See the list or https://example.org/b'],
   ])('finds a line with %s by its Markdown, and makes one link of it', (_what, markdown, link) => {

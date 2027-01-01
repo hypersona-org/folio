@@ -792,7 +792,8 @@ function linkWaiting(line: string, waiting: WaitingLine, sure: boolean) {
   }
   drop(line)
   if (now.text !== waiting.name) library.renameTodo(added.address, now.text)
-  library.setTodoDone(added.address, now.checked)
+  // A line that is not ticked says nothing: the to-do can have been done in Folio Tasks meanwhile.
+  if (now.checked) library.setTodoDone(added.address, true)
   const href = tasksHref()
   showToast({ text: `Added “${now.text}” to Folio Tasks, Inbox`, action: 'Open', ...(href === undefined ? {} : { href }) })
 }

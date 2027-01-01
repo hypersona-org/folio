@@ -1623,6 +1623,22 @@ describe('Folio Docs', () => {
         expect(JSON.parse(server.body(todos()[0]!)).actionStatus).toBe('CompletedActionStatus')
       })
 
+      it('leaves a to-do done that was ticked in Folio Tasks before its line has the link', async () => {
+        const { server, page, todos, back } = await offline(' and the gutter')
+        // Another tab has the line, and has not linked it yet when the to-do is stored and ticked.
+        window.localStorage.setItem(linesKey(PERSONA), window.localStorage.getItem(linesKey(PERSONA))!.replace(/"tab":"[^"]*"/, '"tab":"another"'))
+        vi.spyOn(navigator, 'locks', 'get').mockReturnValue({ request: async () => undefined, query: async () => ({ held: [{ name: 'another' }], pending: [] }) } as unknown as LockManager)
+        await back(() => todos().length > 0)
+        wrapper!.findComponent(Editor).vm.$emit('tick', todos()[0], true)
+        for (let i = 0; i < 40 && !server.body(todos()[0]!).includes('CompletedActionStatus'); i++) await pass(800)
+        expect(server.body(page)).not.toContain(todos()[0]!)
+        vi.restoreAllMocks()
+        for (let i = 0; i < 40 && !server.body(page).includes(todos()[0]!); i++) await pass(800)
+        await pass(3000)
+        expect(JSON.parse(server.body(todos()[0]!)).actionStatus).toBe('CompletedActionStatus')
+        expect(server.body(page)).toContain(`] [Measure the roof and the gutter](${todos()[0]})`)
+      })
+
       it.each([
         ['brackets', ' and [2] gutters', 'Measure the roof and \\[2\\] gutters'],
         ['signs', ' ~ 50% \\ #tag *go*', undefined],
