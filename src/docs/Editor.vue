@@ -962,6 +962,17 @@ function syncTodos(typed: () => TypedOn): boolean {
   return true
 }
 
+/** What the lines of to-dos say, per to-do, without the marks of bold or code. */
+function todoNames(): Map<string, string> {
+  const names = new Map<string, string>()
+  const v = view()
+  for (const { node } of v === undefined ? [] : taskItems(v.state.doc)) {
+    const iri = linkedTodo(node)
+    if (iri !== undefined && !names.has(iri)) names.set(iri, node.firstChild!.textContent.trim())
+  }
+  return names
+}
+
 /** Takes a to-do's lines out of the page. The to-do stays in Folio Tasks. */
 function removeTodoLine(todo: string): void {
   const v = view()
@@ -1095,7 +1106,7 @@ function leaveLine() {
   if (v !== undefined && lineKey.getState(v.state)?.edited === true) v.dispatch(v.state.tr.setMeta(lineKey, 'blur'))
 }
 
-defineExpose({ insertBlock, setCallout, leaveLine, linkLine, forgetLine, addingLines, stillAdding, syncTodos, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
+defineExpose({ insertBlock, setCallout, leaveLine, linkLine, forgetLine, addingLines, stillAdding, syncTodos, todoNames, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
 </script>
 
 <template>

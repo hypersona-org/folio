@@ -1889,6 +1889,27 @@ describe('Folio Docs', () => {
       expect(server.body(page)).toContain('[x] [Fix the barrel tap]')
     })
 
+    it('names the to-do of a line with bold and code without their marks, and the line keeps them', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(40, [], (story) => {
+        page = withLinePage(story)
+        story.server.change(page, { body: story.server.body(page).replace('[Fix the rain barrel tap]', '[Fix the **rain** barrel `tap`]') })
+      })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('li.todo-linked').exists(); i++) await settle()
+      caretAfter('tap')
+      type(' too')
+      for (let i = 0; i < 40 && !(server.body(todos[3]!).includes('too') && server.body(page).includes('too')); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(JSON.parse(server.body(todos[3]!)).name).toBe('Fix the rain barrel tap too')
+      expect(server.body(page)).toContain('[Fix the **rain** barrel `tap')
+      expect(wrapper!.find('li.todo-linked strong').text()).toBe('rain')
+      expect(view().state.doc.textContent).toContain('Fix the rain barrel tap too')
+    })
+
     it('ticks and renames the line when Folio Tasks changes the to-do', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       let page = ''

@@ -26,7 +26,35 @@ const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]\s+(\S.*|)$/
  * does not take the line from its to-do.
  */
 export function todoLines(markdown: string, isTodo: (href: string) => boolean): TodoLine[] {
-  const lines: TodoLine[] = []
+  return taskLines(markdown).map(({ line, checked, content }) => {
+    const iri = linkedTo(content, isTodo)
+    return {
+      line,
+      checked,
+      text: iri === undefined ? content : unescape(replaceAddressLinks(content, link => link.text)),
+      ...(iri === undefined ? {} : { iri }),
+    }
+  })
+}
+
+/** The only to-do that the text of a line links to. */
+function linkedTo(content: string, isTodo: (href: string) => boolean): string | undefined {
+  const todos = new Set(addressLinks(content).map(link => link.address).filter(isTodo))
+  return todos.size === 1 ? [...todos][0]! : undefined
+}
+
+/** What the lines of to-dos say without their marks, per to-do. `plain` reads the Markdown of one line. */
+export function plainNames(markdown: string, isTodo: (href: string) => boolean, plain: (markdown: string) => string): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const { content } of taskLines(markdown)) {
+    const iri = linkedTo(content, isTodo)
+    if (iri !== undefined && !names.has(iri)) names.set(iri, plain(content))
+  }
+  return names
+}
+
+function taskLines(markdown: string): { line: number, checked: boolean, content: string }[] {
+  const lines: { line: number, checked: boolean, content: string }[] = []
   let fence: string | undefined
   markdown.split('\n').forEach((source, line) => {
     const opens = /^\s*(```|~~~)/.exec(source)
@@ -38,16 +66,7 @@ export function todoLines(markdown: string, isTodo: (href: string) => boolean): 
     if (fence !== undefined) return
     const task = TASK.exec(source)
     if (task === null) return
-    const content = task[3]!.trim()
-    const links = addressLinks(content)
-    const todos = new Set(links.map(link => link.address).filter(isTodo))
-    const iri = todos.size === 1 ? [...todos][0]! : undefined
-    lines.push({
-      line,
-      checked: task[2] !== ' ',
-      text: iri === undefined ? content : unescape(replaceAddressLinks(content, link => link.text)),
-      ...(iri === undefined ? {} : { iri }),
-    })
+    lines.push({ line, checked: task[2] !== ' ', content: task[3]!.trim() })
   })
   return lines
 }

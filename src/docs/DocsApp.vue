@@ -691,7 +691,7 @@ function forgetRemoved() {
 function reconcile(p: Page, markdown: string) {
   const before = reconciled ?? markdown
   lineIds.value = lineTodos(markdown, isTodo)
-  for (const line of library.followLines(p, before, markdown)) {
+  for (const line of library.followLines(p, before, markdown, editorOfPage()?.todoNames() ?? new Map())) {
     showToast({ text: `Removed “${line.text}” from this page. It stays in Folio Tasks.`, action: 'Undo', run: () => editor.value?.undo() })
   }
 }

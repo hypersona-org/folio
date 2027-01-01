@@ -23,7 +23,7 @@ import { HOME_KEY, deckKind, foldersOf, frontOf, linkedDecks, pageOf } from './p
 import { wordsOf } from '@/slides/deck'
 import type { Reply, Suggestion } from './suggestions'
 import type { LineChanges } from './todolines'
-import { lineChanges } from './todolines'
+import { lineChanges, plainNames } from './todolines'
 
 /** A person from the people package, as a mention shows them. */
 export interface Person {
@@ -281,11 +281,14 @@ export class Library {
     return href.startsWith(`${this.base}/`) && !this.state.people.some(p => p.id === href)
   }
 
-  /** Brings the ticks and names of the to-do lines in a page's text to the to-dos. Answers the lines that went. */
-  followLines(page: Page, before: string, after: string): LineChanges['removed'] {
+  /**
+   * Brings the ticks and names of the to-do lines in a page's text to the to-dos. Answers the lines that went. `names`:
+   * what the lines say without the marks of bold or code, which a to-do's name does not have.
+   */
+  followLines(page: Page, before: string, after: string, names: Map<string, string>): LineChanges['removed'] {
     const changes = lineChanges(before, after, href => this.isTodo(href))
     for (const line of changes.changed) {
-      this.renameTodo(line.iri, line.text)
+      this.renameTodo(line.iri, names.get(line.iri) ?? line.text)
       this.setTodoDone(line.iri, line.checked)
     }
     for (const iri of changes.added) this.linkTodo(page, iri, true)
@@ -314,14 +317,16 @@ export class Library {
     await this.pages.refresh().catch(() => undefined)
     // Ticks in the words go to the to-dos as well.
     await optional(this.todos.ready)
-    if (this.closed) return
+    // Without it, as when it does not load, the notes stay for the next time.
+    const plainLine = await import('./plain').then(({ plainLine }) => plainLine, () => undefined)
+    if (this.closed || plainLine === undefined) return
     for (const [name, words] of left.all()) {
       const row = rowNamed(this.pages, name)
       if (row === undefined || ['failed', 'conflict'].includes(this.pages.status(row.key))) continue
       const page = this.pageOf(row as Row<Body>)
       const now = this.read(page).markdown
       if (skip(page) || !onlyInNote(words, now) || !words.from.includes(now)) continue
-      this.followLines(page, now, words.mine)
+      this.followLines(page, now, words.mine, plainNames(words.mine, href => this.isTodo(href), plainLine))
       this.save(page, words.mine)
     }
     // The notes go as their words are stored (`followNotes`).
