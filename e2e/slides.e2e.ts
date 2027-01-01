@@ -59,19 +59,28 @@ test('every button of the bar over the slide is on the screen, wide or narrow', 
   await page.getByRole('button', { name: 'New slides' }).click()
   await page.keyboard.type('Open studio day')
   await page.keyboard.press('Escape')
+  // The slide after the title has the longest layout name.
+  await page.getByRole('button', { name: 'New slide', exact: true }).click()
+  await page.getByRole('button', { name: /^Title and points/ }).click()
+  await page.keyboard.press('Escape')
   const bar = page.getByRole('toolbar', { name: 'This slide' })
-  for (const [width, rows] of [[1440, 1], [1280, 1], [1024, 2], [900, 2], [390, 2], [320, 2]] as const) {
+  await expect(bar.getByRole('button', { name: 'Layout: Title and points' })).toBeVisible()
+  for (const width of [1600, 1500, 1460, 1440, 1400, 1366, 1320, 1280, 1240, 1180, 1120, 1100, 1060, 1024, 960, 900, 820, 700, 600, 480, 430, 390, 360, 320]) {
     await page.setViewportSize({ width, height: 800 })
-    await expect(bar.getByRole('button', { name: 'Present' })).toBeVisible()
     await expect(async () => {
-      const boxes = await bar.locator('button').evaluateAll(all => all.map(el => el.getBoundingClientRect()).map(({ left, right, top, height }) => ({ left, right, middle: top + height / 2 })))
+      const { inner, boxes } = await bar.evaluate((el) => {
+        const { left, right, width } = el.getBoundingClientRect()
+        return { inner: { left, right, width }, boxes: [...el.querySelectorAll('button')].map(b => b.getBoundingClientRect()).map(({ left, right, top, height }) => ({ left, right, middle: top + height / 2 })) }
+      })
       // The layout, five looks, from a page, add, Markdown, again, delete and Present.
       expect(boxes).toHaveLength(12)
       for (const { left, right } of boxes) {
         expect(left).toBeGreaterThanOrEqual(0)
         expect(right, `on a screen of ${width}`).toBeLessThanOrEqual(width)
       }
-      expect(new Set(boxes.map(({ middle }) => Math.round(middle / 10))).size, `rows on a screen of ${width}`).toBe(rows)
+      const rows = boxes.map(({ middle }) => middle).sort((a, b) => a - b).filter((middle, at, all) => at === 0 || middle - all[at - 1]! > 10).length
+      expect(rows, `rows in a bar of ${inner.width} on a screen of ${width}`).toBe(inner.width > 580 ? 1 : 2)
+      expect(Math.abs(inner.right - boxes.at(-1)!.right), `Present at the right on a screen of ${width}`).toBeLessThan(2)
     }).toPass({ timeout: 5_000 })
   }
 })
