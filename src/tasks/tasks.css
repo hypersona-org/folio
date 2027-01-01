@@ -81,7 +81,7 @@
 
 .folio .views .view[aria-pressed='true'] {
   background: var(--f2-bg);
-  box-shadow: 0 0 0 1px rgb(15 15 15 / 7%), 0 1px 2px rgb(15 15 15 / 3%);
+  box-shadow: var(--f2-soft);
   color: var(--f2-text);
 }
 
@@ -169,7 +169,7 @@
   height: 36px;
   padding: 0 14px;
   border-radius: 9px;
-  background: var(--f2-text);
+  background: var(--f2-solid);
   color: var(--f2-bg);
   font: 600 14px/20px var(--f2-ui);
 }
@@ -463,15 +463,15 @@
 .tag.blue { background: var(--f2-blue-bg); color: var(--f2-blue); }
 .tag.yellow { background: var(--f2-yellow-bg); color: var(--f2-yellow-text); }
 .tag.grey { background: var(--f2-hover); color: var(--f2-muted); }
-.tag.purple { background: #eae4f2; color: var(--f2-purple); }
-.tag.pink { background: #f4dfeb; color: var(--f2-pink); }
+.tag.purple { background: var(--f2-purple-bg); color: var(--f2-purple); }
+.tag.pink { background: var(--f2-pink-bg); color: var(--f2-pink); }
 
 /* Edit statuses (v55): a dialog over the board (470:9360), a page of its own on a phone (471:8997). */
 .status-scrim {
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgb(15 15 13 / 32%);
+  background: var(--f2-veil);
 }
 
 .status-editor {
@@ -489,7 +489,7 @@
   border: 1px solid var(--f2-line);
   border-radius: 12px;
   background: var(--f2-bg);
-  box-shadow: 0 12px 40px rgb(15 15 13 / 18%);
+  box-shadow: var(--f2-raise);
   color: var(--f2-text);
 }
 
@@ -678,11 +678,11 @@
   padding: 13px;
   border-radius: 11px;
   background: var(--f2-bg);
-  box-shadow: 0 0 0 1px rgb(15 15 15 / 7%), 0 1px 2px rgb(15 15 15 / 3%);
+  box-shadow: var(--f2-soft);
 }
 
 .todo-card:hover {
-  box-shadow: 0 4px 12px rgb(15 15 15 / 0.09), 0 0 0 1px rgb(15 15 15 / 0.06);
+  box-shadow: var(--f2-soft);
 }
 
 .todo-card.current {
@@ -700,7 +700,7 @@
 
 .todo-card.dragging {
   cursor: grabbing;
-  box-shadow: 0 12px 28px rgb(15 15 15 / 0.16);
+  box-shadow: var(--f2-raise);
 }
 
 .card-head {
@@ -924,7 +924,7 @@
 
 .calendar-day.today .calendar-date {
   background: var(--f2-red);
-  color: #fff;
+  color: var(--f2-on);
   font-weight: 600;
 }
 

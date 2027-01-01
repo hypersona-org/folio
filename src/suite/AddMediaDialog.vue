@@ -291,7 +291,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(55, 53, 47, 0.35);
+  background: var(--f2-veil);
 }
 
 .dialog {
@@ -302,9 +302,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   flex-direction: column;
   overflow: hidden;
   border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
-  color: #37352f;
+  background: var(--f2-card);
+  box-shadow: var(--f2-raise);
+  color: var(--f2-text);
   font-family: var(--folio-sans);
   outline: none;
 }
@@ -327,25 +327,25 @@ h2 {
 
 .esc {
   font: 500 12px/15px var(--folio-sans);
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .media-tabs {
   padding: 14px 24px 0;
-  border-bottom: 1px solid #e9e9e7;
+  border-bottom: 1px solid var(--f2-line);
 }
 
 .tab {
   flex: none;
   padding: 0 0 8px;
   border-radius: 0;
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .tab[data-state='active'] {
-  box-shadow: inset 0 -2px 0 #37352f;
+  box-shadow: inset 0 -2px 0 var(--f2-text);
   font-weight: 600;
-  color: #37352f;
+  color: var(--f2-text);
 }
 
 .tab::after {
@@ -372,7 +372,7 @@ h2 {
   flex-direction: column;
   gap: 2px;
   padding: 16px;
-  background: #fafaf9;
+  background: var(--f2-side);
 }
 
 .kind {
@@ -385,13 +385,13 @@ h2 {
 }
 
 .kind.on {
-  background: #efefec;
+  background: var(--f2-hover);
   font-weight: 600;
 }
 
 .n {
   font: 400 12px/15px var(--folio-sans);
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .grid-side {
@@ -409,12 +409,12 @@ h2 {
   padding: 8px 12px;
   border: 0;
   border-radius: 8px;
-  background: #f5f5f3;
+  background: var(--f2-hover);
   font: 400 13px/16px var(--folio-sans);
 }
 
 .search::placeholder {
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .grid {
@@ -442,42 +442,42 @@ h2 {
   height: 92px;
   border-radius: 8px;
   object-fit: cover;
-  background: #e9e8e4;
+  background: var(--f2-hover);
   font: 600 12px/15px var(--folio-sans);
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .cell.on .picture {
-  outline: 2px solid #5b4fe0;
+  outline: 2px solid var(--f2-agent);
   outline-offset: -2px;
 }
 
 .cell-name {
   font: 500 11px/13px var(--folio-sans);
-  color: #5f5e5a;
+  color: var(--f2-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .cell.on .cell-name {
-  color: #37352f;
+  color: var(--f2-text);
 }
 
 .blank-video {
-  background: #eaf0fb;
-  color: #5b4fe0;
+  background: var(--f2-blue-bg);
+  color: var(--f2-agent);
 }
 
 .blank-file {
-  background: #fbeaea;
-  color: #c2410c;
+  background: var(--f2-red-bg);
+  color: var(--f2-red-text);
 }
 
 .media-empty {
   margin: 8px 0;
   font: 400 13px/18px var(--folio-sans);
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .viewer {
@@ -487,7 +487,7 @@ h2 {
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  border-left: 1px solid #e9e9e7;
+  border-left: 1px solid var(--f2-line);
   overflow-y: auto;
 }
 
@@ -499,7 +499,7 @@ h2 {
   aspect-ratio: 258 / 170;
   border-radius: 8px;
   object-fit: cover;
-  background: #e9e8e4;
+  background: var(--f2-hover);
 }
 
 h3 {
@@ -526,7 +526,7 @@ dt {
   width: 76px;
   flex: none;
   font-weight: 500;
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 dd {
@@ -535,13 +535,13 @@ dd {
 
 .alt-label {
   font: 500 12px/15px var(--folio-sans);
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .alt {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid #e9e9e7;
+  border: 1px solid var(--f2-line);
   border-radius: 8px;
   font: 400 12px/15px var(--folio-sans);
 }
@@ -558,9 +558,9 @@ dd {
   justify-content: center;
   gap: 6px;
   min-height: 180px;
-  border: 1.5px dashed #d6d4cf;
+  border: 1.5px dashed var(--f2-line-strong);
   border-radius: 12px;
-  background: #fafaf9;
+  background: var(--f2-side);
   cursor: pointer;
 }
 
@@ -576,7 +576,7 @@ dd {
 }
 
 .drop:focus-within {
-  outline: 2px solid #5b4fe0;
+  outline: 2px solid var(--f2-agent);
 }
 
 .drop-main {
@@ -586,14 +586,14 @@ dd {
 .drop-sub {
   margin: 0;
   font: 400 12px/17px var(--folio-sans);
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .failed {
   margin: 0;
   padding: 8px 24px;
   font: 400 12px/17px var(--folio-sans);
-  color: #b42318;
+  color: var(--f2-red-text);
 }
 
 .foot {
@@ -601,14 +601,14 @@ dd {
   align-items: center;
   gap: 10px;
   padding: 14px 24px 16px;
-  border-top: 1px solid #e9e9e7;
+  border-top: 1px solid var(--f2-line);
 }
 
 .foot p {
   margin: 0;
   max-width: 470px;
   font: 400 12px/17px var(--folio-sans);
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .insert {
@@ -652,7 +652,7 @@ dd {
 
   .viewer {
     border-left: 0;
-    border-top: 1px solid #e9e9e7;
+    border-top: 1px solid var(--f2-line);
   }
 
   .foot {

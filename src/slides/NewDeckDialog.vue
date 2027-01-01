@@ -142,21 +142,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(55, 53, 47, 0.35);
+  background: var(--f2-veil);
 }
 
 .new-deck {
-  --pink: #b4295f;
+  --pink: var(--f2-pink);
   width: min(960px, 100%);
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   border-radius: 14px;
-  background: #fff;
-  color: #37352f;
+  background: var(--f2-card);
+  color: var(--f2-text);
   font-family: var(--folio-sans);
-  box-shadow: 0 24px 64px rgba(15, 15, 15, 0.2);
+  box-shadow: var(--f2-raise);
 }
 
 .new-deck.phone {
@@ -191,9 +191,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .esc {
   padding: 2px 8px;
-  border: 1px solid #e3e2df;
+  border: 1px solid var(--f2-line);
   border-radius: 4px;
-  color: #6f6d68;
+  color: var(--f2-faint);
   font: 11px var(--folio-sans);
 }
 
@@ -202,7 +202,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   grid-template-columns: 1fr 340px;
   gap: 24px;
   padding: 18px 24px 20px;
-  border-bottom: 1px solid #efeeec;
+  border-bottom: 1px solid var(--f2-line);
 }
 
 .phone .new-top {
@@ -222,27 +222,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .new-label {
   font-size: 13px;
-  color: #6f6e69;
+  color: var(--f2-muted);
 }
 
 .new-hint {
   font-size: 12px;
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .new-field {
   height: 40px;
   padding: 0 12px;
-  border: 1.5px solid #d9d8d4;
+  border: 1.5px solid var(--f2-line-strong);
   border-radius: 8px;
   font: 16px var(--folio-sans);
-  color: #37352f;
+  color: var(--f2-text);
   outline: none;
 }
 
 .new-field:focus {
-  border-color: #5b4fe0;
-  box-shadow: 0 0 0 3px rgba(91, 79, 224, 0.15);
+  border-color: var(--f2-agent);
+  box-shadow: 0 0 0 3px var(--f2-agent-bg);
 }
 
 .theme-row {
@@ -256,9 +256,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   flex-direction: column;
   gap: 4px;
   padding: 5px;
-  border: 1px solid #e9e9e7;
+  border: 1px solid var(--f2-line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--f2-card);
   text-align: left;
   cursor: pointer;
 }
@@ -270,11 +270,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .theme-name {
   font-size: 13px;
-  color: #6f6e69;
+  color: var(--f2-muted);
 }
 
 .theme-card.on .theme-name {
-  color: #37352f;
+  color: var(--f2-text);
   font-weight: 600;
 }
 
@@ -283,7 +283,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   flex-direction: column;
   gap: 12px;
   padding: 18px 24px 22px;
-  background: #fbfbfa;
+  background: var(--f2-side);
 }
 
 .phone .new-start {
@@ -302,13 +302,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: #37352f;
+  color: var(--f2-text);
 }
 
 .phone .start-label {
   font-size: 13px;
   font-weight: 400;
-  color: #6f6e69;
+  color: var(--f2-muted);
 }
 
 .starters {
@@ -327,9 +327,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   flex-direction: column;
   gap: 8px;
   padding: 9px;
-  border: 1px solid #e9e9e7;
+  border: 1px solid var(--f2-line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--f2-card);
   text-align: left;
   cursor: pointer;
 }
@@ -377,7 +377,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .starter-note {
   font-size: 12px;
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .starter-check {
@@ -390,7 +390,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   align-items: center;
   gap: 10px;
   padding: 16px 24px;
-  border-top: 1px solid #efeeec;
+  border-top: 1px solid var(--f2-line);
 }
 
 .new-foot .new-hint {
@@ -403,7 +403,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   padding: 10px 0 calc(16px + env(safe-area-inset-bottom));
   margin-bottom: calc(-16px - env(safe-area-inset-bottom));
   border: 0;
-  background: #fff;
+  background: var(--f2-card);
 }
 
 .phone .new-foot > :deep(button) {
@@ -412,7 +412,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .theme-card:focus-visible,
 .starter:focus-visible {
-  outline: 2px solid #5b4fe0;
+  outline: 2px solid var(--f2-agent);
   outline-offset: 2px;
 }
 </style>

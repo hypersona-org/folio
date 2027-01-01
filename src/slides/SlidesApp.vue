@@ -1253,7 +1253,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
       <PhoneSheet v-if="sheet === 'deck'" label="About this deck" @close="sheet = undefined">
         <Tabs v-model="deckTab">
-          <TabsList variant="line" aria-label="Deck" class="w-full justify-start gap-5 border-b border-[#e9e9e7]">
+          <TabsList variant="line" aria-label="Deck" class="w-full justify-start gap-5 border-b border-(--f2-line)">
             <TabsTrigger value="suggestions" class="flex-none px-0 text-sm">
               Suggestions {{ preview.placed.length }}
             </TabsTrigger>
@@ -1397,12 +1397,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   margin-left: auto;
   padding-left: 16px;
   font: 12px var(--folio-sans, system-ui);
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .menu-danger,
 .deck-menu .menu-danger {
-  color: #d9483b;
+  color: var(--f2-red-text);
 }
 
 .theme-menu {
@@ -1423,21 +1423,21 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .theme-label {
   font-size: 13.5px;
-  color: #37352f;
+  color: var(--f2-text);
 }
 
 .theme-note {
   font-size: 11.5px;
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .theme-foot {
   margin: 4px 8px 6px;
   padding-top: 8px;
-  border-top: 1px solid #efeeec;
+  border-top: 1px solid var(--f2-line);
   font-size: 11.5px;
   line-height: 1.35;
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 /* A small cover in the theme's colours: the slide colour, a bar of text, and the sun. */
@@ -1522,8 +1522,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  background: #fff;
-  color: #37352f;
+  background: var(--f2-bg);
+  color: var(--f2-text);
   font-family: var(--folio-sans);
 }
 
@@ -1532,7 +1532,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .share {
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 
@@ -1547,12 +1547,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   border-radius: 4px;
   background: none;
   font: inherit;
-  color: #37352f;
+  color: var(--f2-text);
   cursor: text;
 }
 
 .deck-name:hover {
-  background: #f1f1ef;
+  background: var(--f2-hover);
 }
 
 .rename-wrap {
@@ -1564,10 +1564,10 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .rename-field {
   height: 30px;
   padding: 0 8px;
-  border: 1.5px solid #5b4fe0;
+  border: 1.5px solid var(--f2-agent);
   border-radius: 6px;
   font: 14px var(--folio-sans);
-  color: #37352f;
+  color: var(--f2-text);
   outline: none;
 }
 
@@ -1576,19 +1576,19 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .rename-field.invalid {
-  border-color: #d9483b;
+  border-color: var(--f2-red-text);
 }
 
 .rename-hint {
   margin: 0;
   font-size: 12px;
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .rename-error {
   margin: 0;
   font-size: 12px;
-  color: #d9483b;
+  color: var(--f2-red-text);
 }
 
 .rename-sheet {
@@ -1604,7 +1604,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .theme-check {
   margin-left: auto;
-  color: #b4295f;
+  color: var(--f2-pink);
 }
 
 .slides-phone-name {
@@ -1621,7 +1621,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  background: #5f5e5a;
+  background: var(--f2-muted);
 }
 
 .menu {
@@ -1633,10 +1633,10 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   margin: 0;
   padding: 6px;
   list-style: none;
-  border: 1px solid #e9e9e7;
+  border: 1px solid var(--f2-line);
   border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  background: var(--f2-card);
+  box-shadow: var(--f2-raise);
 }
 
 
@@ -1647,9 +1647,9 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   gap: 8px;
   margin: 0;
   padding: 8px 16px;
-  background: #fff7e6;
+  background: var(--f2-yellow-bg);
   font-size: 13px;
-  color: #6b4e00;
+  color: var(--f2-yellow-text);
 }
 
 .slides-notice-close {
@@ -1666,13 +1666,13 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   text-align: center;
   align-items: center;
   font-size: 14px;
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .state h2 {
   margin: 0;
   font: 800 28px/32px var(--folio-display);
-  color: #37352f;
+  color: var(--f2-text);
 }
 
 .state p {
@@ -1709,7 +1709,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .slide-card :deep(.slide-frame) {
   border-radius: 14px;
-  box-shadow: 0 0 0 1px rgb(15 15 15 / 5%), 0 1px 2px rgb(15 15 15 / 4%), 0 14px 38px rgb(15 15 15 / 11%);
+  box-shadow: var(--f2-raise);
 }
 
 .split {
@@ -1740,18 +1740,18 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border: 1px solid #e9e9e7;
+  border: 1px solid var(--f2-line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--f2-card);
   font-size: 13px;
-  color: #37352f;
+  color: var(--f2-text);
   text-align: left;
   cursor: pointer;
 }
 
 .split-suggest-go {
   margin-left: auto;
-  color: #5b4fe0;
+  color: var(--f2-agent);
   font-weight: 500;
 }
 
@@ -1789,7 +1789,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .tracked-ins {
-  color: #5b4fe0;
+  color: var(--f2-agent);
   text-decoration: underline;
   text-decoration-skip-ink: none;
 }
@@ -1809,7 +1809,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   width: 44px;
   height: 44px;
   border-radius: 10px;
-  background: #fff;
+  background: var(--f2-card);
   font-size: 18px;
 }
 
@@ -1826,12 +1826,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .pager-main {
   font: 500 13px/17px var(--folio-sans);
-  color: #37352f;
+  color: var(--f2-text);
 }
 
 .pager-sub {
   font: 400 11px/14px var(--folio-sans);
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .suggest-chip {
@@ -1842,7 +1842,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   padding: 0 12px 0 14px;
   border: 0;
   border-radius: 12px;
-  background: #efedfc;
+  background: var(--f2-agent-bg);
   text-align: left;
 }
 
@@ -1853,12 +1853,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .suggest-text {
   flex: 1;
   font: 500 14px/18px var(--folio-sans);
-  color: #3b32a8;
+  color: var(--f2-agent);
 }
 
 .suggest-go {
   font: 600 14px/18px var(--folio-sans);
-  color: #5b4fe0;
+  color: var(--f2-agent);
 }
 
 .preview-strip {
@@ -1871,7 +1871,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   margin: 0 -16px;
   padding: 10px 16px;
   border: 0;
-  border-bottom: 1px solid #e9e9e7;
+  border-bottom: 1px solid var(--f2-line);
   background: var(--f2-bg);
   text-align: left;
 }
@@ -1893,7 +1893,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   border-radius: 8px;
   filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.06));
   overflow: hidden;
-  background: #fbf8f3;
+  background: var(--f2-side);
 }
 
 .keys-bar {
@@ -1905,18 +1905,18 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  border-top: 1px solid #e9e9e7;
-  background: #f7f7f5;
+  border-top: 1px solid var(--f2-line);
+  background: var(--f2-side);
 }
 
 .keys-bar :deep(button) {
   height: 36px;
-  color: #37352f;
+  color: var(--f2-text);
   font: 500 13px/1 var(--folio-sans);
 }
 
 .keys-bar :deep(.keys-done) {
-  color: #5b4fe0;
+  color: var(--f2-agent);
   font-weight: 600;
 }
 
@@ -1929,12 +1929,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .sheet-hint {
   margin: 0;
   font-size: 13px;
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .sheet-hint {
   font-size: 12px;
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .insert-rows {
@@ -1965,7 +1965,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   align-items: center;
   justify-content: center;
   border-radius: 9px;
-  background: #fbeef3;
+  background: var(--f2-pink-bg);
 }
 
 /* The row icons are the toolbar's ink icons, shown in the Slides colour as in the frame. */
@@ -1986,12 +1986,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .insert-note {
   font: 400 12px/16px var(--folio-sans);
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 .insert-go {
   font-size: 18px;
-  color: #6f6d68;
+  color: var(--f2-faint);
 }
 
 .photo-input {
@@ -2009,7 +2009,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(31, 27, 46, 0.6);
+  background: var(--f2-veil);
 }
 
 .viewer {
@@ -2020,7 +2020,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   max-width: min(960px, 100%);
   padding: 16px;
   border-radius: 14px;
-  background: #fff;
+  background: var(--f2-card);
 }
 
 .viewer img,
@@ -2033,7 +2033,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 .viewer p {
   margin: 0;
   font-size: 13px;
-  color: #5f5e5a;
+  color: var(--f2-muted);
 }
 
 /* On a desktop the slide takes the room there is, and the notes are docked under it. */
@@ -2080,7 +2080,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     height: 48px;
     flex: none;
     padding: 0 12px;
-    border-bottom: 1px solid #f1f1ef;
+    border-bottom: 1px solid var(--f2-line);
     font: 500 14px/20px var(--folio-sans);
   }
 
@@ -2088,7 +2088,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     height: 44px;
     padding: 6px 8px;
     border-radius: 7px;
-    color: #5f5e5a;
+    color: var(--f2-muted);
     font: 500 14px/20px var(--folio-sans);
   }
 
@@ -2110,12 +2110,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
   .slides-phone-name {
     font: 600 15px/19px var(--folio-sans);
-    color: #37352f;
+    color: var(--f2-text);
   }
 
   .slides-phone-sub {
     font: 400 11px/14px var(--folio-sans);
-    color: #6f6d68;
+    color: var(--f2-faint);
   }
 
   .slides-phone-more {

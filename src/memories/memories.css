@@ -9,17 +9,17 @@
 .mem-tabs { display: flex; gap: 6px; margin: 32px 0 8px; overflow-x: auto; }
 .mem-tabs button { flex: none; height: 34px; padding: 0 13px; border-radius: 17px; color: var(--f2-muted); font-weight: 500; }
 .mem-tabs [aria-pressed='true'] { background: var(--f2-hover); color: var(--f2-text); font-weight: 600; }
-.mem-tabs .mem-new { margin-left: auto; border-radius: 8px; background: var(--f2-agent); color: #fff; font-weight: 600; }
+.mem-tabs .mem-new { margin-left: auto; border-radius: 8px; background: var(--f2-agent); color: var(--f2-on); font-weight: 600; }
 /* The row scrolls, so it would cut off an outline drawn outside its buttons. */
 .mem-tabs button:focus-visible { outline-offset: -2px; }
-.mem-tabs .mem-new:focus-visible { outline-color: #fff; outline-offset: -4px; }
+.mem-tabs .mem-new:focus-visible { outline-color: var(--f2-bg); outline-offset: -4px; }
 
 .mem-group { margin-top: 28px; }
 .mem-group h2 { margin-bottom: 10px; font: 600 15px/22px var(--f2-ui); }
 .mem-group ul { overflow: hidden; border: 1px solid var(--f2-line); border-radius: 14px; }
 .mem-group li { padding: 15px 18px; border-bottom: 1px solid var(--f2-line); }
 .mem-group li:last-child { border-bottom: 0; }
-.mem-group li.opened { background: #fbfbfa; }
+.mem-group li.opened { background: var(--f2-side); }
 /* The whole row opens the memory, its edges too. */
 .mem-row { display: block; width: calc(100% + 36px); margin: -15px -18px; padding: 15px 18px; }
 .mem-row:focus-visible { border-radius: 14px; outline-offset: -3px; }
@@ -30,16 +30,16 @@
 .mem-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .mem-row ~ * { position: relative; }
 .mem-actions button,
-.mem-actions a { display: inline-flex; align-items: center; height: 34px; padding: 0 13px; border: 1px solid var(--f2-line); border-radius: 8px; background: #fff; color: var(--f2-text); font-weight: 600; text-decoration: none; }
+.mem-actions a { display: inline-flex; align-items: center; height: 34px; padding: 0 13px; border: 1px solid var(--f2-line); border-radius: 8px; background: var(--f2-card); color: var(--f2-text); font-weight: 600; text-decoration: none; }
 .mem-actions button:hover,
 .mem-actions a:hover { background: var(--f2-hover); }
 .mem-actions .red { border-color: transparent; background: none; color: var(--f2-red-text); }
-.mem .mem-go { height: 34px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--f2-agent); color: #fff; font-weight: 600; }
-.mem .mem-go:hover { background: color-mix(in srgb, var(--f2-agent) 88%, black); }
+.mem .mem-go { height: 34px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--f2-agent); color: var(--f2-on); font-weight: 600; }
+.mem .mem-go:hover { background: color-mix(in srgb, var(--f2-agent) 88%, var(--f2-text)); }
 .mem .mem-go:disabled { opacity: 0.5; }
 
-.mem textarea { display: block; width: 100%; max-height: 50vh; padding: 10px 13px; border: 2px solid var(--f2-agent); border-radius: 10px; background: #fff; color: inherit; font: 500 16px/24px var(--f2-ui); field-sizing: content; min-height: 72px; resize: none; outline: none; }
-.mem-write { margin-top: 20px; padding: 15px 18px; border: 1px solid var(--f2-line); border-radius: 14px; background: #fbfbfa; }
+.mem textarea { display: block; width: 100%; max-height: 50vh; padding: 10px 13px; border: 2px solid var(--f2-agent); border-radius: 10px; background: var(--f2-card); color: inherit; font: 500 16px/24px var(--f2-ui); field-sizing: content; min-height: 72px; resize: none; outline: none; }
+.mem-write { margin-top: 20px; padding: 15px 18px; border: 1px solid var(--f2-line); border-radius: 14px; background: var(--f2-side); }
 .mem-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .mem-kinds label { display: inline-flex; position: relative; align-items: center; height: 34px; padding: 0 13px; border-radius: 17px; color: var(--f2-muted); font-weight: 500; cursor: pointer; }
 .mem-kinds label:has(:checked) { background: var(--f2-hover); color: var(--f2-text); font-weight: 600; }
@@ -55,9 +55,9 @@
 .mem .mem-empty .mem-go { height: 42px; margin-top: 14px; padding: 0 20px; border-radius: 10px; }
 .mem-pic { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 8px; border-radius: 16px; background: var(--f2-agent-bg); color: var(--f2-agent); }
 
-.mem-toast { display: flex; position: fixed; bottom: calc(28px + var(--bar)); left: calc(50% + var(--side) / 2); z-index: 12; gap: 16px; padding: 12px 18px; border-radius: 12px; background: #251540; color: #fff; font-weight: 500; white-space: nowrap; transform: translateX(-50%); box-shadow: 0 12px 32px -12px rgb(37 21 64 / 60%); }
+.mem-toast { display: flex; position: fixed; bottom: calc(28px + var(--bar)); left: calc(50% + var(--side) / 2); z-index: 12; gap: 16px; padding: 12px 18px; border-radius: 12px; background: var(--f2-solid); color: var(--f2-on-solid); font-weight: 500; white-space: nowrap; transform: translateX(-50%); box-shadow: var(--f2-raise); }
 .mem-toast button { font-weight: 700; }
-.app.folio-part .mem-toast button:focus-visible { outline-color: #fff; }
+.app.folio-part .mem-toast button:focus-visible { outline-color: var(--f2-bg); }
 
 @media (max-width: 899px) {
   .mem { padding: 20px 18px 110px; }

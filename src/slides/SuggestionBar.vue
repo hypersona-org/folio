@@ -70,8 +70,8 @@ const words = computed(() => {
   max-width: 100%;
   padding: 6px 8px 6px 12px;
   border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 8px 24px rgb(15 15 15 / 0.1), 0 0 0 1px rgb(15 15 15 / 0.06);
+  background: var(--f2-card);
+  box-shadow: var(--f2-raise);
   font-size: 13px;
   line-height: 18px;
 }
@@ -87,11 +87,11 @@ const words = computed(() => {
 
 /* Accepting is the agent's colour in the frame. */
 .bar-accept {
-  background: #5b4fe0;
+  background: var(--f2-agent);
 }
 
 .bar-accept:hover {
-  background: #5046c8;
+  background: color-mix(in srgb, var(--f2-agent) 88%, var(--f2-text));
 }
 
 .suggestion-steps {
@@ -100,8 +100,8 @@ const words = computed(() => {
   align-items: center;
   gap: 4px;
   padding-left: 8px;
-  border-left: 1px solid #e9e9e7;
-  color: #5f5e5a;
+  border-left: 1px solid var(--f2-line);
+  color: var(--f2-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -119,11 +119,11 @@ const words = computed(() => {
 }
 
 .suggestion-steps button:hover {
-  background: #efefec;
+  background: var(--f2-hover);
 }
 
 .suggestion-steps button:focus-visible {
-  outline: 2px solid #5b4fe0;
+  outline: 2px solid var(--f2-agent);
 }
 
 .step-back {

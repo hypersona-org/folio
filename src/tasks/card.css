@@ -22,7 +22,7 @@
   border-radius: 17px;
   outline: 0;
   background: var(--f2-bg);
-  box-shadow: 0 0 0 1px #0f0f0f0d, 0 24px 60px #0f0f0f2b;
+  box-shadow: var(--f2-raise);
   color: var(--f2-text);
   font: 400 14px/20px var(--f2-ui);
   animation: detail-in 0.16s;
@@ -593,7 +593,7 @@ button.detail-pill:hover:not(:disabled),
 
 @media (max-width: 899px) {
   .detail-veil {
-    background: #14120f52;
+    background: var(--f2-veil);
   }
 
   .folio .detail {

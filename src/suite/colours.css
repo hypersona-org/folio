@@ -1,0 +1,91 @@
+/* Folio's colours, by day and by night (round v326). On :root, because menus and dialogs render outside the app. Every
+   style reads them from here: a colour written elsewhere stays as it is at night. suite/night.ts sets `night`. */
+
+:root {
+  --f2-bg: #fff;
+  /* What lies over the page: menus, dialogs, cards. */
+  --f2-card: #fff;
+  --f2-side: #f8f7f5;
+  --f2-line: #e9e9e7;
+  --f2-line-strong: #d9d8d4;
+  --f2-hover: #efeeea;
+  --f2-text: #37352f;
+  --f2-muted: #5f5e5a;
+  --f2-faint: #6d6b66;
+  /* A circle to tick. */
+  --f2-ring: #9b9a97;
+  /* The filled button and the notes at the bottom, and the words on them. */
+  --f2-solid: #37352f;
+  --f2-on-solid: #fff;
+  /* Words and signs on one of the hues below. */
+  --f2-on: #fff;
+  --f2-agent: #5b4fe0;
+  --f2-agent-bg: #eceafd;
+  --f2-purple: #6940a5;
+  --f2-purple-bg: #eae4f2;
+  --f2-green: #0f7b6c;
+  --f2-green-bg: #ddedea;
+  --f2-pink: #ad1a72;
+  --f2-pink-bg: #f4dfeb;
+  --f2-red: #d44c47;
+  --f2-red-bg: #fbe4e4;
+  --f2-orange: #c4650a;
+  --f2-orange-bg: #faebdd;
+  --f2-blue: #0b6e99;
+  --f2-blue-bg: #ddebf1;
+  --f2-yellow: #b58a00;
+  --f2-yellow-bg: #fbf3db;
+  /* The same hues, dark enough to read as small text on white and on their own tint (4.5:1). */
+  --f2-red-text: #bd3631;
+  --f2-orange-text: #a35206;
+  --f2-yellow-text: #805f00;
+  --f2-green-text: #0d6f61;
+  /* What lies over the page, and a card that lies on it. */
+  --f2-raise: 0 0 0 1px rgb(15 15 15 / 5%), 0 1px 2px rgb(15 15 15 / 4%), 0 14px 38px rgb(15 15 15 / 13%);
+  --f2-soft: 0 0 0 1px rgb(15 15 15 / 7%), 0 1px 2px rgb(15 15 15 / 3%);
+  --f2-veil: rgb(20 18 15 / 32%);
+}
+
+/* On the screen only: a page is printed by day. */
+@media screen {
+  :root.night {
+    --f2-bg: #1a1917;
+    --f2-card: #23211f;
+    --f2-side: #211f1d;
+    --f2-line: #33302c;
+    --f2-line-strong: #4b4741;
+    --f2-hover: #2c2a27;
+    --f2-text: #eceae4;
+    --f2-muted: #b0aca2;
+    --f2-faint: #99958b;
+    --f2-ring: #99958b;
+    --f2-solid: #eceae4;
+    --f2-on-solid: #1a1917;
+    --f2-on: #1a1917;
+    --f2-agent: #a59bff;
+    --f2-agent-bg: #2f2b52;
+    --f2-purple: #c3a6f0;
+    --f2-purple-bg: #3a2d50;
+    --f2-green: #6cc9b8;
+    --f2-green-bg: #1c3a35;
+    --f2-pink: #f08cc0;
+    --f2-pink-bg: #472338;
+    --f2-red: #f08e86;
+    --f2-red-bg: #4a2523;
+    --f2-orange: #f3a765;
+    --f2-orange-bg: #45301d;
+    --f2-blue: #7fb8f5;
+    --f2-blue-bg: #1e3650;
+    --f2-yellow: #e5c35d;
+    --f2-yellow-bg: #403517;
+    --f2-red-text: var(--f2-red);
+    --f2-orange-text: var(--f2-orange);
+    --f2-yellow-text: var(--f2-yellow);
+    --f2-green-text: var(--f2-green);
+    --f2-raise: 0 0 0 1px rgb(255 255 255 / 8%), 0 18px 44px rgb(0 0 0 / 50%);
+    --f2-soft: 0 0 0 1px rgb(255 255 255 / 8%);
+    --f2-veil: rgb(0 0 0 / 55%);
+
+    color-scheme: dark;
+  }
+}

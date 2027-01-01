@@ -50,7 +50,7 @@ function rename() {
     <form class="px-1 pt-1 pb-2" @submit.prevent="rename">
       <input
         v-model="name"
-        class="status-name-field w-full rounded-md border-2 border-[#0b6e99] px-2 py-1 text-sm outline-none"
+        class="status-name-field w-full rounded-md border-2 border-(--f2-blue) px-2 py-1 text-sm outline-none"
         aria-label="Name of the status"
         maxlength="60"
         @keydown="$event.key === 'Escape' || $event.stopPropagation()"
@@ -115,6 +115,6 @@ function rename() {
 
 <style scoped>
 .swatch.chosen {
-  box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px #37352f;
+  box-shadow: 0 0 0 1.5px var(--f2-bg), 0 0 0 3px var(--f2-text);
 }
 </style>

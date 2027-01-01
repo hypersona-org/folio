@@ -20,7 +20,7 @@
   height: 36px;
   padding: 0 14px;
   border-radius: 9px;
-  background: var(--f2-text);
+  background: var(--f2-solid);
   color: var(--f2-bg);
   font-weight: 600;
 }
@@ -45,7 +45,7 @@
 }
 
 .desk-tool.edged {
-  box-shadow: 0 0 0 1px rgb(15 15 15 / 8%), 0 1px 2px rgb(15 15 15 / 4%);
+  box-shadow: var(--f2-soft);
 }
 
 .desk-tool.square {
@@ -161,7 +161,7 @@
 .from-page h2 {
   margin: 0;
   padding: 6px 9px;
-  color: #6f6d68;
+  color: var(--f2-faint);
   font: 500 13px/18px 'Inter Variable', Inter, system-ui, sans-serif;
 }
 
@@ -172,7 +172,7 @@
   padding: 0 9px;
   border: 0;
   border-radius: 8px;
-  background: #f8f7f5;
+  background: var(--f2-side);
   font: 400 14px/20px 'Inter Variable', Inter, system-ui, sans-serif;
 }
 
@@ -194,14 +194,14 @@
   border: 0;
   border-radius: 8px;
   background: none;
-  color: #37352f;
+  color: var(--f2-text);
   font: 500 14.5px/20px 'Inter Variable', Inter, system-ui, sans-serif;
   text-align: left;
 }
 
 .from-page li button:hover,
 .from-page li button:focus-visible {
-  background: #efeeea;
+  background: var(--f2-hover);
 }
 
 .from-page-icon {

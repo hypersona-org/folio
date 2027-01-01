@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter'
 import '@fontsource-variable/bricolage-grotesque'
 import '@/style.css'
+import '@/suite/colours.css'
 import '@/suite/folio.css'
 import '@/tasks/tasks.css'
 import '@/tasks/card.css'

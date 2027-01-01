@@ -1,0 +1,59 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+
+// Light and dark in a real browser: what the device asks for, what the person chose, and what is printed.
+const HTML = '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div><script type="module" src="/src/test/suite.ts"></script></html>'
+
+const ground = (page: Page) => page.evaluate(() => window.getComputedStyle(document.body).backgroundColor)
+const DAY = 'rgb(255, 255, 255)'
+const NIGHT = 'rgb(26, 25, 23)'
+
+test('Folio follows the device, keeps what the person chose, and prints by day', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.route('**/docs', route => route.fulfill({ contentType: 'text/html', body: HTML }))
+  await page.goto('/docs', { waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'networkidle' })
+  const light = page.getByRole('button', { name: 'Light colours' })
+  await expect(light).toBeVisible()
+  expect(await ground(page)).toBe(NIGHT)
+
+  await page.emulateMedia({ colorScheme: 'dark', media: 'print' })
+  expect(await ground(page)).toBe(DAY)
+  await page.emulateMedia({ colorScheme: 'dark', media: 'screen' })
+  expect(await ground(page)).toBe(NIGHT)
+
+  await light.click()
+  await expect(page.getByRole('button', { name: 'Dark colours' })).toBeVisible()
+  expect(await ground(page)).toBe(DAY)
+  await page.reload({ waitUntil: 'networkidle' })
+  await expect(page.getByRole('button', { name: 'Dark colours' })).toBeVisible()
+  expect(await ground(page)).toBe(DAY)
+})
+
+test('the mark on "Connect again" stays white at night, and the icons turn over on the screen only', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.route('**/tasks', route => route.fulfill({ contentType: 'text/html', body: HTML }))
+  await page.goto('/tasks', { waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'networkidle' })
+  const filter = (selector: string) => page.locator(selector).first().evaluate(picture => window.getComputedStyle(picture).filter)
+  const icon = '.folio img[width]'
+  expect(await filter(icon)).toContain('invert(1)')
+  await page.emulateMedia({ colorScheme: 'dark', media: 'print' })
+  expect(await filter(icon)).toBe('none')
+  await page.emulateMedia({ colorScheme: 'dark', media: 'screen' })
+
+  // Access taken back at Hypersona: the next answer is a 401.
+  await page.evaluate(() => {
+    const { server } = window as unknown as { server: { fetch: typeof fetch } }
+    server.fetch = () => Promise.resolve(new Response(null, { status: 401 }))
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(page.getByRole('button', { name: 'Connect again' })).toBeVisible({ timeout: 20_000 })
+  expect(await ground(page)).toBe(NIGHT)
+  expect(await filter('.hs-connect img')).toBe('none')
+})

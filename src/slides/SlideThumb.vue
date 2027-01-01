@@ -47,7 +47,7 @@ onMounted(() => {
   display: block;
   padding: 8px;
   overflow: hidden;
-  color: #5f5e5a;
+  color: var(--f2-muted);
   font: 600 10px/13px var(--folio-sans);
 }
 </style>
