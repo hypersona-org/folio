@@ -1840,6 +1840,34 @@ describe('Folio Docs', () => {
       expect(server.body(page)).toContain(`[x] [Fix the rain barrel tap](${todos[3]}) and hose${more}!`)
     })
 
+    it('keeps what is typed on in a line that just got its link, and the to-do takes it', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { server, todos } = await openGarden(40)
+      const pass = async (ms: number) => {
+        await vi.advanceTimersByTimeAsync(ms)
+        await settle()
+      }
+      await openPage('Shed checklist')
+      wrapper!.findComponent(Editor).vm.focus()
+      caretAfter('Measure the roof')
+      type(' today')
+      caretAtStart()
+      for (let i = 0; i < 200 && !wrapper!.find('li.todo-linked').exists(); i++) await pass(10)
+      expect(wrapper!.find('li.todo-linked').text()).toContain('Measure the roof today')
+      caretAfter('roof today')
+      type(' and')
+      // The to-dos change before the page is stored again.
+      server.change(todos[2]!, { body: server.body(todos[2]!).replace('Dig over bed 2', 'Dig over bed 3') })
+      const known = () => wrapper!.findComponent(Editor).props('todos')?.some(todo => todo.name === 'Dig over bed 3')
+      for (let i = 0; i < 60 && known() !== true; i++) await pass(10)
+      expect(known()).toBe(true)
+      expect(view().state.doc.textContent).toContain('Measure the roof today and')
+      type(' tomorrow')
+      const added = () => [...server.resources.keys()].filter(iri => !iri.endsWith('/meta') && server.body(iri).includes('Measure the roof') && server.body(iri).includes('actionStatus'))
+      for (let i = 0; i < 40 && !server.body(added()[0]!).includes('tomorrow'); i++) await pass(200)
+      expect(added().map(iri => JSON.parse(server.body(iri)).name)).toEqual(['Measure the roof today and tomorrow'])
+    })
+
     it('shows the tick and the name of a to-do that changed while its page was not open, and a change of the line keeps them', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       let page = ''
