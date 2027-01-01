@@ -195,7 +195,10 @@ describe('typing on a slide', () => {
 
   it('draws small letters in a field of 16 px, as much smaller as the slide is', async () => {
     const s = stage(DECK, { phone: true })
-    s.w.find<HTMLElement>('.slide p').element.style.fontSize = '8px'
+    const words = s.w.find<HTMLElement>('.slide p').element
+    words.style.fontSize = '8px'
+    // The test DOM lays nothing out: inside the drawing of a slide a paragraph has no width at all there.
+    Object.defineProperty(words, 'offsetWidth', { value: 0 })
     await s.press('One line')
     const { style } = s.field().element
     expect([style.fontSize, style.transform]).toEqual(['16px', 'scale(0.5)'])
