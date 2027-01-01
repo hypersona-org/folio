@@ -8,13 +8,15 @@ import type { Item } from '@/notebook'
 import { isDone } from '@/notebook'
 import { sortedTags } from './tags'
 
-// One card of the Tasks board (v43 372:305 and 372:394): a tick, the name, and one quiet line of details.
+// One card of the board (round v326, screen 4.1): a tick, the name, when it is due, where it is, and what else it holds.
 const props = defineProps<{
   item: Item
   /** Such as "1 of 2 steps", when the to-do has steps. */
   steps?: string
   /** Who added or finished it, such as "Added by Claude". */
   by?: string
+  /** The list it is in, on a board with the to-dos of more than one list. */
+  place?: { icon?: string, name: string }
   current: boolean
   disabled: boolean
   /** The card can be picked up and dropped on another column. */
@@ -32,8 +34,8 @@ const card = ref<HTMLElement>()
 const held = computed(() => props.movable === true ? card.value : undefined)
 const { isDragging } = useDraggable({ id: () => props.item.key, disabled: () => props.movable !== true, element: held })
 const done = computed(() => isDone(props.item))
-/** Due within two days, or late: orange. Later: quiet. */
-const soon = computed(() => todo.value.due !== undefined && daysFromToday(todo.value.due) <= 2)
+/** Due today, or late. */
+const now = computed(() => todo.value.due !== undefined && daysFromToday(todo.value.due) <= 0)
 const mark = computed(() => {
   switch (props.item.mark) {
     case 'not-saved': return 'Not saved yet'
@@ -42,7 +44,7 @@ const mark = computed(() => {
     default: return undefined
   }
 })
-const detailed = computed(() => todo.value.due !== undefined || props.steps !== undefined || (todo.value.tags?.length ?? 0) > 0
+const detailed = computed(() => (todo.value.due !== undefined && !done.value) || props.place !== undefined || props.steps !== undefined || (todo.value.tags?.length ?? 0) > 0
   || props.by !== undefined || mark.value !== undefined)
 </script>
 
@@ -66,7 +68,8 @@ const detailed = computed(() => todo.value.due !== undefined || props.steps !== 
       <span v-if="todo.starred" class="card-star" role="img" aria-label="Starred"><Icon name="star" :size="15" /></span>
     </div>
     <div v-if="detailed" class="card-details">
-      <span v-if="todo.due !== undefined" class="card-due" :class="{ soon: soon && !done }"><Icon name="calendar" :size="13" />{{ dueLabel(todo.due) }}</span>
+      <span v-if="todo.due !== undefined && !done" class="due-chip" :class="{ now }"><Icon name="calendar" :size="13" />{{ dueLabel(todo.due) }}</span>
+      <span v-if="place" class="from-list"><span aria-hidden="true">{{ place.icon }}</span> {{ place.name }}</span>
       <span v-if="steps">{{ steps }}</span>
       <span v-for="each in sortedTags(todo.tags)" :key="each" class="card-tag">#{{ each }}</span>
       <span v-if="by" class="card-by">{{ by }}</span>

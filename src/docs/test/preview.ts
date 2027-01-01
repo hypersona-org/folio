@@ -5,6 +5,7 @@ import '@/style.css'
 // app's sheet reaches the others, and the preview shows that as the suite does.
 import '@/suite/folio.css'
 import '@/tasks/tasks.css'
+import '@/tasks/card.css'
 import '@/tasks/dnd.css'
 import '@/suite/ui.css'
 import { createApp } from 'vue'

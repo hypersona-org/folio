@@ -1,0 +1,684 @@
+/*
+ * The card of one to-do (round v326, 1550:1208, screen 4.3): beside what was pressed, over a page that waits. On a phone
+ * it is a sheet from the bottom.
+ */
+
+.detail-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.folio .detail {
+  position: fixed;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  width: 396px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 16px 18px 12px;
+  overflow: auto;
+  border-radius: 17px;
+  outline: 0;
+  background: var(--f2-bg);
+  box-shadow: 0 0 0 1px #0f0f0f0d, 0 24px 60px #0f0f0f2b;
+  color: var(--f2-text);
+  font: 400 14px/20px var(--f2-ui);
+  animation: detail-in 0.16s;
+}
+
+/* Undo stays in reach over the page that waits. */
+.folio:has(.detail) .switch-note {
+  z-index: 42;
+}
+
+@keyframes detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.detail :focus-visible {
+  outline: 2px solid var(--f2-agent);
+  outline-offset: 1px;
+}
+
+.detail .title-field:focus-visible,
+.detail .date-field:focus-visible,
+.detail .tag-field:focus-visible,
+.detail-step textarea:focus-visible,
+.detail-step input:focus-visible,
+.detail-select input:focus-visible,
+.detail .note-body:focus-visible {
+  outline: 0;
+}
+
+/* The name */
+
+.detail-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 11px;
+  margin-bottom: 10px;
+}
+
+.folio .detail .tick {
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 6px;
+  border: 1.7px solid var(--f2-faint);
+  border-radius: 50%;
+}
+
+.folio .detail .tick::before {
+  position: absolute;
+  inset: -12px;
+  content: '';
+}
+
+.folio .detail .tick:hover:not(:disabled) {
+  border-color: var(--f2-green);
+}
+
+.folio .detail .tick[aria-checked='true'] {
+  border-color: var(--f2-green);
+  background: var(--f2-green);
+}
+
+.detail .title-field {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 700 21px/27px var(--f2-display);
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
+.detail-tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  border-radius: 8px;
+  color: var(--f2-muted);
+}
+
+.detail-tool:hover:not(:disabled) {
+  background: var(--f2-hover);
+  color: var(--f2-text);
+}
+
+.detail-head .detail-tool {
+  margin: 0 -8px 0 0;
+}
+
+.detail-problem {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--f2-red-bg);
+  color: var(--f2-red-text);
+}
+
+/* When, state, list and tags */
+
+.detail-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 7px 14px;
+  margin: 4px 0 12px;
+}
+
+.detail-facts dt {
+  color: var(--f2-faint);
+  line-height: 30px;
+}
+
+.detail-facts dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.detail-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.detail-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  max-width: 100%;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--f2-hover);
+  white-space: nowrap;
+}
+
+button.detail-pill:hover:not(:disabled),
+.detail-day:hover {
+  box-shadow: inset 0 0 0 1px var(--f2-line);
+}
+
+.detail-pill[aria-pressed='true'],
+.detail-day.on {
+  background: var(--f2-agent-bg);
+  color: var(--f2-agent);
+  font-weight: 600;
+}
+
+.detail-day:focus-within {
+  outline: 2px solid var(--f2-agent);
+  outline-offset: 1px;
+}
+
+/* Lies over the words, unseen, so a tap lands on the field itself. 16 px stops Safari on iOS zooming in on focus. */
+.date-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 16px;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.date-field:disabled {
+  cursor: default;
+}
+
+.detail-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--f2-hover);
+  text-align: left;
+}
+
+.detail-select .icon {
+  flex: none;
+  color: var(--f2-muted);
+}
+
+.list-value-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-select input,
+.detail .tag-field,
+.detail-step input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.detail .tag-field {
+  flex: 1 1 80px;
+  padding-left: 3px;
+}
+
+.detail-select input::placeholder,
+.detail .tag-field::placeholder,
+.detail-step input::placeholder {
+  color: var(--f2-faint);
+}
+
+.tag-chip {
+  padding-right: 4px;
+}
+
+.tag-chip button,
+.detail-off {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--f2-muted);
+}
+
+.tag-chip button:hover,
+.detail-off:hover {
+  background: var(--f2-line);
+  color: var(--f2-text);
+}
+
+/* Steps */
+
+.detail-steps {
+  margin-bottom: 10px;
+}
+
+.detail-steps-count {
+  margin: 0 0 2px;
+  color: var(--f2-faint);
+  font-size: 13px;
+}
+
+.detail-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.folio .detail-step .tick {
+  width: 17px;
+  height: 17px;
+  margin: 0 0 0 1px;
+}
+
+.folio .detail-step .tick::before {
+  inset: -8px;
+}
+
+.detail-step-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
+.detail-step.done .detail-step-name {
+  color: var(--f2-faint);
+  text-decoration: line-through;
+}
+
+.add-step > .icon {
+  flex: none;
+  margin: 0 1px 0 2px;
+  color: var(--f2-faint);
+}
+
+/*
+ * Only where there is a real pointer: on a touch screen, Safari on iOS treats a tap that reveals content on hover as
+ * a hover only, so ticking a step took two taps. There the button always shows.
+ */
+@media (hover: hover) {
+  .detail-step:not(:hover, :focus-within) .detail-off {
+    opacity: 0;
+  }
+}
+
+/* The note, with its three buttons once it is being written */
+
+.detail-note {
+  position: relative;
+  min-height: 62px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--f2-side);
+}
+
+.detail-note:focus-within {
+  box-shadow: inset 0 0 0 1.6px var(--f2-agent);
+}
+
+.detail-note .note-body {
+  min-height: 44px;
+  line-height: 21px;
+}
+
+.detail-note .note-body > :last-child {
+  margin-bottom: 0;
+}
+
+.detail-note .note-body > * {
+  margin-bottom: 10px;
+}
+
+.detail-note .note-body p.is-empty::before {
+  color: var(--f2-faint);
+}
+
+.detail-note-tools {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 2px;
+  border-radius: 7px;
+  background: var(--f2-side);
+  color: var(--f2-muted);
+}
+
+.detail-note:not(:focus-within) .detail-note-tools {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.detail-note:focus-within {
+  padding-bottom: 36px;
+}
+
+.detail-note-tools button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+
+.detail-note-tools button:hover:not(:disabled) {
+  background: var(--f2-hover);
+  color: var(--f2-text);
+}
+
+.detail-note-tools .bold {
+  font-weight: 700;
+}
+
+.detail-note-tools .italic {
+  font-family: Georgia, serif;
+  font-style: italic;
+}
+
+.detail-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin: 8px -8px -4px 0;
+}
+
+.detail-saved {
+  flex: 1;
+  color: var(--f2-faint);
+  font-size: 13px;
+}
+
+.folio .detail-tool.star.on {
+  color: var(--f2-yellow-text);
+}
+
+.detail-tool.delete:hover:not(:disabled) {
+  background: var(--f2-red-bg);
+  color: var(--f2-red-text);
+}
+
+/* Changed here and elsewhere */
+
+.conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 14px 16px 16px;
+  border-radius: 14px;
+  background: var(--f2-orange-bg);
+}
+
+.conflict h3 {
+  font: 700 17px/22px var(--f2-display);
+}
+
+.conflict p {
+  color: var(--f2-muted);
+}
+
+.versions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.version {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px 12px;
+  border-radius: 11px;
+  background: var(--f2-bg);
+  box-shadow: 0 0 0 1px var(--f2-line);
+}
+
+.version.mine {
+  box-shadow: 0 0 0 1.6px var(--f2-agent);
+}
+
+.version-label,
+.version dt {
+  color: var(--f2-muted);
+  font-size: 13px;
+}
+
+.version-label {
+  font-weight: 600;
+}
+
+.version dl {
+  flex: 1;
+  margin: 0 0 4px;
+}
+
+.version dd {
+  margin: 0 0 4px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.version .row-button {
+  width: 100%;
+}
+
+/* The document as Hypersona keeps it */
+
+.detail-tabs {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  gap: 2px;
+  margin-bottom: 10px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--f2-hover);
+}
+
+.detail-tabs button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--f2-muted);
+  font-weight: 550;
+}
+
+.detail-tabs button[aria-selected='true'] {
+  background: var(--f2-bg);
+  box-shadow: 0 0 0 1px var(--f2-line);
+  color: var(--f2-text);
+}
+
+.detail-raw p {
+  color: var(--f2-muted);
+}
+
+.detail-raw pre {
+  margin: 12px 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--f2-side);
+  font: 400 12.5px/19px var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.detail-raw-actions {
+  display: flex;
+  gap: 20px;
+}
+
+.detail-raw-actions > * {
+  color: var(--f2-agent);
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.detail-raw-actions > :hover {
+  text-decoration: underline;
+}
+
+@media (min-width: 900px) {
+  .folio .detail.wide {
+    inset: 6dvh auto auto 50% !important;
+    width: min(760px, calc(100vw - 64px));
+    max-height: 88dvh;
+    padding: 26px 34px 16px;
+    transform: translateX(-50%);
+    animation: none;
+  }
+
+  .detail.wide .title-field {
+    font-size: 28px;
+    line-height: 35px;
+  }
+
+  .detail.wide .tick {
+    margin-top: 10px;
+  }
+
+  .detail.wide .detail-step .tick {
+    margin-top: 0;
+  }
+
+  .detail.wide .detail-note {
+    min-height: 34dvh;
+  }
+
+  .detail.wide .note-body {
+    font-size: 15px;
+    line-height: 23px;
+  }
+}
+
+@media (max-width: 899px) {
+  .detail-veil {
+    background: #14120f52;
+  }
+
+  .folio .detail {
+    inset: auto 0 0 !important;
+    width: auto;
+    max-width: none;
+    max-height: 88dvh;
+    padding: 20px 18px max(14px, env(safe-area-inset-bottom));
+    border-radius: 22px 22px 0 0;
+    font-size: 15px;
+    animation: detail-up 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  /* The sheet has the bottom of the screen. */
+  .folio:has(.detail) .switch-note {
+    top: calc(12px + env(safe-area-inset-top));
+    bottom: auto;
+  }
+
+  @keyframes detail-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  .detail-pill {
+    min-height: 38px;
+    padding: 0 13px;
+  }
+
+  .tag-chip {
+    padding-right: 6px;
+  }
+
+  .detail-facts dt {
+    line-height: 38px;
+  }
+
+  .detail-select,
+  .detail-select input,
+  .detail .tag-field {
+    height: 42px;
+  }
+
+  /* 16 px stops Safari on iOS zooming in on focus. */
+  .detail-select input,
+  .detail .tag-field,
+  .detail-step input,
+  .detail-step-name,
+  .detail .note-body {
+    font-size: 16px;
+  }
+
+  .detail-step {
+    min-height: 42px;
+  }
+
+  .detail-tool,
+  .tag-chip button,
+  .detail-off {
+    width: 40px;
+    height: 40px;
+  }
+
+  .tag-chip button {
+    width: 28px;
+    height: 36px;
+  }
+
+  .detail-note-tools button {
+    width: 38px;
+    height: 36px;
+  }
+
+  .detail-note:focus-within {
+    padding-bottom: 46px;
+  }
+
+  .detail-tool.expand {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folio .detail {
+    animation: none;
+  }
+}

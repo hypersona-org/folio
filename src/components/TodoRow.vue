@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Icon from './Icon.vue'
-import { addedShort, dueLabel } from '@/dates'
+import { addedShort, daysFromToday, dueLabel } from '@/dates'
 import type { Item } from '@/notebook'
+import type { BoardStatus } from '@/tasks/statuses'
+import { toneOf } from '@/tasks/statuses'
 import { isDone } from '@/notebook'
 
 const props = defineProps<{
@@ -11,6 +13,10 @@ const props = defineProps<{
   steps?: string
   /** Who added or finished it, such as "Added by Claude". */
   by?: string
+  /** The list it is in, among the to-dos of more than one list. */
+  place?: { icon?: string, name: string }
+  /** Its status, where that says more than that it is still to do. */
+  status?: BoardStatus
   current: boolean
   disabled: boolean
 }>()
@@ -23,16 +29,18 @@ const done = computed(() => isDone(props.item))
 /** A to-do another app or assistant just added says so, and when, in place of its usual line. */
 const arrived = computed(() => props.item.fresh && props.by !== undefined)
 
-/** The line under the name: when it is due, its steps, and whether it has a note. */
+/** Beside the name: its steps, and whether it has a note. */
 const meta = computed(() => {
   if (arrived.value) return addedShort(todo.value.dateCreated)
   const parts = [
-    todo.value.due === undefined ? undefined : dueLabel(todo.value.due),
     props.steps,
     todo.value.description === undefined ? undefined : 'note',
   ].filter(part => part !== undefined).join(' · ')
   return parts.charAt(0).toUpperCase() + parts.slice(1)
 })
+
+/** Due today, or late. */
+const now = computed(() => !done.value && todo.value.due !== undefined && daysFromToday(todo.value.due) <= 0)
 
 /** Where the row stands with the server, after the usual line. Nothing when it is stored. */
 const mark = computed(() => {
@@ -73,6 +81,9 @@ const mark = computed(() => {
         </template>
         <span v-if="mark" class="row-mark" :class="`mark-${item.mark}`" role="status">{{ mark }}</span>
       </span>
+      <span v-if="status" class="tag" :class="toneOf(status.color)">{{ status.name }}</span>
+      <span v-if="place" class="from-list"><span aria-hidden="true">{{ place.icon }}</span> {{ place.name }}</span>
+      <span v-if="todo.due !== undefined" class="row-when" :class="{ now }">{{ dueLabel(todo.due) }}</span>
     </button>
     <span v-if="item.mark === 'failed'" class="row-actions">
       <button type="button" class="row-button" @click="$emit('undo')">Undo</button>

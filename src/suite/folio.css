@@ -598,10 +598,7 @@ button.folio-nav:hover,
 .folio .menu-heading,
 .folio .empty h2,
 .folio .lost-card h2,
-.folio .points h2,
-.folio .list-picker .option-new input,
-.folio .date-field,
-.folio .version dd {
+.folio .points h2 {
   font: 400 14px/20px var(--f2-ui);
 }
 
@@ -615,9 +612,6 @@ button.folio-nav:hover,
 .folio .row-meta,
 .folio .row-mark,
 .folio .menu-sub,
-.folio .detail-foot,
-.folio .version dt,
-.folio .list-picker .here,
 .folio .list-count {
   font: 400 12px/17px var(--f2-ui);
 }
@@ -631,9 +625,7 @@ button.folio-nav:hover,
   color: var(--f2-agent);
 }
 
-.folio .card h3,
 .folio .picker-head,
-.folio .version-label,
 .folio .menu-eyebrow {
   color: var(--f2-faint);
   font: 600 11px/17px var(--f2-ui);
@@ -642,54 +634,26 @@ button.folio-nav:hover,
 }
 
 .folio .menu-text,
-.folio .conflict p,
-.folio .raw p,
-.folio .tabs button,
-.folio .tools button,
 .folio .row-button,
 .folio .offline-line,
 .folio .switch-note,
-.folio .move-note,
-.folio .field-value,
-.folio .field-label {
+.folio .move-note {
   font-family: var(--f2-ui);
   font-size: 13px;
   line-height: 18px;
 }
 
-.folio .title-field {
-  font: 600 20px/28px var(--f2-ui);
-  letter-spacing: -0.2px;
-}
-
-.folio .todo-row.done .row-title,
-.folio .step.done .step-name {
+.folio .todo-row.done .row-title {
   color: var(--f2-faint);
 }
 
 /* Greys from the frame instead of tints of the old ink colour. */
-.folio .card,
-.folio .persona-menu,
-.folio .list-picker,
-.folio .conflict {
+.folio .persona-menu {
   color: var(--f2-text);
 }
 
 .folio .menu-text,
-.folio .menu-sub,
-.folio .field-label,
-.folio .tabs button,
-.folio .tools,
-.folio .detail-foot,
-.folio .raw p,
-.folio .conflict p,
-.folio .version dt,
-.folio .list-picker .here,
-.folio .field-value.unset,
-.folio .clear,
-.folio .delete,
-.folio .field > .icon,
-.folio .list-value .icon {
+.folio .menu-sub {
   color: var(--f2-muted);
 }
 
@@ -697,10 +661,7 @@ button.folio-nav:hover,
   background: var(--f2-line);
 }
 
-.folio button.menu-item:hover,
-.folio .list-picker .option[aria-current='true'],
-.folio .tools button:hover:not(:disabled),
-.folio .clear:hover {
+.folio button.menu-item:hover {
   background: var(--f2-hover);
 }
 
@@ -708,26 +669,11 @@ button.folio-nav:hover,
   white-space: normal;
 }
 
-.folio .persona-menu,
-.folio .list-picker {
+.folio .persona-menu {
   border: 1px solid var(--f2-line);
   box-shadow: 0 12px 32px rgb(15 15 13 / 12%);
 }
 
-.folio .tabs button[aria-selected='true'] {
-  border-color: var(--f2-text);
-  color: var(--f2-text);
-}
-
-.folio .conflict {
-  background: var(--f2-orange-bg);
-}
-
-.folio .version {
-  border: 1px solid var(--f2-line);
-}
-
-.folio .version-label,
 .folio .row-mark {
   color: var(--f2-muted);
 }

@@ -66,11 +66,11 @@ const watching = $prose(() => new Plugin({
       // A middle click and a click with Ctrl or Cmd would open the link in a new tab.
       auxclick: (_, event) => keepLink(event),
     },
-    // "Add a note…" while the note is empty.
+    // "Anything worth knowing" while the note is empty.
     decorations(state) {
       const first = state.doc.firstChild
       if (state.doc.childCount !== 1 || first === null || first.type.name !== 'paragraph' || first.content.size > 0) return null
-      return DecorationSet.create(state.doc, [Decoration.node(0, first.nodeSize, { 'class': 'is-empty', 'data-placeholder': 'Add a note…' })])
+      return DecorationSet.create(state.doc, [Decoration.node(0, first.nodeSize, { 'class': 'is-empty', 'data-placeholder': 'Anything worth knowing' })])
     },
   },
 }))

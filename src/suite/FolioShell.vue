@@ -50,11 +50,13 @@ const props = withDefaults(defineProps<{
   offline?: boolean
   /** How many to-dos are due today or before, where the part knows it. */
   due?: number
+  /** The part has more than its first screen: its own place in the sidebar then goes back there. */
+  startable?: boolean
   /** On a phone: whether the sidebar lies over the main area. */
   phonePane?: 'side' | 'main'
-}>(), { trail: () => [], rawSwitch: false, rawData: false, offline: false, phonePane: 'main' })
+}>(), { trail: () => [], rawSwitch: false, rawData: false, offline: false, startable: false, phonePane: 'main' })
 
-const emit = defineEmits<{ 'raw-data': [value: boolean], 'update:phonePane': [pane: 'side' | 'main'], 'new-page': [] }>()
+const emit = defineEmits<{ 'raw-data': [value: boolean], 'update:phonePane': [pane: 'side' | 'main'], 'new-page': [], 'start': [] }>()
 
 const suite = useSuite()
 /** The pages and the count of due to-dos, in a part that does not read them for itself. */
@@ -106,6 +108,11 @@ async function copyAddress() {
     // The browser refused the clipboard, for example without the permission: say nothing was copied by saying nothing.
     copied.value = false
   }
+}
+/** What a place in the sidebar or the bar of a phone is: a link to another part, or a button back to the start of this one. */
+const placeAs = (id: PartId) => hrefOf(id) !== undefined ? 'a' : props.startable && suite.config.part === id ? 'button' : 'span'
+function toStart(id: PartId) {
+  if (placeAs(id) === 'button') emit('start')
 }
 const hrefOf = (id: PartId) => suite.config.part === id ? undefined : partHref(suite.config, id, suite.persona)
 const places = computed(() => PLACES.map(place => ({ ...place, current: suite.config.part === place.id, href: hrefOf(place.id) })))
@@ -235,12 +242,14 @@ function find(query: string): SwitcherGroup[] {
         <ul class="folio-apps">
           <li v-for="place in places" :key="place.id">
             <component
-              :is="place.href === undefined ? 'span' : 'a'"
+              :is="placeAs(place.id)"
+              :type="placeAs(place.id) === 'button' ? 'button' : undefined"
               class="folio-nav"
               :class="{ current: place.current, unavailable: !place.current && place.href === undefined }"
               :href="place.href"
               :aria-current="place.current ? 'page' : undefined"
               :title="!place.current && place.href === undefined ? `${place.label} does not run here` : undefined"
+              @click="toStart(place.id)"
             >
               <Icon :name="place.icon" />
               <span class="folio-nav-name">{{ place.label }}</span>
@@ -351,7 +360,7 @@ function find(query: string): SwitcherGroup[] {
       <a v-else class="folio-tab folio-tab-new" :href="newPageHref" aria-label="New page">
         <Icon name="plus" :size="22" />
       </a>
-      <component :is="hrefOf('tasks') === undefined ? 'span' : 'a'" class="folio-tab" :class="{ current: suite.config.part === 'tasks' }" :href="hrefOf('tasks')" :aria-current="suite.config.part === 'tasks' ? 'page' : undefined">
+      <component :is="placeAs('tasks')" :type="placeAs('tasks') === 'button' ? 'button' : undefined" class="folio-tab" :class="{ current: suite.config.part === 'tasks' }" :href="hrefOf('tasks')" :aria-current="suite.config.part === 'tasks' ? 'page' : undefined" @click="toStart('tasks')">
         <Icon name="todos" :size="22" />To-dos
       </component>
       <component :is="hrefOf('slides') === undefined ? 'span' : 'a'" class="folio-tab" :class="{ current: suite.config.part === 'slides' }" :href="hrefOf('slides')" :aria-current="suite.config.part === 'slides' ? 'page' : undefined">
