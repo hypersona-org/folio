@@ -1,9 +1,10 @@
 import type { Client } from '@hypersona-org/sdk'
 import type { Synced, SyncOptions } from '@hypersona-org/sdk/sync'
-import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
+import { openFileSync, openSync } from '@/suite/copies'
 import type { Todo } from '@/generated/todo'
 import { todoShape } from '@/generated/todo'
 import type { ClashBases } from './bases'
+import { followNotes, leftWords } from './left'
 import type { Body } from './pages'
 import { documentKind } from './pages'
 import { EARLIER_TODOS, HOME, TASKS_HOME } from './vocab'
@@ -13,10 +14,10 @@ import { EARLIER_TODOS, HOME, TASKS_HOME } from './vocab'
 
 /**
  * The person's pages and their folders. A page whose text changed here and elsewhere stays a clash for Docs to merge;
- * `bases` keeps what both sides started from until then.
+ * `bases` keeps what both sides started from until then. The notes with last words go once those are stored (`left.ts`).
  */
-export function openPages(client: Client, bases: ClashBases, options: Partial<SyncOptions<unknown>> = {}, clashed?: (key: string, base: string) => void): Synced<Body> {
-  return openFileSync(client, documentKind, {
+export function openPages(client: Client, bases: ClashBases, options: Partial<SyncOptions<unknown>> = {}, clashed?: (key: string, base: string) => void, left = leftWords(client.persona)): Synced<Body> {
+  const pages = openFileSync(client, documentKind, {
     container: HOME,
     folders: true,
     ...options,
@@ -27,6 +28,17 @@ export function openPages(client: Client, bases: ClashBases, options: Partial<Sy
       return undefined
     },
   } as SyncOptions<Body>)
+  const stop = followNotes(left, pages)
+  const { close, disconnect } = pages
+  pages.close = () => {
+    stop()
+    close()
+  }
+  pages.disconnect = () => {
+    stop()
+    return disconnect()
+  }
+  return pages
 }
 
 /**

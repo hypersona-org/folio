@@ -276,6 +276,7 @@ function find(query: string): SwitcherGroup[] {
         :persona-name="personaName"
         :lost="suite.lost"
         :offline="offline"
+        :sending="suite.sending"
         :raw-switch="rawSwitch"
         :raw-data="rawData"
         @another="suite.another()"

@@ -717,7 +717,11 @@ function onKey(event: KeyboardEvent) {
 
 const offline = computed(() => store.state.offline)
 const side = useSideList(props.client, { todos: true, ...(props.sync === undefined ? {} : { sync: props.sync }) })
-suite.beforeDisconnect(() => held.owes ? held.finish(opening).then(() => store.flush()) : undefined)
+suite.beforeDisconnect(async () => {
+  flush()
+  await held.finish(opening)
+  await store.flush()
+})
 suite.onDisconnect(() => {
   held.forget()
   return store.forget()

@@ -9,7 +9,7 @@ import type { Config, Persona } from '@/session'
 import { clientIdOf } from '@/session'
 import { HeldDeletes, heldKey } from '@/suite/held'
 import { useSideList } from '@/suite/side'
-import { useSuite } from '@/suite/suite'
+import { STORE_NOW, useSuite } from '@/suite/suite'
 import { Writers } from './writers'
 
 // Folio Tasks: the to-dos of one persona, on the Folio board. It was Ownderlist (THU-436, THU-509).
@@ -53,7 +53,11 @@ notebook.value.opened.then(() => side.start(), (error: unknown) => {
 
 const held = new HeldDeletes(heldKey('tasks', props.persona.id), notebook.value.holder)
 void held.resume(notebook.value.opened)
-suite.beforeDisconnect(() => held.owes ? held.finish(notebook.value.opened).then(() => notebook.value.flush()) : undefined)
+suite.beforeDisconnect(async () => {
+  window.dispatchEvent(new Event(STORE_NOW))
+  await held.finish(notebook.value.opened)
+  await notebook.value.flush()
+})
 suite.onDisconnect(() => {
   forgotten = true
   held.forget()

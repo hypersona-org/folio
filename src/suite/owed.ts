@@ -1,15 +1,18 @@
 import type { Client, Remembered } from '@hypersona-org/sdk'
 import type { SyncOverrides } from '@/memories/memory'
+import { DEVICE_TIME, leftWords } from '@/docs/left'
 import type { Holder } from './held'
 import { HeldDeletes, heldKey } from './held'
 import type { FolioPartId } from './parts'
 
 /** What opens the things of a part that is not on screen, as that part does itself. */
-interface Store {
+export interface Store {
   readonly holder: Holder
   readonly ready: Promise<unknown>
   flush: () => Promise<void>
   close: () => void
+  /** Stores the last words of pages that only a note still has. */
+  putBack?: () => Promise<void>
 }
 
 export interface OwedOptions {
@@ -19,11 +22,11 @@ export interface OwedOptions {
   sync?: SyncOverrides
 }
 
-type Holding = Exclude<FolioPartId, 'home' | 'memories'>
+export type Holding = Exclude<FolioPartId, 'home' | 'memories'>
 const PARTS: readonly Holding[] = ['tasks', 'docs', 'slides']
 
-/** Each part is loaded only when a delete was left there. */
-async function storeOf(part: Holding, client: Client, options: OwedOptions): Promise<Store> {
+/** Each part is loaded only when something was left there. */
+export async function storeOf(part: Holding, client: Client, options: OwedOptions): Promise<Store> {
   const sync = { ...options.sync, live: false, refreshEvery: 0 }
   if (part === 'tasks') {
     const { Notebook } = await import('@/notebook')
@@ -32,8 +35,9 @@ async function storeOf(part: Holding, client: Client, options: OwedOptions): Pro
   }
   if (part === 'docs') {
     const { Library } = await import('@/docs/library')
-    const library = new Library(client, { sync })
-    return { holder: library.holder, ready: library.open(), flush: () => library.flush(), close: () => library.close() }
+    const left = leftWords(client.persona, () => options.remember ?? globalThis.localStorage)
+    const library = new Library(client, { sync, left })
+    return { holder: library.holder, ready: library.open(), flush: () => library.flush(), close: () => library.close(), putBack: () => library.putBack(left) }
   }
   const { Decks } = await import('@/slides/decks')
   const decks = new Decks(client, options.fetch, { sync })
@@ -43,22 +47,25 @@ async function storeOf(part: Holding, client: Client, options: OwedOptions): Pro
 /**
  * The deletes that the other parts of Folio left: the person deleted a page and went to their to-dos while the note
  * with Undo still showed. Each part opens as a page of its own, so the one they left cannot finish it, and the one they
- * are in does.
+ * are in does. So do the last words of a page that only a note has, which Docs puts back itself.
  */
 export class Owed {
   private readonly timers = new Map<Holding, ReturnType<typeof setTimeout>>()
   private readonly open = new Set<() => void>()
   private closed = false
   private finishing?: Promise<unknown>
+  private bringing?: ReturnType<typeof setTimeout>
 
   private readonly client: Client
   private readonly persona: string
+  private readonly part: FolioPartId
   private readonly others: readonly Holding[]
   private readonly options: OwedOptions
 
   constructor(client: Client, persona: string, part: FolioPartId, options: OwedOptions) {
     this.client = client
     this.persona = persona
+    this.part = part
     // Home shows the pages of Docs, and finishes a delete of one itself.
     const own = part === 'home' ? 'docs' : part
     this.others = PARTS.filter(other => other !== own)
@@ -68,6 +75,8 @@ export class Owed {
   /** Finishes each delete once its time for Undo is over: another tab can still offer it. */
   start(): void {
     for (const part of this.others) this.later(part)
+    // A tab that was closed just now can still be giving them to the device.
+    if (this.part !== 'docs') this.bringing = setTimeout(() => void this.putBack(), DEVICE_TIME)
   }
 
   /** Finishes them all now, for a disconnect. Undefined when nothing is left. */
@@ -82,6 +91,7 @@ export class Owed {
     this.closed = true
     this.timers.forEach(timer => clearTimeout(timer))
     this.timers.clear()
+    clearTimeout(this.bringing)
     this.open.forEach(close => close())
     this.open.clear()
   }
@@ -99,6 +109,25 @@ export class Owed {
       // Another tab deleted more meanwhile. What could not be finished now waits for the next visit.
       if ((this.heldIn(part).due ?? 0) > Date.now()) this.later(part)
     }), Math.max(0, due - Date.now())))
+  }
+
+  private async putBack(): Promise<void> {
+    const notes = leftWords(this.persona, () => this.options.remember ?? globalThis.localStorage).all()
+    if (notes.every(([, words]) => words.unsaved)) return
+    try {
+      const store = await storeOf('docs', this.client, this.options)
+      store.ready.catch(() => undefined)
+      if (this.closed) return store.close()
+      this.open.add(store.close)
+      await store.ready
+      if (!this.closed) await store.putBack?.()
+      this.open.delete(store.close)
+      store.close()
+    }
+    catch (error) {
+      // They stay noted: Docs puts them back when the page is opened.
+      console.warn('Folio could not store the last words of a page', error)
+    }
   }
 
   private async settle(part: Holding, all: boolean): Promise<void> {

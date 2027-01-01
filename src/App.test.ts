@@ -12,9 +12,13 @@ import TodoCard from './tasks/TodoCard.vue'
 import { WRITERS_KEY } from './tasks/writers'
 import { basesKey } from './docs/bases'
 import { leftKey } from './docs/left'
+import { openCopies } from './suite/copies'
+import { COPIES, Device } from './suite/device'
 import { UNDO_FOR, heldKey } from './suite/held'
 import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
 import { FOLIO_PURPOSE, folioAccess, memoriesAccess } from './suite/parts'
+
+const PARTS = { tasks: ORIGIN, docs: `${ORIGIN}/docs`, slides: `${ORIGIN}/slides`, chronicle: 'https://chronicle.example' }
 
 let server: Server
 let app: VueWrapper | undefined
@@ -101,6 +105,8 @@ beforeEach(() => {
 afterEach(() => {
   app?.unmount()
   app = undefined
+  // A page that a test forgets to close would answer for the next one.
+  expect(openCopies()).toEqual([])
   window.localStorage.removeItem(`folio-tasks-held:${PERSONA}`)
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -965,9 +971,10 @@ describe('Opening again', () => {
     await until(() => homes().length === 2, 'where the statuses live')
     await board.get('.persona-switch').trigger('click')
     await board.get('.menu-danger').trigger('click')
-    expect(homes()).toEqual([])
+    await until(() => homes().length === 0, 'the addresses gone')
     // What Folio noted to finish the disconnect with goes once every part is cleared.
     await until(() => server.remembered.size === 0, 'nothing remembered')
+    expect(homes()).toEqual([])
   })
 })
 
@@ -1309,10 +1316,11 @@ describe('Losing and ending the connection', () => {
     await server.device.set(kept, '{}')
     await board.get('.persona-switch').trigger('click')
     await board.get('.menu-danger').trigger('click')
-    expect(board.find('.welcome').exists()).toBe(true)
+    await until(() => board.find('.welcome').exists(), 'the page before Connect')
     await until(() => !server.device.values.has(kept), 'the memories gone')
     const again = open()
     await until(() => again.find('.welcome').exists())
+    expect(again.find('button.connect').exists()).toBe(true)
   })
 
   it('finishes the next Connect when a read of the disconnected board is refused after it started (THU-586)', async () => {
@@ -1333,6 +1341,7 @@ describe('Losing and ending the connection', () => {
     await board.get('.menu-danger').trigger('click')
     let sent = ''
     await app!.setProps({ go: (href: string) => sent = href })
+    await until(() => board.find('button.connect').exists(), 'the page before Connect')
     await board.get('button.connect').trigger('click')
     await until(() => sent !== '', 'the trip to Hypersona')
     // The read comes back refused, since the board's connection has ended, while the browser is on its way.
@@ -1946,7 +1955,6 @@ describe('Statuses (v55)', () => {
 })
 
 describe('The suite', () => {
-  const PARTS = { tasks: ORIGIN, docs: `${ORIGIN}/docs`, slides: `${ORIGIN}/slides`, chronicle: 'https://chronicle.example' }
 
   it('names itself after the part and asks for that part’s kinds only', async () => {
     server.config = { issuer: BASE, part: 'tasks', parts: PARTS }
@@ -2100,7 +2108,7 @@ describe('The suite', () => {
     notes.forEach(note => server.remembered.set(note, '{}'))
     await board.get('button.persona-switch').trigger('click')
     await board.get('.menu-danger[role="menuitem"]').trigger('click')
-    expect(board.find('.welcome').exists()).toBe(true)
+    await until(() => board.find('.welcome').exists(), 'the page before Connect')
     expect(notes.filter(note => server.remembered.has(note))).toEqual([])
   })
 
@@ -2111,10 +2119,14 @@ describe('The suite', () => {
       app?.unmount()
       app = undefined
       address(`${ORIGIN}/${part === 'home' ? '' : part}`)
+      const elsewhere = openCopies()
       const page = open()
       await until(() => page.find(`.part-${part} button.persona-switch`).exists(), part)
       // A copy opens a moment after its part does, the statuses after the to-dos.
       await new Promise(resolve => setTimeout(resolve, 100))
+      // A disconnect looks in what is open and opens the rest itself, so both have to name a copy in the same way.
+      const known = COPIES.filter(copy => copy.parts.some(each => each === part)).map(copy => `${copy.iri} ${copy.container}`)
+      expect(known).toEqual(expect.arrayContaining(openCopies().filter(copy => !elsewhere.includes(copy)).map(copy => `${copy.iri} ${copy.container}`)))
     }
     const names = [...new Set(looked.mock.calls.map(([key]) => /^hypersona \[.*?\]/.exec(key)?.[0] ?? '').filter(Boolean))]
     looked.mockRestore()
@@ -2137,7 +2149,7 @@ describe('The suite', () => {
     await until(() => page.find(`.part-${part} button.persona-switch`).exists(), part)
     await page.get('button.persona-switch').trigger('click')
     await page.get('.menu-danger[role="menuitem"]').trigger('click')
-    expect(page.find('.welcome').exists()).toBe(true)
+    await until(() => page.find('.welcome').exists(), 'the page before Connect')
     return page
   }
 
@@ -2162,9 +2174,11 @@ describe('The suite', () => {
     const first = open()
     app = undefined
     await until(() => first.find('.part-docs button.persona-switch').exists(), 'Docs')
+    const noted = vi.spyOn(server.remembered, 'set')
     await disconnectIn('tasks')
-    const newValue = server.remembered.get('folio.device')!
     await until(() => server.remembered.get('folio.device') === undefined, 'everything gone')
+    const newValue = noted.mock.calls.filter(([key]) => key === 'folio.device').at(-1)![1]
+    noted.mockRestore()
     const hear = () => window.dispatchEvent(new StorageEvent('storage', { key: 'folio.device', newValue }))
     return { first, hear }
   }
@@ -2208,6 +2222,7 @@ describe('The suite', () => {
     for (const part of ['home', 'tasks', 'docs', 'slides', 'memories']) server.remembered.set(`folio.recent.${part}`, '[]')
     await disconnectIn('docs')
     await until(() => server.remembered.size === 0, 'nothing remembered')
+    expect(homes()).toEqual([])
   })
 
   it('clears the personas the person worked in before, too', async () => {
@@ -2226,7 +2241,7 @@ describe('The suite', () => {
   it('remembers which personas it opened until a disconnect', async () => {
     server.config = { issuer: BASE, parts: PARTS }
     await connected()
-    expect(JSON.parse(server.remembered.get('folio.device')!)).toEqual({ personas: [PERSONA] })
+    expect(JSON.parse(server.remembered.get('folio.device')!)).toEqual({ personas: [PERSONA], names: { [PERSONA]: 'Personal' } })
     server.remembered.set('folio.device', 'not json')
     await disconnectIn('tasks')
     await until(() => server.remembered.get('folio.device') === undefined, 'forgotten')
@@ -2261,7 +2276,7 @@ describe('The suite', () => {
     await until(() => docs.find('.part-docs button.persona-switch').exists(), 'Docs')
     await docs.get('button.persona-switch').trigger('click')
     await docs.get('.menu-danger[role="menuitem"]').trigger('click')
-    expect(docs.find('.welcome').exists()).toBe(true)
+    await until(() => docs.find('.welcome').exists(), 'the page before Connect')
     expect(server.remembered.has(WRITERS_KEY)).toBe(false)
   })
 
@@ -2270,5 +2285,196 @@ describe('The suite', () => {
     const welcome = open()
     await until(() => welcome.find('.welcome').exists())
     expect(welcome.get('a.so-sibling').attributes('href')).toBe('https://chronicle.example/')
+  })
+})
+
+describe('What is not sent yet before a disconnect (HYP-442)', () => {
+  /** The dialog is rendered beside the app. */
+  const dialog = () => document.body.querySelector<HTMLElement>('.unsent')
+  const button = (label: string) => [...dialog()!.querySelectorAll('button')].find(each => each.textContent!.trim() === label)!
+  const lines = () => [...dialog()!.querySelectorAll('li')].map(each => each.textContent!.trim())
+  const asked = () => until(() => dialog() !== null, 'the question')
+  const network = (online: boolean) => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+    server.network.online = online
+    window.dispatchEvent(new Event(online ? 'online' : 'offline'))
+  }
+  const stored = (name: string) => [...server.op.storage.resources.values()].some(each => each.kind === 'data' && each.body.includes(name))
+  const nothingHere = () => until(() => server.outbox.values.size === 0 && server.device.values.size === 0 && !server.remembered.has('folio.device'), 'nothing on this device')
+
+  async function pressDisconnect(page: VueWrapper) {
+    if (!page.find('.menu-danger[role="menuitem"]').exists()) await page.get('button.persona-switch').trigger('click')
+    await page.get('.menu-danger[role="menuitem"]').trigger('click')
+  }
+
+  /** A to-do added without a network, in Tasks or before the person went to another part. */
+  async function waiting(part = 'tasks'): Promise<VueWrapper> {
+    server.config = { issuer: BASE, parts: PARTS }
+    const board = await connected()
+    network(false)
+    await add(board, 'Buy bread')
+    await until(() => server.outbox.values.size > 0, 'the change on this device')
+    if (part === 'tasks') return board
+    board.unmount()
+    app = undefined
+    address(`${ORIGIN}/${part}`)
+    const page = open()
+    await until(() => page.find('button.persona-switch').exists(), part)
+    return page
+  }
+
+  it.each(['tasks', 'docs', 'slides', 'memories', ''])('asks in every part, and changes nothing when Folio stays connected: /%s', async (part) => {
+    const page = await waiting(part)
+    await pressDisconnect(page)
+    await asked()
+    expect(dialog()!.textContent).toContain('1 change isn’t sent yet')
+    expect(dialog()!.textContent).toContain('You are offline, so Folio can’t send it.')
+    expect(lines()).toEqual(['Buy breadNew to-do'])
+    button('Keep Folio connected').click()
+    await until(() => dialog() === null, 'the question gone')
+    expect(page.find('.welcome').exists()).toBe(false)
+    expect(server.outbox.values.size).toBeGreaterThan(0)
+    network(true)
+    server.network.notifyOnline()
+  })
+
+  it('leaves nothing on this device when the person disconnects anyway', async () => {
+    const page = await waiting('memories')
+    await pressDisconnect(page)
+    await asked()
+    button('Disconnect and lose it').click()
+    await until(() => page.find('.welcome').exists(), 'the page before Connect')
+    expect(dialog()).toBeNull()
+    await nothingHere()
+    expect(stored('Buy bread')).toBe(false)
+  })
+
+  it('sends and disconnects by itself when the network comes back while it asks', async () => {
+    const page = await waiting('memories')
+    await pressDisconnect(page)
+    await asked()
+    network(true)
+    await until(() => page.find('.welcome').exists(), 'the page before Connect')
+    expect(stored('Buy bread')).toBe(true)
+    await nothingHere()
+  })
+
+  /** Holds every write until `release` is called, as a slow line does. */
+  function slow() {
+    let release!: () => void
+    const gate = new Promise<void>(resolve => release = resolve)
+    server.hold = (url, init) => ['POST', 'PUT', 'PATCH'].includes(init?.method ?? 'GET') && url.startsWith(`${BASE}/p/`) ? gate : undefined
+    return release
+  }
+
+  it.each([
+    ['Keep Folio connected', () => button('Keep Folio connected').click()],
+    ['Esc', () => dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))],
+  ])('stays connected when the person chooses so while it still sends: %s', async (_, keep) => {
+    const page = await waiting()
+    await pressDisconnect(page)
+    await asked()
+    const release = slow()
+    network(true)
+    server.network.notifyOnline()
+    await until(() => dialog()!.querySelector('.sending') !== null, 'sending again')
+    keep()
+    await until(() => dialog() === null, 'the question gone')
+    release()
+    await vi.waitFor(() => expect(stored('Buy bread')).toBe(true), { timeout: 5000 })
+    await new Promise(resolve => setTimeout(resolve, 3200))
+    expect(page.find('.welcome').exists()).toBe(false)
+    expect(dialog()).toBeNull()
+    // The next press counts again.
+    await pressDisconnect(page)
+    await until(() => page.find('.welcome').exists(), 'the page before Connect')
+  }, 15_000)
+
+  it('goes on sending on a slow line, and disconnects by itself once all is stored', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    const board = await connected()
+    const release = slow()
+    await add(board, 'Buy bread')
+    await pressDisconnect(board)
+    await vi.waitFor(() => expect(dialog()).not.toBeNull(), { timeout: 5000 })
+    expect(dialog()!.textContent).toContain('Folio could not send it just now.')
+    release()
+    await vi.waitFor(() => expect(board.find('.welcome').exists()).toBe(true), { timeout: 5000 })
+    expect(stored('Buy bread')).toBe(true)
+    expect(dialog()).toBeNull()
+  }, 15_000)
+
+  it('does not go on trying for words that only Docs can offer', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    const board = await connected()
+    server.remembered.set(leftKey(PERSONA), JSON.stringify({ 'a-page-of-this-device': { from: [''], mine: '# Shopping\n\nRope' } }))
+    await pressDisconnect(board)
+    await asked()
+    expect(lines()).toEqual(['ShoppingNew page'])
+    const looked = vi.spyOn(Device.prototype, 'unsent')
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    expect(looked).not.toHaveBeenCalled()
+  })
+
+  it('sends a change of a closed part without a question', async () => {
+    const page = await waiting('memories')
+    network(true)
+    await pressDisconnect(page)
+    await until(() => page.find('.welcome').exists(), 'the page before Connect')
+    expect(dialog()).toBeNull()
+    expect(stored('Buy bread')).toBe(true)
+  })
+
+  it('still lets the person disconnect when it cannot look for what is not sent', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    server.config = { issuer: BASE, parts: PARTS }
+    const board = await connected()
+    vi.spyOn(Device.prototype, 'unsent').mockRejectedValue(new Error('broken'))
+    await pressDisconnect(board)
+    await asked()
+    button('Disconnect').click()
+    await until(() => board.find('.welcome').exists(), 'the page before Connect')
+    await nothingHere()
+    expect(dialog()).toBeNull()
+  })
+
+  it('counts what Hypersona did not take', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    const board = await connected()
+    server.refuseWrites = 403
+    await add(board, 'Buy bread')
+    await pressDisconnect(board)
+    await asked()
+    expect(dialog()!.textContent).toContain('Folio tried to send it, but Hypersona did not take it.')
+    expect(lines()).toEqual(['Buy breadNew to-do'])
+  })
+
+  it('offers the other persona when the change was made there', async () => {
+    const page = await waiting('memories')
+    page.unmount()
+    app = undefined
+    network(true)
+    // The person went on in another persona before the first one could send.
+    server.pick('persona-work', 'Work')
+    await server.store.removeItem([...(server as unknown as { kept: Map<string, string> }).kept.keys()][0]!)
+    let sent = ''
+    address(`${ORIGIN}/memories`)
+    const welcome = open(0, href => sent = href)
+    await until(() => welcome.find('button.connect').exists(), 'the page before Connect')
+    await welcome.get('button.connect').trigger('click')
+    await until(() => sent !== '', 'the trip to Hypersona')
+    address(server.op.authorize(sent))
+    sent = ''
+    const work = open(0, href => sent = href)
+    await until(() => work.find('button.persona-switch').exists(), 'Folio in Work')
+    await pressDisconnect(work)
+    await asked()
+    expect(dialog()!.textContent).toContain('1 change waits in another persona')
+    expect(dialog()!.textContent).toContain('You made it in Personal. Switch to Personal and Folio sends it.')
+    button('Switch to Personal').click()
+    await until(() => sent !== '', 'the trip to Hypersona')
+    const pushed = server.op.pushed.get(new URL(sent).searchParams.get('request_uri')!)!
+    expect(pushed.get('login_hint')).toBe(`${BASE}/p/${PERSONA}/storage`)
+    expect(server.outbox.values.size).toBeGreaterThan(0)
   })
 })

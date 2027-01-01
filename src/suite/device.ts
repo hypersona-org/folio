@@ -1,10 +1,11 @@
 import type { Client, FileKind, Remembered, ShapeBinding } from '@hypersona-org/sdk'
 import { createClient } from '@hypersona-org/sdk'
+import type { OnlineDetector } from '@tanstack/offline-transactions'
 import type { SyncOptions, Synced } from '@hypersona-org/sdk/sync'
 import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
 import { DECK, HOME as DOCS_HOME, PAGE } from '@/docs/vocab'
 import { basesKey } from '@/docs/bases'
-import { leftKey } from '@/docs/left'
+import { leftKey, leftWords } from '@/docs/left'
 import { personShape } from '@/generated/person'
 import { statusShape } from '@/generated/status'
 import { suggestionShape } from '@/generated/suggestion'
@@ -17,6 +18,8 @@ import { heldKey } from './held'
 import type { FolioPartId } from './parts'
 import { FOLIO_PARTS } from './parts'
 import { recentKey } from './switcher'
+import type { Unsent } from './unsent'
+import { unsentIn, unsentWords } from './unsent'
 
 /**
  * What the parts of Folio keep on this device, so a disconnect in one of them clears them all. A part is loaded only
@@ -24,33 +27,46 @@ import { recentKey } from './switcher'
  */
 interface Copy {
   parts: readonly FolioPartId[]
-  open: (client: Client, options: SyncOverrides) => Pick<Synced<unknown>, 'ready' | 'disconnect'>
+  iri: string
+  container?: string
+  open: (client: Client, options: SyncOverrides) => Synced<unknown>
 }
 
-const things = (shape: unknown, container?: string): Copy['open'] => (client, options) =>
-  openSync(client, shape as ShapeBinding<unknown>, { ...options, ...(container === undefined ? { anywhere: true } : { container }) } as SyncOptions<unknown>)
+const things = <T>(shape: ShapeBinding<T>, container?: string): Omit<Copy, 'parts'> => ({
+  iri: shape.iri,
+  ...(container === undefined ? {} : { container }),
+  open: (client, options) =>
+    openSync(client, shape as unknown as ShapeBinding<unknown>, { ...options, ...(container === undefined ? { anywhere: true } : { container }) } as SyncOptions<unknown>),
+})
 
 /** Only what names the copy: the parts that show these files have their details, in chunks of their own. */
-const files = (iri: string, name: string, container?: string): Copy['open'] => (client, options) =>
-  openFileSync(client, { iri, name, mediaType: 'text/markdown' } as FileKind<unknown>, { ...options, ...(container === undefined ? { anywhere: true } : { container }) } as SyncOptions<never>)
+const files = (iri: string, name: string, container?: string): Omit<Copy, 'parts'> => ({
+  iri,
+  ...(container === undefined ? {} : { container }),
+  open: (client, options) =>
+    openFileSync(client, { iri, name, mediaType: 'text/markdown' } as FileKind<unknown>, { ...options, ...(container === undefined ? { anywhere: true } : { container }) } as SyncOptions<never>) as Synced<unknown>,
+})
 
 /**
  * Every copy, by its kind and the folder it is opened with. A part that keeps one more adds it here: App.test.ts opens
  * every part, looks which copies there are, and wants all of them gone after a disconnect.
  */
 export const COPIES: readonly Copy[] = [
-  { parts: ['home', 'tasks', 'docs', 'slides', 'memories'], open: things(todoShape, TASKS_HOME) },
-  { parts: ['tasks'], open: things(statusShape, STATUSES) },
-  { parts: ['home', 'tasks', 'docs', 'slides', 'memories'], open: files(PAGE, 'Document', DOCS_HOME) },
-  { parts: ['home', 'docs', 'slides'], open: things(suggestionShape) },
-  { parts: ['home', 'docs'], open: things(personShape) },
-  { parts: ['home', 'tasks', 'docs', 'memories'], open: files(DECK, 'Deck') },
-  { parts: ['slides'], open: files(DECK, 'Deck', DECK_FOLDER) },
-  { parts: ['memories'], open: files(memoryFile.iri, memoryFile.name, MEMORIES_HOME) },
+  { parts: ['home', 'tasks', 'docs', 'slides', 'memories'], ...things(todoShape, TASKS_HOME) },
+  { parts: ['tasks'], ...things(statusShape, STATUSES) },
+  { parts: ['home', 'tasks', 'docs', 'slides', 'memories'], ...files(PAGE, 'Document', DOCS_HOME) },
+  { parts: ['home', 'docs', 'slides'], ...things(suggestionShape) },
+  { parts: ['home', 'docs'], ...things(personShape) },
+  { parts: ['home', 'tasks', 'docs', 'memories'], ...files(DECK, 'Deck') },
+  { parts: ['slides'], ...files(DECK, 'Deck', DECK_FOLDER) },
+  { parts: ['memories'], ...files(memoryFile.iri, memoryFile.name, MEMORIES_HOME) },
 ]
 
 /** A client that asks Hypersona nothing: the connection is over. */
 const closedClient = (base: string, persona: string) => createClient({ base, persona, fetch: () => Promise.reject(new TypeError('Disconnected')) })
+
+/** Keeps a copy that is only looked at from sending anything. */
+const OFFLINE: OnlineDetector = { subscribe: () => () => undefined, notifyOnline: () => undefined, isOnline: () => false, dispose: () => undefined }
 
 /** Forgets where the to-dos and their statuses live, which Tasks keeps so that it opens quicker. */
 async function forgetHomes(base: string, persona: string, remember: Remembered): Promise<void> {
@@ -76,6 +92,8 @@ const DEVICE_KEY = 'folio.device'
 /** The personas Folio opened on this device since the last disconnect, and whether one is still under way. */
 interface Kept {
   personas: string[]
+  /** What each persona is called, as far as Hypersona said. */
+  names?: Record<string, string>
   leaving?: boolean
 }
 
@@ -88,7 +106,8 @@ function parsed(text: string | null | undefined): Kept {
   try {
     const kept = JSON.parse(text ?? '{}') as Partial<Kept> | null
     const personas = Array.isArray(kept?.personas) ? kept.personas.filter(id => typeof id === 'string') : []
-    return { personas, ...(kept?.leaving === true ? { leaving: true } : {}) }
+    const names = Object.entries(kept?.names ?? {}).filter(([, name]) => typeof name === 'string')
+    return { personas, ...(names.length === 0 ? {} : { names: Object.fromEntries(names) }), ...(kept?.leaving === true ? { leaving: true } : {}) }
   }
   catch {
     return { personas: [] }
@@ -105,9 +124,43 @@ export class Device {
   }
 
   /** Notes that Folio opens this persona here: the person can switch to another one and disconnect there. */
-  opened(persona: string): void {
-    const { personas } = this.read()
-    if (!personas.includes(persona)) this.write({ personas: [...personas, persona] })
+  opened(persona: string, name?: string): void {
+    const { personas, names } = this.read()
+    if (personas.includes(persona) && names?.[persona] === name) return
+    this.write({ personas: [...new Set([...personas, persona])], names: { ...names, ...(name === undefined ? {} : { [persona]: name }) } })
+  }
+
+  /** What a persona that Folio opened here is called. */
+  nameOf(persona: string): string | undefined {
+    return this.read().names?.[persona]
+  }
+
+  /**
+   * What is not sent yet on this device in copies that no page has open: of any part, of every persona Folio opened
+   * here, and what a closed tab left. The SDK gives each open copy an outbox of its own, so this looks through a new
+   * one, also where this page has a copy open: that one hears of a closed tab ten seconds later. The last words of a page
+   * that only a note has count too. Nothing is sent.
+   */
+  async unsent(base: string, persona: string): Promise<Unsent[]> {
+    const personas = [...new Set([...this.read().personas, persona])]
+    const found = await Promise.all(personas.flatMap(id => COPIES.map(copy => this.unsentOf(copy, base, id))))
+    return found.flat()
+  }
+
+  private async unsentOf(copy: Copy, base: string, persona: string): Promise<Unsent[]> {
+    const synced = copy.open(closedClient(base, persona), { ...this.options, onlineDetector: OFFLINE, live: false, refreshEvery: 0, broadcast: false })
+    try {
+      // Without a copy on this device it asks Hypersona, which this client does not do. What waits is read by then.
+      const read = await synced.ready.then(() => true, () => false)
+      const waiting = unsentIn(copy.iri, persona, synced)
+      const { remember } = this
+      if (copy.iri !== PAGE || remember === undefined) return waiting
+      const named = new Set(waiting.map(each => each.id))
+      return [...waiting, ...unsentWords(persona, synced, leftWords(persona, () => remember).all(), read).filter(each => !named.has(each.id))]
+    }
+    finally {
+      synced.close()
+    }
   }
 
   /**

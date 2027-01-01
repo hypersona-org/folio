@@ -2,7 +2,7 @@
 import { Switch } from '@/components/ui/switch'
 
 // `rawSwitch` shows the raw data switch, for a part that has one.
-defineProps<{ appName: string, personaName: string, lost: boolean, rawSwitch: boolean, rawData: boolean }>()
+defineProps<{ appName: string, personaName: string, lost: boolean, sending?: boolean, rawSwitch: boolean, rawData: boolean }>()
 defineEmits<{ 'close': [], 'another': [], 'manage': [], 'raw-data': [value: boolean], 'disconnect': [] }>()
 </script>
 
@@ -49,7 +49,10 @@ defineEmits<{ 'close': [], 'another': [], 'manage': [], 'raw-data': [value: bool
       <Switch as="span" :model-value="rawData" aria-hidden="true" tabindex="-1" class="pointer-events-none" />
     </button>
     <hr>
-    <button type="button" class="menu-item menu-danger" role="menuitem" @click="$emit('disconnect')">
+    <p v-if="sending" class="menu-item sending" role="status">
+      <span class="sending-spin" aria-hidden="true" />Sending your last changes…
+    </p>
+    <button v-else type="button" class="menu-item menu-danger" role="menuitem" @click="$emit('disconnect')">
       <span class="menu-title">Disconnect {{ appName }}</span>
     </button>
   </div>

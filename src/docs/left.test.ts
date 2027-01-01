@@ -164,6 +164,19 @@ describe('the last words of a page', { timeout: 20_000 }, () => {
     again.close()
   })
 
+  it('are stored a little later when the person opens another page, and not put in twice when they open theirs', async () => {
+    const { server, plan, other } = start()
+    const mine = TEXT.replace('string', 'string and canes')
+    window.localStorage.setItem(leftKey(PERSONA), JSON.stringify({ [plan]: { from: [TEXT], mine } }))
+    const tab = await Tab.open(server, other)
+    expect(server.body(plan)).not.toContain('canes')
+    await vi.waitFor(() => expect(server.body(plan)).toContain('string and canes'), { timeout: 4000 })
+    await vi.waitFor(() => expect(notes()).toEqual([]))
+    await tab.goTo('Garden plan')
+    expect(tab.text()).toBe(mine)
+    expect(tab.note()).toBeUndefined()
+  })
+
   it('are not offered with what another app wrote while the person typed on', async () => {
     const { server, plan } = start()
     const first = await Tab.open(server, plan)

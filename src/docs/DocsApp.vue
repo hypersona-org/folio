@@ -40,12 +40,12 @@ import { NO_TITLE } from './details'
 import type { Page } from './pages'
 import { blankPage, isBlank, newPageHash, newPageIn } from './pages'
 import type { Words } from './left'
-import { leftWords } from './left'
+import { DEVICE_TIME, leftWords } from './left'
 import type { Merged, Offer } from './merge'
-import { hasWords, joined, merge, unseen, withOthers } from './merge'
+import { joined, merge, unseen, withOthers } from './merge'
 import { HOME, IMAGE } from './vocab'
 import type { Suggestion } from './suggestions'
-import { lineChanges, lineTodos, linkedLine } from './todolines'
+import { lineTodos, linkedLine } from './todolines'
 import './docs.css'
 
 const props = defineProps<{
@@ -84,7 +84,10 @@ const things = computed<Things>(() => ({
 const left = leftWords(props.persona.id)
 /** A deleted page waits here while the note offers Undo. */
 const held = new HeldDeletes(heldKey('docs', props.persona.id), library.holder)
-suite.beforeDisconnect(() => held.owes ? held.finish(opening).then(() => library.flush()) : undefined)
+suite.beforeDisconnect(async () => {
+  await held.finish(opening)
+  await storeAll()
+})
 /** Resolves once the pages are there. */
 let opening: Promise<void> = Promise.resolve()
 suite.onDisconnect(() => {
@@ -134,7 +137,7 @@ const mentioned = computed(() => [
 ])
 /** True for a link to a to-do in the person's Hypersona: an address in the service that is no person they keep. */
 function isTodo(href: string): boolean {
-  return href.startsWith(`${props.client.base}/`) && !state.people.some(p => p.id === href)
+  return library.isTodo(href)
 }
 /** The to-dos that have a line in the open page (round v56). They show there, not again after the page. */
 const lineIds = ref<string[]>([])
@@ -388,8 +391,8 @@ function saveNow() {
   }
 }
 
-/** How long the device may need to keep a change, in ms: well over what it took in a browser, some 200. */
-const KEPT_AFTER = 2000
+/** How long the device may need to keep a change, in ms. */
+const KEPT_AFTER = DEVICE_TIME
 /**
  * The texts of the open page handed over last, oldest first: the first one is surely kept, the ones after it may not be
  * yet. What another app stored meanwhile is not the person's: once it came in (`bringIn`), the next change starts from it.
@@ -440,25 +443,6 @@ const pageLeft = (name: string) => state.pages.find(p => p.resource === name || 
 const noteOf = (p: Page) => left.all().find(([name]) => pageLeft(name)?.key === p.key)
 
 /**
- * Drops the notes of pages that have their words. `first`: this is the device's own copy as it was, before anything
- * newer is read. Words it has whose save still waits can be refused, so that note stays until they are stored. Later
- * only what is stored counts, also what another tab stored.
- */
-function dropKept(first: boolean) {
-  for (const [name, words] of left.all()) {
-    const p = pageLeft(name)
-    if (p === undefined) continue
-    const status = library.status(p)
-    if (words.unsaved) {
-      if (status === 'saved') left.drop(name)
-    }
-    else if ((first || status === 'saved') && hasWords(library.read(p).markdown, words.from, words.mine)) {
-      if (status === 'saved') left.drop(name)
-      else left.leave(name, { ...words, unsaved: true })
-    }
-  }
-}
-/**
  * The device has had the time to keep the words that were put back, so their note goes, unless their save can still be
  * refused, or was: then it stays until they are stored, with what the page says by now when it is still open.
  */
@@ -472,9 +456,6 @@ function deviceHas(name: string) {
   left.leave(name, { ...words, unsaved: true })
   if (opened.value?.page.key === p.key) leaveUnsaved()
 }
-watch(() => state.pages, () => { if (state.loaded) dropKept(false) })
-// Another tab was closed and left a note, while this one may have its words already.
-useEventListener(window, 'storage', () => { if (state.loaded) dropKept(false) })
 
 /** The notes of pages that are no longer there, once all pages were read, go too: they hold a page's text. */
 async function dropGone() {
@@ -487,6 +468,8 @@ async function dropGone() {
 /** The pages whose words were put back, by key, with the name of the note, which stays until they are saved. */
 const putBack = new Map<string, string>()
 let dropping: ReturnType<typeof setTimeout> | undefined
+/** The words of pages that the person does not open are stored a little later. */
+let bringing: ReturnType<typeof setTimeout> | undefined
 
 /**
  * Puts back the words that were typed just before the page was left. Where the page changed since, it stays as it is
@@ -692,14 +675,7 @@ function forgetRemoved() {
 function reconcile(p: Page, markdown: string) {
   const before = reconciled ?? markdown
   lineIds.value = lineTodos(markdown, isTodo)
-  const changes = lineChanges(before, markdown, isTodo)
-  for (const line of changes.changed) {
-    library.renameTodo(line.iri, line.text)
-    library.setTodoDone(line.iri, line.checked)
-  }
-  for (const iri of changes.added) library.linkTodo(p, iri, true)
-  for (const line of changes.removed) {
-    library.linkTodo(p, line.iri, false)
+  for (const line of library.followLines(p, before, markdown)) {
     showToast({ text: `Removed “${line.text}” from this page. It stays in Folio Tasks.`, action: 'Undo', run: () => editor.value?.undo() })
   }
 }
@@ -1242,10 +1218,11 @@ onMounted(async () => {
     startPage(state.home, asked)
   }
   try {
-    opening = library.open(() => dropKept(true))
+    opening = library.open()
     void held.resume(opening)
     await opening
     void dropGone().catch(() => undefined)
+    bringing = setTimeout(() => void library.putBack(left, p => p.key === page.value?.key || putBack.has(p.key)).catch(() => undefined), DEVICE_TIME)
     const wanted = decodeURIComponent(window.location.hash.slice(1))
     const linked = pageLeft(wanted)
     const first = linked ?? loose.value[0] ?? state.pages[0]
@@ -1270,6 +1247,7 @@ onBeforeUnmount(() => {
   leaveUnsaved()
   goingTo = undefined
   clearTimeout(dropping)
+  clearTimeout(bringing)
   clearTimeout(toastTimer)
   held.close()
   library.close()

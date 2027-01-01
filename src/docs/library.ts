@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 import type { Client } from '@hypersona-org/sdk'
 import { LwsError } from '@hypersona-org/sdk'
 import type { Folder as SyncedFolder, Row, Synced, SyncOptions, SyncStatus } from '@hypersona-org/sdk/sync'
-import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
+import { openFileSync, openSync, sendOpen } from '@/suite/copies'
 import type { Person as StoredPerson } from '@/generated/person'
 import { personShape } from '@/generated/person'
 import type { Suggestion as StoredSuggestion } from '@/generated/suggestion'
@@ -14,12 +14,16 @@ import type { ClashBases } from './bases'
 import { clashBases } from './bases'
 import type { LinkedDeck, LinkedTodo, TaskList } from './links'
 import { linkedTodos, toggled, withDeck } from './links'
+import type { LeftWords } from './left'
+import { onlyInNote } from './left'
 import { markdownOf, withFront } from './frontmatter'
 import { openPages, openTodos } from './open'
 import type { Body, DeckBody, Folder, Page, PageFields } from './pages'
 import { HOME_KEY, deckKind, foldersOf, frontOf, linkedDecks, pageOf } from './pages'
 import { wordsOf } from '@/slides/deck'
 import type { Reply, Suggestion } from './suggestions'
+import type { LineChanges } from './todolines'
+import { lineChanges } from './todolines'
 
 /** A person from the people package, as a mention shows them. */
 export interface Person {
@@ -65,9 +69,14 @@ interface State {
 /** Thrown when the server no longer accepts the app's token. */
 export class LostAccess extends Error {}
 
+/** Two copies that write one page at the same time clash, so one puts words back at a time, whichever part asked. */
+let turn: Promise<unknown> = Promise.resolve()
+
 export interface LibraryOptions {
   /** Called when the server no longer accepts the app's token. Changes wait on this device until it connects again. */
   onLost?: () => void
+  /** The notes with the last words of pages, where the browser's local storage does not have them. */
+  left?: LeftWords
   /** Replaces where the device copies and the outbox are kept, for tests. */
   sync?: Pick<SyncOptions<unknown>, 'store' | 'outbox' | 'leaderElection' | 'onlineDetector' | 'refreshEvery' | 'broadcast' | 'live'>
 }
@@ -80,6 +89,7 @@ export interface LibraryOptions {
  */
 export class Library {
   readonly state: State = reactive({ home: HOME_KEY, folders: [], pages: [], people: [], suggestions: [], todos: [], lists: [], decks: [], linksRead: false, saves: {}, offline: false, loaded: false })
+  private readonly base: string
   private readonly pages: Synced<Body>
   private readonly suggestions: Synced<StoredSuggestion>
   private readonly people: Synced<StoredPerson>
@@ -102,17 +112,23 @@ export class Library {
   private readonly bases: ClashBases
   /** The pages a held delete leaves out, by address or by key. */
   private readonly hidden = new Set<string>()
+  private readonly persona: string
+  private closed = false
+  private end: () => void = () => undefined
+  private readonly closing = new Promise<void>((resolve) => { this.end = resolve })
   /** The file each page was last written as on this device. */
   private readonly written = new Map<string, string>()
 
   constructor(client: Client, options: LibraryOptions = {}) {
     const shared = { onAuthRequired: () => options.onLost?.(), ...options.sync }
+    this.base = client.base
+    this.persona = client.persona
     this.bases = clashBases(client.persona)
     // Notes what both sides started from and leaves the question open: the page merges the two (THU-1434). Of several
     // changes of one page, the first started from the oldest text, which is what the other app had too.
     this.pages = openPages(client, this.bases, shared, (key, base) => {
       if (!this.grewFrom.has(key)) this.grewFrom.set(key, base)
-    })
+    }, options.left)
     this.suggestions = openSync(client, suggestionShape, { anywhere: true, ...shared } as SyncOptions<StoredSuggestion>)
     this.people = openSync(client, personShape, { anywhere: true, ...shared } as SyncOptions<StoredPerson>)
     // A to-do line the person types in a page is added to the Inbox, directly in the folder of the to-dos (round v56).
@@ -141,18 +157,14 @@ export class Library {
 
   /**
    * Waits until the pages, people and suggestions can be shown: from this device, or else from the server. The to-dos
-   * and decks pages link to fill in afterwards (`linksRead`). `kept` is called as soon as the pages are there: as this
-   * device kept them, when it did, before anything newer is read.
+   * and decks pages link to fill in afterwards (`linksRead`).
    */
-  async open(kept?: () => void): Promise<void> {
+  async open(): Promise<void> {
     // The linked reads get their handlers first: when a required read fails, for example because the person left the
     // page while it loaded, their failures are not left unhandled (iPhone Safari reports those as page errors).
     const links = Promise.all(this.linked().map(synced => optional(synced.ready).catch(() => undefined)))
     try {
-      await Promise.all([this.pages.ready.then(() => {
-        this.rebuild()
-        kept?.()
-      }), ...this.required().map(synced => synced.ready)])
+      await Promise.all([this.pages.ready.then(() => this.rebuild()), ...this.required().map(synced => synced.ready)])
     }
     catch (error) {
       throw error instanceof LwsError && error.status === 401 ? new LostAccess('The connection to Hypersona has ended') : error
@@ -262,6 +274,58 @@ export class Library {
   save(page: Page, markdown: string): void {
     const row = this.row(page)
     this.write(page, { body: withFront(row?.data.body ?? '', frontOf(row), markdown) })
+  }
+
+  /** True for a link to a to-do in the person's Hypersona: an address in the service that is no person they keep. */
+  isTodo(href: string): boolean {
+    return href.startsWith(`${this.base}/`) && !this.state.people.some(p => p.id === href)
+  }
+
+  /** Brings the ticks and names of the to-do lines in a page's text to the to-dos. Answers the lines that went. */
+  followLines(page: Page, before: string, after: string): LineChanges['removed'] {
+    const changes = lineChanges(before, after, href => this.isTodo(href))
+    for (const line of changes.changed) {
+      this.renameTodo(line.iri, line.text)
+      this.setTodoDone(line.iri, line.checked)
+    }
+    for (const iri of changes.added) this.linkTodo(page, iri, true)
+    for (const line of changes.removed) this.linkTodo(page, line.iri, false)
+    return changes.removed
+  }
+
+  /**
+   * Stores the words that only a note still has, without the page being open. A page that changed since keeps its note:
+   * Docs offers those words when the page is opened. `skip`: the page that is open gets its words from its editor.
+   */
+  putBack(left: LeftWords, skip: (page: Page) => boolean = () => false): Promise<void> {
+    // A copy that closes does not hear any more what became of its changes, and keeps nobody waiting.
+    const mine = turn.then(() => Promise.race([this.closing, this.putBackNow(left, skip)]))
+    turn = mine.catch(() => undefined)
+    return mine
+  }
+
+  private async putBackNow(left: LeftWords, skip: (page: Page) => boolean): Promise<void> {
+    const waits = () => left.all().some(([, words]) => words.unsaved !== true)
+    if (this.closed || !waits()) return
+    // What waits goes first, and the page is read again: the words may be stored by now, which ends their note, and they
+    // may have been taken out elsewhere since.
+    await sendOpen(this.persona)
+    if (this.closed || !waits()) return
+    await this.pages.refresh().catch(() => undefined)
+    // Ticks in the words go to the to-dos as well.
+    await optional(this.todos.ready)
+    if (this.closed) return
+    for (const [name, words] of left.all()) {
+      const row = rowNamed(this.pages, name)
+      if (row === undefined || ['failed', 'conflict'].includes(this.pages.status(row.key))) continue
+      const page = this.pageOf(row as Row<Body>)
+      const now = this.read(page).markdown
+      if (skip(page) || !onlyInNote(words, now) || !words.from.includes(now)) continue
+      this.followLines(page, now, words.mine)
+      this.save(page, words.mine)
+    }
+    // The notes go as their words are stored (`followNotes`).
+    await this.flush()
   }
 
   /** Changes page fields in the metadata and in the file's front matter at once. */
@@ -444,6 +508,8 @@ export class Library {
   }
 
   close(): void {
+    this.closed = true
+    this.end()
     this.stops.splice(0).forEach(stop => stop())
     this.all().forEach(synced => synced.close())
   }

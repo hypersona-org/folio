@@ -91,7 +91,7 @@
   align-items: center;
   gap: 9px;
   color: var(--f2-text);
-  font: 800 25px/30px var(--f2-display);
+  font: 800 25px/30px var(--f2-display-font);
   letter-spacing: -0.05em;
 }
 
@@ -418,7 +418,7 @@ button.folio-nav:hover,
 }
 
 .not-yet h1 {
-  font: 800 44px/56px var(--f2-display);
+  font: 800 44px/56px var(--f2-display-font);
   letter-spacing: -1.5px;
 }
 
@@ -964,3 +964,193 @@ button.folio-nav:hover,
   text-align: left;
 }
 
+
+/* What a disconnect would lose (round v327, 1561:2). It opens outside the app, as Find does. */
+
+.sending {
+  display: flex;
+  flex-direction: row;
+  gap: 9px;
+  align-items: center;
+  margin: 0;
+  color: #5f5e5a;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.sending-spin {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #e3e2df;
+  border-top-color: #5b4fe0;
+  border-radius: 50%;
+  animation: sending-turn 0.9s linear infinite;
+}
+
+@keyframes sending-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.unsent-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgb(55 53 47 / 35%);
+}
+
+.unsent {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 91;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 26px 26px 22px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 64px rgb(15 15 15 / 20%);
+  color: #37352f;
+  font-family: var(--f2-ui-font);
+  transform: translate(-50%, -50%);
+}
+
+.unsent-grab {
+  display: none;
+}
+
+.unsent-title {
+  margin: 0;
+  font: 700 22px/1.25 var(--f2-display-font);
+  letter-spacing: -0.4px;
+}
+
+.unsent-why {
+  margin: 0;
+  color: #5f5e5a;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.unsent-list {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #ecebe8;
+  border-radius: 10px;
+  list-style: none;
+}
+
+.unsent-list li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-top: 1px solid #ecebe8;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.unsent-list li:first-child {
+  border-top: 0;
+}
+
+.unsent-list svg {
+  flex: none;
+  color: #787774;
+}
+
+.unsent-list b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unsent-list span,
+.unsent-list .unsent-more {
+  flex: none;
+  color: #6f6d68;
+  font-size: 13px;
+}
+
+.unsent-foot {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.unsent-foot button {
+  height: 40px;
+  justify-content: center;
+  padding: 0 16px;
+  text-align: center;
+  border: 1px solid #e6e4e0;
+  border-radius: 8px;
+  background: #fff;
+  color: #b8342a;
+  font: 600 14px/20px var(--f2-ui-font);
+  cursor: pointer;
+}
+
+.unsent-foot button:hover {
+  background: #faf9f7;
+}
+
+.unsent-foot .unsent-keep {
+  border-color: #5b4fe0;
+  background: #5b4fe0;
+  color: #fff;
+}
+
+.unsent-foot .unsent-keep:hover {
+  background: #4c41cc;
+}
+
+@media (max-width: 899px) {
+  .unsent {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    padding: 12px 20px calc(28px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    transform: none;
+  }
+
+  .unsent-grab {
+    display: block;
+    align-self: center;
+    width: 36px;
+    height: 4px;
+    margin-bottom: 6px;
+    border-radius: 4px;
+    background: #dddbd6;
+  }
+
+  .unsent-foot {
+    flex-direction: column;
+  }
+
+  .unsent-foot button {
+    height: 48px;
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sending-spin {
+    animation: none;
+  }
+}
