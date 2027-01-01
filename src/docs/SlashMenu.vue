@@ -5,7 +5,7 @@ import type { SlashItem } from './format'
 import { slashMatches } from './format'
 
 /**
- * The menu that opens on `/` at the start of an empty line (frame 466:9285): the basic blocks, then what can come
+ * The menu that opens on `/` at the start of an empty line (screen 1.4 of round v326): the blocks to write with, then what can come
  * from the person's Hypersona. Typing after the `/` filters it; the arrow keys and Enter pick from it.
  */
 const props = defineProps<{
@@ -17,10 +17,12 @@ const props = defineProps<{
 const emit = defineEmits<{ pick: [item: SlashItem], close: [] }>()
 
 const found = computed(() => slashMatches(props.query))
-const basic = computed(() => found.value.filter(i => i.group === 'basic'))
-const hypersona = computed(() => found.value.filter(i => i.group === 'hypersona'))
+const groups = computed(() => ([['write', 'Write'], ['hypersona', 'From your Hypersona']] as const)
+  .map(([id, name]) => ({ id, name, items: found.value.filter(i => i.group === id) })).filter(group => group.items.length > 0))
 const current = ref(0)
 watch(() => props.query, () => (current.value = 0))
+/** The arrow keys go past the edge of a menu that scrolls: the current one stays in view. */
+const reveal = () => void nextTick(() => menu.value?.querySelector('[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest' }))
 watch(() => props.pressed, (pressed) => {
   if (pressed === undefined) return
   const count = found.value.length
@@ -31,10 +33,11 @@ watch(() => props.pressed, (pressed) => {
     else emit('close')
   }
   else if (count > 0) current.value = (current.value + (pressed.key === 'ArrowDown' ? 1 : count - 1)) % count
+  reveal()
 })
 
 /**
- * Above the line when there is room, as in the frame; below it otherwise. The room is the visible part of the page:
+ * Under the line when there is room, as in the frame; above it otherwise. The room is the visible part of the page:
  * on a phone it ends at the keyboard (the formatting row gives way to the menu) and starts under the phone bar. When
  * the whole menu fits on neither side it takes the larger one and scrolls, so it never covers the line or runs under
  * the keyboard. Only the visual viewport tells where the keyboard starts (iOS Safari keeps `window.innerHeight`).
@@ -48,9 +51,9 @@ function measure() {
   const vv = typeof window === 'undefined' ? undefined : window.visualViewport
   if (vv != null) viewport.value = { top: vv.offsetTop, bottom: vv.offsetTop + vv.height, width: vv.width }
   else if (typeof window !== 'undefined') viewport.value = { top: 0, bottom: window.innerHeight, width: window.innerWidth }
-  // The style sheet caps the menu at 480 px.
-  if (menu.value !== undefined) height.value = Math.min(menu.value.scrollHeight, 480)
-  if (height.value > 0) side.value ??= height.value <= props.at.top - 8 - (viewport.value.top + 56) ? 'over' : 'under'
+  // The style sheet caps the menu at 364 px.
+  if (menu.value !== undefined) height.value = Math.min(menu.value.scrollHeight, 364)
+  if (height.value > 0) side.value ??= height.value <= viewport.value.bottom - 8 - (props.at.bottom + 8) ? 'under' : 'over'
 }
 /** The keyboard came or went: the room is another one. */
 function resized() {
@@ -76,7 +79,7 @@ const place = computed(() => {
   const over = props.at.top - 8 - first
   const under = last - (props.at.bottom + 8)
   const left = `${Math.max(8, Math.min(props.at.left - 2, width - 320 - 8))}px`
-  if (wanted <= over && side.value !== 'under') return { left, top: `${props.at.top - 8 - wanted}px` }
+  if (wanted <= over && side.value === 'over') return { left, top: `${props.at.top - 8 - wanted}px` }
   if (wanted <= under || under >= over) return { left, top: `${props.at.bottom + 8}px`, maxHeight: `${Math.max(120, under)}px` }
   return { left, top: `${first}px`, maxHeight: `${over}px` }
 })
@@ -87,32 +90,12 @@ const kind = (item: SlashItem) => `slash-${item.id}`
 
 <template>
   <div ref="menu" class="slash-menu" role="listbox" aria-label="Insert" :style="place" @mousedown.prevent>
-    <template v-if="basic.length > 0">
+    <template v-for="group in groups" :key="group.id">
       <p class="format-label">
-        Basic blocks
+        {{ group.name }}
       </p>
       <button
-        v-for="item in basic"
-        :key="item.id"
-        type="button"
-        role="option"
-        class="slash-item"
-        :class="{ current: indexOf(item) === current }"
-        :aria-selected="indexOf(item) === current"
-        @mouseenter="current = indexOf(item)"
-        @click="emit('pick', item)"
-      >
-        <span class="slash-glyph" aria-hidden="true"><BarIcon :name="item.glyph" :size="16" /></span>
-        <span class="slash-text"><span class="slash-name">{{ item.name }}</span><span class="slash-hint">{{ item.hint }}</span></span>
-        <kbd v-if="item.markdown" class="slash-md">{{ item.markdown }}</kbd>
-      </button>
-    </template>
-    <template v-if="hypersona.length > 0">
-      <p class="format-label">
-        From your Hypersona
-      </p>
-      <button
-        v-for="item in hypersona"
+        v-for="item in group.items"
         :key="item.id"
         type="button"
         role="option"
@@ -122,9 +105,8 @@ const kind = (item: SlashItem) => `slash-${item.id}`
         @mouseenter="current = indexOf(item)"
         @click="emit('pick', item)"
       >
-        <span class="slash-glyph" aria-hidden="true"><BarIcon :name="item.glyph" :size="16" /></span>
+        <BarIcon class="slash-glyph" :name="item.glyph" :size="18" />
         <span class="slash-text"><span class="slash-name">{{ item.name }}</span><span class="slash-hint">{{ item.hint }}</span></span>
-        <kbd v-if="item.markdown" class="slash-md">{{ item.markdown }}</kbd>
       </button>
     </template>
     <p v-if="found.length === 0" class="picker-empty">

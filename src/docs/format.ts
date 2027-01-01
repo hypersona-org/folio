@@ -20,21 +20,29 @@ export interface Formatting {
   askLink?: boolean
 }
 
-/** The block kinds as the Text menu lists them (frame 467:8916). */
+/** The block kinds as the Text menu lists them, in the words of the slash menu (round v326). */
 export const BLOCKS: { kind: BlockKind, name: string, glyph: IconName }[] = [
   { kind: 'text', name: 'Text', glyph: 'text' },
-  { kind: 'h1', name: 'Heading 1', glyph: 'h1' },
-  { kind: 'h2', name: 'Heading 2', glyph: 'h2' },
-  { kind: 'h3', name: 'Heading 3', glyph: 'h3' },
-  { kind: 'bullet', name: 'Bulleted list', glyph: 'bullet' },
+  { kind: 'h1', name: 'Large heading', glyph: 'h1' },
+  { kind: 'h2', name: 'Heading', glyph: 'h2' },
+  { kind: 'h3', name: 'Small heading', glyph: 'h3' },
+  { kind: 'bullet', name: 'List', glyph: 'bullet' },
   { kind: 'ordered', name: 'Numbered list', glyph: 'ordered' },
-  { kind: 'todo', name: 'To-do list', glyph: 'todo' },
+  { kind: 'todo', name: 'Checklist', glyph: 'todo' },
   { kind: 'quote', name: 'Quote', glyph: 'quote' },
   { kind: 'codeblock', name: 'Code', glyph: 'code' },
 ]
 
+/** What the menu of a block can turn it into: the kinds of text, and the two that hold other blocks. */
+export const TURNS: { kind: BlockKind | 'callout' | 'toggle', name: string, glyph: IconName }[] = [
+  ...BLOCKS.slice(0, 7),
+  { kind: 'callout', name: 'Callout', glyph: 'info' },
+  { kind: 'toggle', name: 'Toggle', glyph: 'toggle' },
+  ...BLOCKS.slice(7),
+]
+
 /** What a slash menu item does: turn the block into a kind, or bring in a thing from the person's Hypersona. */
-export type SlashAction = { block: BlockKind } | { insert: 'table' | 'divider' | 'callout' } | { hypersona: 'mention' | 'picture' | 'todos' }
+export type SlashAction = { block: BlockKind } | { insert: 'table' | 'divider' | 'callout' | 'toggle' } | { hypersona: 'mention' | 'picture' | 'todos' }
 
 export interface SlashItem {
   id: string
@@ -42,26 +50,28 @@ export interface SlashItem {
   hint: string
   /** The Lucide icon the menu shows for it (round v127). */
   glyph: IconName
-  /** The Markdown a person can type instead, shown on the right. */
-  markdown?: string
-  group: 'basic' | 'hypersona'
+  /** Other words people type for it. */
+  also?: string
+  group: 'write' | 'hypersona'
   action: SlashAction
 }
 
-/** The slash menu as frame 466:9285 draws it, with Table, Callout and Divider from round v126. Heading 3 and numbered lists are in the Text menu and in Markdown. */
+/** The slash menu as screen 1.4 of round v326 draws it. The large heading is in the Text menu and in Markdown. */
 export const SLASH_ITEMS: SlashItem[] = [
-  { id: 'h1', name: 'Heading 1', hint: 'Big section heading', glyph: 'h1', markdown: '#', group: 'basic', action: { block: 'h1' } },
-  { id: 'h2', name: 'Heading 2', hint: 'Medium section heading', glyph: 'h2', markdown: '##', group: 'basic', action: { block: 'h2' } },
-  { id: 'bullet', name: 'Bulleted list', hint: 'A simple list', glyph: 'bullet', markdown: '-', group: 'basic', action: { block: 'bullet' } },
-  { id: 'todo', name: 'To-do list', hint: 'Tick things off on the page', glyph: 'todo', markdown: '[]', group: 'basic', action: { block: 'todo' } },
-  { id: 'quote', name: 'Quote', hint: 'Set a passage apart', glyph: 'quote', markdown: '>', group: 'basic', action: { block: 'quote' } },
-  { id: 'code', name: 'Code', hint: 'Show code as it is', glyph: 'code', markdown: '```', group: 'basic', action: { block: 'codeblock' } },
-  { id: 'table', name: 'Table', hint: 'Rows and columns', glyph: 'table', markdown: '|', group: 'basic', action: { insert: 'table' } },
-  { id: 'callout', name: 'Callout', hint: 'Make a note stand out', glyph: 'info', markdown: '> [!NOTE]', group: 'basic', action: { insert: 'callout' } },
-  { id: 'divider', name: 'Divider', hint: 'A line between sections', glyph: 'divider', markdown: '---', group: 'basic', action: { insert: 'divider' } },
-  { id: 'mention', name: 'Mention a person', hint: 'From your people', glyph: 'at', markdown: '@', group: 'hypersona', action: { hypersona: 'mention' } },
-  { id: 'picture', name: 'Picture', hint: 'From your pictures', glyph: 'image', group: 'hypersona', action: { hypersona: 'picture' } },
-  { id: 'todos', name: 'Link to-dos', hint: 'From Folio Tasks', glyph: 'listTodo', group: 'hypersona', action: { hypersona: 'todos' } },
+  { id: 'h2', name: 'Heading', hint: 'A new section', glyph: 'h2', also: 'title h2', group: 'write', action: { block: 'h2' } },
+  { id: 'h3', name: 'Small heading', hint: 'A part of a section', glyph: 'h3', also: 'subheading h3', group: 'write', action: { block: 'h3' } },
+  { id: 'bullet', name: 'List', hint: 'With bullets', glyph: 'bullet', also: 'bulleted', group: 'write', action: { block: 'bullet' } },
+  { id: 'ordered', name: 'Numbered list', hint: 'One after the other', glyph: 'ordered', also: 'ordered steps', group: 'write', action: { block: 'ordered' } },
+  { id: 'todo', name: 'Checklist', hint: 'Tick things off', glyph: 'todo', also: 'to-do todo task checkbox', group: 'write', action: { block: 'todo' } },
+  { id: 'callout', name: 'Callout', hint: 'Make a note stand out', glyph: 'info', also: 'tip warning', group: 'write', action: { insert: 'callout' } },
+  { id: 'toggle', name: 'Toggle', hint: 'Hide the details', glyph: 'toggle', also: 'fold collapse', group: 'write', action: { insert: 'toggle' } },
+  { id: 'quote', name: 'Quote', hint: 'Someone else’s words', glyph: 'quote', group: 'write', action: { block: 'quote' } },
+  { id: 'table', name: 'Simple table', hint: 'Rows and columns in the text', glyph: 'table', group: 'write', action: { insert: 'table' } },
+  { id: 'code', name: 'Code', hint: 'Shown as it is', glyph: 'code', group: 'write', action: { block: 'codeblock' } },
+  { id: 'divider', name: 'Divider', hint: 'Between two parts', glyph: 'divider', also: 'line rule', group: 'write', action: { insert: 'divider' } },
+  { id: 'mention', name: 'Mention a person', hint: 'From your people', glyph: 'at', group: 'hypersona', action: { hypersona: 'mention' } },
+  { id: 'picture', name: 'Picture', hint: 'From your pictures', glyph: 'image', also: 'image photo', group: 'hypersona', action: { hypersona: 'picture' } },
+  { id: 'todos', name: 'Link to-dos', hint: 'From your lists', glyph: 'listTodo', group: 'hypersona', action: { hypersona: 'todos' } },
 ]
 
 /** The filter after a `/` that is all a paragraph holds, or undefined when the paragraph is anything else. */
@@ -70,10 +80,10 @@ export function slashQuery(text: string): string | undefined {
   return match === null ? undefined : match[1]!.trim().toLowerCase()
 }
 
-/** The slash items whose name or hint starts a word with the filter, in menu order. */
+/** The slash items whose name, hint or other words start a word with the filter, in menu order. */
 export function slashMatches(query: string, items: SlashItem[] = SLASH_ITEMS): SlashItem[] {
   if (query === '') return items
-  return items.filter(item => `${item.name} ${item.hint}`.toLowerCase().split(/\s+/).some(word => word.startsWith(query))
+  return items.filter(item => `${item.name} ${item.hint} ${item.also ?? ''}`.toLowerCase().split(/\s+/).some(word => word.startsWith(query))
     || item.name.toLowerCase().startsWith(query))
 }
 

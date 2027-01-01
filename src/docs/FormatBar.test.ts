@@ -10,7 +10,7 @@ describe('the formatting bar', () => {
   it('names the block with a caret that is drawn, not a letter', () => {
     const bar = mount(FormatBar, { props: { state: state({ block: 'h2' }), phone: false } })
     const key = bar.get('.text-menu')
-    expect(key.text()).toBe('Heading 2')
+    expect(key.text()).toBe('Heading')
     expect(key.find('svg.caret').exists()).toBe(true)
   })
 
@@ -40,9 +40,9 @@ describe('the formatting bar', () => {
   it('draws its keys as icons with their names, in the order of the frame', () => {
     const bar = mount(FormatBar, { props: { state: state({ marks: ['strong'], block: 'bullet' }), phone: false } })
     const keys = bar.findAll('.format-key')
-    expect(keys.map(each => each.attributes('aria-label') ?? each.text())).toEqual(['Bulleted list', 'Bold', 'Italic', 'Strikethrough', 'Code', 'Link', 'Bulleted list', 'Numbered list', 'To-do list', 'Quote', 'Mention'])
+    expect(keys.map(each => each.attributes('aria-label') ?? each.text())).toEqual(['List', 'Bold', 'Italic', 'Strikethrough', 'Code', 'Link', 'List', 'Numbered list', 'Checklist', 'Quote', 'Mention'])
     expect(keys.slice(1).every(each => each.find('svg').exists())).toBe(true)
-    expect(keys.filter(each => each.attributes('aria-pressed') === 'true').map(each => each.attributes('aria-label'))).toEqual(['Bold', 'Bulleted list'])
+    expect(keys.filter(each => each.attributes('aria-pressed') === 'true').map(each => each.attributes('aria-label'))).toEqual(['Bold', 'List'])
     expect(bar.attributes('role')).toBe('toolbar')
     expect(bar.attributes('aria-label')).toBe('Formatting')
   })

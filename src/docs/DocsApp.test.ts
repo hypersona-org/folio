@@ -754,6 +754,126 @@ describe('Folio Docs', () => {
     expect(wrapper!.find('.milkdown-table-block').exists()).toBe(true)
   })
 
+  describe('the menu of a block (round v326)', () => {
+    const open = async (words: string) => {
+      const story = await openGarden()
+      const view = wrapper!.findComponent(Editor).vm.view()!
+      const caret = (words: string) => {
+        let at = -1
+        view.state.doc.descendants((node, pos) => {
+          if (at < 0 && node.isText && node.text!.includes(words)) at = pos + node.text!.indexOf(words)
+          return at < 0
+        })
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at)))
+      }
+      caret(words)
+      const key = async (name: string, shiftKey = false) => {
+        view.someProp('handleKeyDown', handle => handle(view, new KeyboardEvent('keydown', { key: name, ctrlKey: true, shiftKey })))
+        await settle()
+      }
+      return { ...story, view, key, caret }
+    }
+    const item = (name: string) => wrapper!.findAll('.block-menu-item').find(each => each.text().startsWith(name))!
+
+    it('opens on the keyboard, turns the block into a toggle, and closes with Esc', async () => {
+      const { view, key } = await open('Beds')
+      await key('/')
+      expect(wrapper!.findAll('.block-menu-item').map(each => each.find('span').text())).toEqual(['Turn into', 'Duplicate', 'Move up', 'Move down', 'Delete'])
+      await wrapper!.find('.block-menu').trigger('keydown', { key: 'Escape' })
+      expect(wrapper!.find('.block-menu').exists()).toBe(false)
+      await key('/')
+      await item('Turn into').trigger('click')
+      expect(wrapper!.find('.block-menu-item[aria-checked=true]').text()).toBe('Heading')
+      await item('Toggle').trigger('click')
+      await settle()
+      expect(wrapper!.find('.block-menu').exists()).toBe(false)
+      expect(wrapper!.find('.toggle.open summary').text()).toBe('Beds')
+      expect(view.state.doc.textContent).toContain('Beds')
+    })
+
+    it('moves the block on the keyboard', async () => {
+      const { view, key } = await open('Beds')
+      const order = () => view.state.doc.children.map(each => each.textContent)
+      const at = order().indexOf('Beds')
+      await key('ArrowUp', true)
+      expect(order().indexOf('Beds')).toBe(at - 1)
+      await key('ArrowDown', true)
+      expect(order().indexOf('Beds')).toBe(at)
+    })
+
+    it('brings a deleted block back from the note, which goes when the person types on', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { view, key } = await open('Beds')
+      const before = view.state.doc.textContent
+      await key('/')
+      await item('Delete').trigger('click')
+      await vi.advanceTimersByTimeAsync(400)
+      expect(view.state.doc.textContent).not.toContain('Beds')
+      expect(wrapper!.find('.docs-toast').text()).toContain('Deleted this block')
+      await wrapper!.find('.docs-toast .toast-action').trigger('click')
+      expect(view.state.doc.textContent).toBe(before)
+      await key('/')
+      await item('Delete').trigger('click')
+      await vi.advanceTimersByTimeAsync(400)
+      view.dispatch(view.state.tr.insertText('More. '))
+      await vi.advanceTimersByTimeAsync(400)
+      await settle()
+      expect(wrapper!.find('.docs-toast').exists()).toBe(false)
+    })
+
+    it('takes the note with Undo away when another page opens', async () => {
+      const { key } = await open('Beds')
+      await key('/')
+      await item('Delete').trigger('click')
+      await settle()
+      expect(wrapper!.find('.docs-toast').text()).toContain('Deleted this block')
+      await wrapper!.findAll('.page-link').find(each => !each.text().includes('Garden plan'))!.trigger('click')
+      await settle()
+      expect(wrapper!.find('.docs-toast').exists()).toBe(false)
+    })
+
+    it('stays with its block when another device adds a line above it, and closes when the block is gone', async () => {
+      const { view, key, caret } = await open('Beds')
+      const words = () => view.state.doc.children.map(each => each.textContent)
+      const editor = wrapper!.findComponent(Editor).vm
+      await key('/')
+      const before = words()
+      editor.become(editor.text()!.replace('## Beds', 'From the other phone.\n\n## Beds'), true)
+      await settle()
+      await item('Delete').trigger('click')
+      await settle()
+      expect(words()).toEqual(before.flatMap(each => each === 'Beds' ? ['From the other phone.'] : [each]))
+      expect(wrapper!.find('.block-menu').exists()).toBe(false)
+      await wrapper!.find('.docs-toast .toast-action').trigger('click')
+      expect(words()).toContain('Beds')
+      caret('Beds')
+      await key('/')
+      expect(wrapper!.find('.block-menu').exists()).toBe(true)
+      editor.become(editor.text()!.replace('\n\n## Beds', ''), true)
+      await settle()
+      expect(wrapper!.find('.block-menu').exists()).toBe(false)
+    })
+
+    it('names the parts of the page once there are two headings', async () => {
+      const { view } = await open('Beds')
+      expect(wrapper!.find('.page-outline').exists()).toBe(false)
+      const { schema } = view.state
+      view.dispatch(view.state.tr.insert(view.state.doc.content.size, schema.nodes.heading!.create({ level: 3 }, schema.text('The shed'))))
+      await settle()
+      expect(wrapper!.findAll('.page-outline button').map(each => [each.text(), each.classes()])).toEqual([['Beds', ['level-2']], ['The shed', ['level-3']]])
+    })
+
+    it('shows what an agent suggests in a toggle that is closed', async () => {
+      const { server, plan } = await openGarden(0, [], ({ server, plan }) => {
+        const [first, ...rest] = server.body(plan).split('\n\n')
+        server.resources.get(plan)!.body = `<details>\n<summary>This year</summary>\n\n${first}\n\n</details>\n\n<details>\n<summary>Other</summary>\n\nNothing.\n\n</details>\n\n${rest.join('\n\n')}`
+      })
+      expect(server.body(plan)).toContain('<summary>This year</summary>')
+      expect(wrapper!.findAll('.toggle').map(each => each.classes().includes('open'))).toEqual([true, false])
+      expect(wrapper!.find('.toggle .tc-del').exists()).toBe(true)
+    })
+  })
+
   it('puts a divider on a new empty line and keeps the line above it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { server, plan } = await openGarden()
