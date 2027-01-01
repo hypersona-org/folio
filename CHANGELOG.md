@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.0](https://github.com/hypersona-org/folio/compare/v1.4.0...v1.5.0) (2027-01-01)
+
+
+### Features
+
+* a Home and a new sidebar beside every part (HYP-111) ([#92](https://github.com/hypersona-org/folio/issues/92)) ([c505c53](https://github.com/hypersona-org/folio/commit/c505c53d5f1c1ce6c73d6568d050ddb52c3d1c2f))
+* **docs:** a new page opens at once and takes its title on the page (HYP-110) ([#95](https://github.com/hypersona-org/folio/issues/95)) ([2c858b8](https://github.com/hypersona-org/folio/commit/2c858b803ac4f6bd985dcbfb39af92d8863d57e1))
+* Folio says what is not sent yet before a disconnect (HYP-442) ([#96](https://github.com/hypersona-org/folio/issues/96)) ([1eb516b](https://github.com/hypersona-org/folio/commit/1eb516b2f971a1a77aa656f22549b3fc3fb610c4))
+* one Find for your pages, to-dos, lists and slides in every part (HYP-111) ([#94](https://github.com/hypersona-org/folio/issues/94)) ([dcd2f79](https://github.com/hypersona-org/folio/commit/dcd2f79dc840dd429686e97918fc1017259b8dee))
+
+
+### Bug Fixes
+
+* **docs:** a to-do line typed offline gets its link once the connection is back (HYP-472) ([#97](https://github.com/hypersona-org/folio/issues/97)) ([e3aecca](https://github.com/hypersona-org/folio/commit/e3aecca040747096f90e7007f3e4af390d3b450d))
+* **docs:** words typed on in a linked to-do line stay (HYP-475) ([#98](https://github.com/hypersona-org/folio/issues/98)) ([c6b14c3](https://github.com/hypersona-org/folio/commit/c6b14c30e7b1f99c6940fa534fe3343520e24a77))
+
 ## [1.4.0](https://github.com/hypersona-org/folio/compare/v1.3.4...v1.4.0) (2026-12-31)
 
 
