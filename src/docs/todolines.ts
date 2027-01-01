@@ -100,6 +100,24 @@ export function lineChanges(before: string, after: string, isTodo: (href: string
   return changes
 }
 
+/** The to-dos whose lines say something else, or are ticked differently, than in the version of the page before. */
+export interface TypedOn {
+  names: Set<string>
+  ticks: Set<string>
+}
+
+export function typedOn(before: string, after: string, isTodo: (href: string) => boolean): TypedOn {
+  const was = new Map(todoLines(before, isTodo).map(line => [line.iri, line]))
+  const typed: TypedOn = { names: new Set(), ticks: new Set() }
+  for (const { iri, text, checked } of todoLines(after, isTodo)) {
+    const old = iri === undefined ? undefined : was.get(iri)
+    if (iri === undefined || old === undefined) continue
+    if (old.text !== text) typed.names.add(iri)
+    if (old.checked !== checked) typed.ticks.add(iri)
+  }
+  return typed
+}
+
 /** The Markdown link text for a to-do's name: brackets and backslashes are escaped, so the link stays one link. */
 export function linkText(name: string): string {
   return name.replace(/[\\[\]]/g, match => `\\${match}`)
