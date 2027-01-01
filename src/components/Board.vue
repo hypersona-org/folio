@@ -622,7 +622,7 @@ async function remove(item: Item, shut = true) {
   // One note at a time: the delete takes the place of a move, which cannot be undone once the to-do is gone.
   clearTimeout(movedTimer)
   moved.value = undefined
-  if (shut) close()
+  if (shut) void close()
   await run(() => {
     endDelete()
     props.held.hold(item.entity.resource ?? item.key)
