@@ -13,13 +13,17 @@ export interface WaitingLine {
   name: string
   /** What the line says since. */
   text: string
+  /** The same as the page's Markdown has it, where it was seen. */
+  markdown?: string
+  /** The lock of the open Docs it was typed in (`hold`), which links it itself for as long as it is open. */
+  tab?: string
 }
 
 export interface WaitingLines {
   add: (line: string, waiting: WaitingLine) => void
   all: () => [line: string, waiting: WaitingLine][]
   /** The person changed the line while it waits. */
-  says: (line: string, text: string) => void
+  says: (line: string, text: string, markdown?: string) => void
   drop: (line: string) => void
   /** Takes every note away, and takes no new one. */
   forget: () => void
@@ -58,9 +62,10 @@ export function waitingLines(persona: string, storage: () => Storage = () => glo
       if (!forgotten) write({ ...read(), [line]: waiting })
     },
     all: () => Object.entries(read()),
-    says: (line, text) => {
+    says: (line, text, markdown) => {
       const all = read()
-      if (all[line] !== undefined && all[line].text !== text) write({ ...all, [line]: { ...all[line], text } })
+      const was = all[line]
+      if (was !== undefined && (was.text !== text || was.markdown !== markdown)) write({ ...all, [line]: { ...was, text, markdown } })
     },
     drop: (line) => {
       const { [line]: waiting, ...rest } = read()

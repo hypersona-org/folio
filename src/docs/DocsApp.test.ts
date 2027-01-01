@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { TextSelection } from '@milkdown/kit/prose/state'
@@ -8,12 +8,14 @@ import { basesKey } from './bases'
 import { Library } from './library'
 import { heldKey } from '@/suite/held'
 import { SideList } from '@/suite/side'
+import { hold } from '@/suite/tabs'
 import { garden } from './test/garden'
 import { linesKey } from './lines'
 import Editor from './Editor.vue'
 import { DOCUMENT, TASKS_HOME, TODO } from './vocab'
 import { docsHarness } from './test/mount'
 import { BASE, PERSONA, StandIn } from './test/stand-in'
+import { browserLocks } from '@/test/locks'
 import { MemoryStore, Network } from '@/test/server'
 
 // Runs against the in-memory stand-in (src/docs/test/stand-in.ts), not a real server.
@@ -52,13 +54,13 @@ const leaderElection = { requestLeadership: async () => true, releaseLeadership:
 let network: Network
 let device: { store: MemoryStore, outbox: MemoryStore }
 
-async function openGarden(refreshEvery = 0, refused: string[] = [], before?: (story: ReturnType<typeof garden>) => void, shown = '.tc-del'): Promise<ReturnType<typeof garden>> {
+async function openGarden(refreshEvery = 0, refused: string[] = [], before?: (story: ReturnType<typeof garden>) => void, shown = '.tc-del', tabs?: 'two'): Promise<ReturnType<typeof garden>> {
   const story = garden()
   before?.(story)
   window.location.hash = encodeURIComponent(story.plan)
   network = new Network()
   device = { store: new MemoryStore(), outbox: new MemoryStore() }
-  const sync = { ...device, leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery }
+  const sync = { ...device, onlineDetector: network, live: false, refreshEvery, ...(tabs === 'two' ? {} : { leaderElection, broadcast: false }) }
   wrapper = mount(docsHarness(refusingTodoCreates(refusing(story.server.fetch, refused)), sync).Harness, { attachTo: document.body })
   for (let i = 0; i < 100 && wrapper.find(shown).exists() === false; i++) await settle()
   return story
@@ -1517,9 +1519,9 @@ describe('Folio Docs', () => {
 
     // HYP-472: the to-do has no address before there is a connection, and the line waited only as long as a flush takes.
     describe('a line typed without a connection', () => {
-      const offline = async (words: string) => {
+      const offline = async (words: string, tabs?: 'two') => {
         vi.useFakeTimers({ shouldAdvanceTime: true })
-        const { server } = await openGarden()
+        const { server } = await openGarden(0, [], undefined, undefined, tabs)
         await openPage('Shed checklist')
         const page = [...server.resources.keys()].find(iri => server.body(`${iri}/meta`).includes('"Shed checklist"'))!
         server.offline = true
@@ -1531,11 +1533,15 @@ describe('Folio Docs', () => {
         await pass(2000)
         expect(wrapper!.text()).not.toContain('could not add the to-do')
         const todos = () => [...server.resources.keys()].filter(iri => !iri.endsWith('/meta') && server.body(iri).includes('Measure the roof') && server.body(iri).includes('actionStatus'))
-        const online = async (name: string) => {
+        /** The connection comes back, and there is time until `done`. */
+        const back = async (done: () => boolean) => {
           server.offline = false
           network.online = true
           network.notifyOnline()
-          for (let i = 0; i < 40 && !(todos().length > 0 && server.body(page).includes(`[${name}](${todos()[0]})`) && server.body(todos()[0]!).includes(name) && server.body(`${page}/meta`).includes(todos()[0]!)); i++) await pass(800)
+          for (let i = 0; i < 40 && !done(); i++) await pass(800)
+        }
+        const online = async (name: string) => {
+          await back(() => todos().length > 0 && server.body(page).includes(`[${name}](${todos()[0]})`) && server.body(todos()[0]!).includes(name) && server.body(`${page}/meta`).includes(todos()[0]!))
           expect(todos()).toHaveLength(1)
           expect(server.body(page)).toContain(`[ ] [${name}](${todos()[0]})`)
           expect(JSON.parse(server.body(todos()[0]!)).name).toBe(name)
@@ -1543,7 +1549,7 @@ describe('Folio Docs', () => {
           expect(wrapper!.text()).not.toContain('could not add the to-do')
           expect(window.localStorage.getItem(linesKey(PERSONA))).toBeNull()
         }
-        return { server, page, online }
+        return { server, page, todos, back, online }
       }
       const pass = async (ms: number) => {
         await vi.advanceTimersByTimeAsync(ms)
@@ -1596,6 +1602,84 @@ describe('Folio Docs', () => {
         await openAgain(server.fetch, same ? page : plan, '.ProseMirror')
         await pass(1000)
         await online('Measure the roof and the gutter')
+      })
+
+      /** Ticks the line that waits, as a press on its tick does. */
+      const tickIt = () => {
+        const v = view()
+        v.state.doc.descendants((node, pos) => {
+          if (node.type.name === 'list_item' && node.textContent.includes('and the gutter')) v.dispatch(v.state.tr.setNodeAttribute(pos, 'checked', true))
+        })
+      }
+
+      it.each([['open', true], ['left', false]])('takes a tick made meanwhile along to the to-do, on a page that is %s', async (_how, stays) => {
+        const { server, page, todos, back } = await offline(' and the gutter')
+        tickIt()
+        await pass(1000)
+        if (!stays) await other()
+        await pass(1000)
+        await back(() => todos().length > 0 && server.body(todos()[0]!).includes('"CompletedActionStatus"') && server.body(page).includes(todos()[0]!))
+        expect(server.body(page)).toContain(`[x] [Measure the roof and the gutter](${todos()[0]})`)
+        expect(JSON.parse(server.body(todos()[0]!)).actionStatus).toBe('CompletedActionStatus')
+      })
+
+      it.each([
+        ['brackets', ' and [2] gutters', 'Measure the roof and \\[2\\] gutters'],
+        ['signs', ' ~ 50% \\ #tag *go*', undefined],
+      ])('links a line with %s on the page the person left', async (_what, words, link) => {
+        const { server, page, todos, back } = await offline(words)
+        await other()
+        await pass(1000)
+        await back(() => todos().length > 0 && server.body(page).includes(todos()[0]!))
+        if (link !== undefined) expect(server.body(page)).toContain(`[ ] [${link}](${todos()[0]})`)
+        await openPage('Shed checklist')
+        expect(wrapper!.findAll('.page-editor li[data-item-type="task"]').find(line => line.text().includes(`Measure the roof${words}`))!.classes()).not.toContain('todo-plain')
+      })
+
+      describe('with Folio open in two tabs', () => {
+        beforeEach(() => void vi.spyOn(navigator, 'locks', 'get').mockReturnValue(browserLocks()))
+        afterEach(() => void vi.restoreAllMocks())
+        /** Docs in a second tab, on `page`. */
+        const secondTab = async (server: StandIn, page: string) => {
+          const first = wrapper!
+          window.location.hash = encodeURIComponent(page)
+          const sync = { ...device, onlineDetector: network, live: false, refreshEvery: 0 }
+          wrapper = mount(docsHarness(refusingTodoCreates(server.fetch), sync).Harness, { attachTo: document.body })
+          for (let i = 0; i < 100 && !wrapper.find('.ProseMirror').exists(); i++) await pass(50)
+          return first
+        }
+        const plan = (server: StandIn) => [...server.resources.keys()].find(iri => server.body(`${iri}/meta`).includes('"Garden plan for spring"'))!
+
+        it.each([['the same page', true], ['another page', false]])('leaves the line to the tab it was typed in, with the other on %s', async (_where, same) => {
+          const { server, page, online } = await offline(' and the gutter', 'two')
+          const first = await secondTab(server, same ? page : plan(server))
+          await pass(20_000)
+          expect(window.localStorage.getItem(linesKey(PERSONA))).not.toBeNull()
+          await online('Measure the roof and the gutter')
+          first.unmount()
+        })
+
+        it('links it in the other tab when the one it was typed in is closed', async () => {
+          const { server, online } = await offline(' and the gutter', 'two')
+          const first = await secondTab(server, plan(server))
+          first.unmount()
+          await pass(1000)
+          await online('Measure the roof and the gutter')
+        })
+
+        it('no longer waits for a to-do that is gone, once no other tab can have it', async () => {
+          const { server } = await openGarden()
+          vi.useFakeTimers({ shouldAdvanceTime: true })
+          const others = [hold('folio-tab this'), hold('folio-tab other')]
+          const note = JSON.stringify({ line: { page: plan(server), todo: 'urn:uuid:gone', name: 'Gone', text: 'Gone', tab: 'a closed one' } })
+          window.localStorage.setItem(linesKey(PERSONA), note)
+          await openAgain(server.fetch, plan(server), '.ProseMirror')
+          await pass(30_000)
+          expect(window.localStorage.getItem(linesKey(PERSONA))).toBe(note)
+          others[1]!.release()
+          await pass(5000)
+          expect(window.localStorage.getItem(linesKey(PERSONA))).toBeNull()
+        })
       })
 
       it('says it when Hypersona refuses the to-do, and leaves the line as it is', async () => {

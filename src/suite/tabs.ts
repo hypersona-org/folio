@@ -3,6 +3,23 @@ import type { Unsent } from './unsent'
 const CHANNEL = 'folio-tabs'
 const LOCK = 'folio-tab '
 
+const webLocks = (): LockManager | null | undefined => (typeof navigator === 'undefined' ? undefined : navigator.locks as LockManager | null | undefined)
+
+/** Holds a lock until `release` is called, or the tab ends, however it ends. Nothing in a browser without Web Locks. */
+export function hold(name: string): { name: string, release: () => void } {
+  let release: () => void = () => undefined
+  const released = new Promise<void>((resolve) => { release = resolve })
+  void webLocks()?.request(name, () => released).catch(() => undefined)
+  return { name, release }
+}
+
+/** The names of the locks that are held now, in every tab, and how many tabs of Folio are open. */
+export async function held(): Promise<{ names: string[], tabs: number }> {
+  const now = await webLocks()?.query().catch(() => undefined)
+  const names = (now?.held ?? []).flatMap(({ name }) => name ?? [])
+  return { names, tabs: names.filter(name => name.startsWith(LOCK)).length }
+}
+
 type Message = { ask: string } | { answer: string, tab: string, unsent: Unsent[] }
 
 /**
@@ -14,27 +31,21 @@ export class Tabs {
   private readonly channel: BroadcastChannel | undefined
   private readonly send: () => Promise<Unsent[]>
   private readonly answers = new Map<string, (tab: string, unsent: Unsent[]) => void>()
-  private leave: () => void = () => undefined
+  private readonly open = hold(LOCK + this.id)
 
   /** `send` sends what this tab still has, and says what is left after that. */
   constructor(send: () => Promise<Unsent[]>) {
     this.send = send
     this.channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(CHANNEL)
     this.channel?.addEventListener('message', ({ data }: MessageEvent<Message>) => void this.heard(data))
-    const open = new Promise<void>((resolve) => { this.leave = resolve })
-    void this.locks?.request(LOCK + this.id, () => open).catch(() => undefined)
-  }
-
-  private get locks(): LockManager | null | undefined {
-    return typeof navigator === 'undefined' ? undefined : navigator.locks as LockManager | null | undefined
   }
 
   /** What the other tabs could not send, and how many of them did not answer within `limit` ms. */
   async ask(limit: number): Promise<{ unsent: Unsent[], silent: number }> {
-    const { channel, locks } = this
-    if (channel === undefined || !locks) return { unsent: [], silent: 0 }
-    const { held = [] } = await locks.query()
-    const waiting = new Set(held.map(lock => lock.name ?? '').filter(name => name.startsWith(LOCK)).map(name => name.slice(LOCK.length)))
+    const { channel } = this
+    if (channel === undefined) return { unsent: [], silent: 0 }
+    const { names } = await held()
+    const waiting = new Set(names.filter(name => name.startsWith(LOCK)).map(name => name.slice(LOCK.length)))
     waiting.delete(this.id)
     const unsent: Unsent[] = []
     if (waiting.size === 0) return { unsent, silent: 0 }
@@ -55,7 +66,7 @@ export class Tabs {
   }
 
   close(): void {
-    this.leave()
+    this.open.release()
     this.channel?.close()
   }
 

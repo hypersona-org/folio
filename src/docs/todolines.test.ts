@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineChanges, lineTodos, linkedLine, linkText, todoLines } from './todolines'
+import { lineChanges, lineTodos, linkedLine, linkText, todoLines, todoSource } from './todolines'
 
 const BASE = 'https://hypersona.test'
 const isTodo = (href: string) => href.startsWith(`${BASE}/`) && !href.endsWith('#anna')
@@ -50,9 +50,21 @@ describe('to-do lines in a page', () => {
 describe('linking a line on a page that is not open', () => {
   it('links the first line that says it and has no to-do yet', () => {
     const page = `- [ ] [Buy string](${garlic})\n\n\`\`\`\n- [ ] Buy string\n\`\`\`\n\n  * [x] Buy string  \n* [ ] Buy string\n`
-    expect(linkedLine(page, 'Buy string', potatoes, isTodo)).toBe(page.replace('  * [x] Buy string  ', `  * [x] [Buy string](${potatoes})`))
-    expect(linkedLine('- [ ] Buy \\[two] barrels', 'Buy [two] barrels', garlic, isTodo)).toBe(`- [ ] [Buy \\[two] barrels](${garlic})`)
-    expect(linkedLine('Buy string', 'Buy string', garlic, isTodo)).toBeUndefined()
+    expect(linkedLine(page, { text: 'Buy string' }, potatoes, isTodo)).toEqual({ markdown: page.replace('  * [x] Buy string  ', `  * [x] [Buy string](${potatoes})`), checked: true })
+    expect(linkedLine('- [ ] Buy \\[two] barrels', { text: 'Buy [two] barrels' }, garlic, isTodo)?.markdown).toBe(`- [ ] [Buy \\[two\\] barrels](${garlic})`)
+    expect(linkedLine('Buy string', { text: 'Buy string' }, garlic, isTodo)).toBeUndefined()
+  })
+
+  it.each([
+    ['bold', '**Order** the *garlic*', '**Order** the *garlic*'],
+    ['code with brackets', 'Run `a[0]` and \\[b] ]', 'Run `a[0]` and \\[b\\] \\]'],
+    ['signs', '50% \\~ #tag \\\\ back', '50% \\~ #tag \\\\ back'],
+    ['links', 'See [the list](https://example.org/a) or <https://example.org/b>', 'See the list or https://example.org/b'],
+  ])('finds a line with %s by its Markdown, and makes one link of it', (_what, markdown, link) => {
+    const line = todoSource(`* [ ] ${markdown}\n`)!
+    expect(line).toBe(markdown)
+    const linked = linkedLine(`- [ ] ${markdown}\n`, { text: 'What the editor says', markdown: line }, garlic, isTodo)!
+    expect(linked.markdown).toBe(`- [ ] [${link}](${garlic})\n`)
   })
 })
 

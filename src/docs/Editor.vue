@@ -36,6 +36,7 @@ import type { Suggestion } from './suggestions'
 import { apply, kindOf } from './suggestions'
 import type { Tracked } from './track'
 import { readable, track } from './track'
+import { todoSource } from './todolines'
 import type { BlockKind, Format, Formatting } from './format'
 import { slashQuery } from './format'
 
@@ -865,9 +866,9 @@ function clearSlash(): void {
 /**
  * Makes the line `typedTodo` reported under `line` a link to the to-do now stored for it, found by that key and not by
  * its text, so a line the person changed while the to-do was being added still links to it (THU-549). Answers the
- * line's text now, for the to-do to take that name, or undefined when the line is gone or no longer a to-do line.
+ * line's text and tick now, for the to-do to take them, or undefined when the line is gone or no longer a to-do line.
  */
-function linkLine(line: string, todo: string): string | undefined {
+function linkLine(line: string, todo: string): { text: string, checked: boolean } | undefined {
   const v = view()
   if (v === undefined) return undefined
   const pos = lineKey.getState(v.state)?.adding.get(line)
@@ -881,17 +882,24 @@ function linkLine(line: string, todo: string): string | undefined {
   const to = from + node.firstChild!.content.size
   const link = v.state.schema.marks.link!.create({ href: todo })
   quietly(v, v.state.tr.removeMark(from, to, link.type).addMark(from, to, link).setMeta(addedKey, line))
-  return text
+  return { text, checked: node.attrs.checked === true }
 }
 
-/** The lines whose to-do is on its way, with what they say now. */
-function addingLines(): [line: string, text: string][] {
+/** The lines whose to-do is on its way, with what they say now, as text and as Markdown. */
+function addingLines(): [line: string, text: string, markdown: string | undefined][] {
   const v = view()
   if (v === undefined) return []
   return [...lineKey.getState(v.state)?.adding ?? []].flatMap(([line, pos]) => {
     const text = typedAt(v.state, pos)
-    return text === undefined ? [] : [[line, text]]
+    return text === undefined ? [] : [[line, text, todoSource(markdownAt(v.state, pos))]]
   })
+}
+
+/** The list item at `pos` as the page's Markdown has it. */
+function markdownAt(state: EditorState, pos: number): string {
+  const { schema } = state
+  const item = state.doc.nodeAt(pos)!
+  return editor!.action(ctx => ctx.get(serializerCtx)(schema.topNodeType.create(null, schema.nodes.bullet_list!.create(null, item))))
 }
 
 /**
