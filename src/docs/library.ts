@@ -389,20 +389,30 @@ export class Library {
   }
 
   /**
-   * Adds a to-do the person typed as a line in a page to the Folio Tasks Inbox (round v56). Answers its address once
-   * the server has stored it, which waits while the device is offline; the line links to it from then on.
+   * Adds a to-do the person typed as a line in a page to the Folio Tasks Inbox (round v56), and answers its key. Its
+   * line links to it once it has an address (`addedTodo`), which takes as long as the device has no connection.
    */
-  async addTodo(name: string): Promise<string | undefined> {
+  addTodo(name: string): string {
     const row = this.todos.insert({ name: name.trim(), actionStatus: 'PotentialActionStatus', dateCreated: new Date().toISOString() })
     this.rebuild()
-    await this.todos.flush()
-    const resource = (this.todos.rows.get(this.todos.currentKey(row.key)) as Row<StoredTodo> | undefined)?.resource
-    // Refused for good, as with a grant from before Docs asked to add to-dos: the line stays as it is.
-    if (resource === undefined && this.todos.failure(row.key) !== undefined) {
-      this.todos.dismiss(row.key)
-      this.rebuild()
-    }
-    return resource
+    return row.key
+  }
+
+  /**
+   * What became of a to-do `addTodo` made: its address, or that Hypersona refused it for good, as with a grant from
+   * before Docs asked to add to-dos. `gone` when it was taken away. Undefined while it waits, or is not read yet.
+   */
+  addedTodo(key: string): { address: string } | 'refused' | 'gone' | undefined {
+    const row = this.todos.rows.get(this.todos.currentKey(key)) as Row<StoredTodo> | undefined
+    if (row?.resource !== undefined) return { address: row.resource }
+    if (this.todos.failure(key) !== undefined) return 'refused'
+    return row === undefined && this.state.linksRead && !this.state.offline && !this.waiting() ? 'gone' : undefined
+  }
+
+  /** Takes a refused to-do off this device: its line stays as it is. */
+  dropTodo(key: string): void {
+    this.todos.dismiss(key)
+    this.rebuild()
   }
 
   /**

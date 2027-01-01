@@ -57,14 +57,19 @@ export function lineTodos(markdown: string, isTodo: (href: string) => boolean): 
   return [...new Set(todoLines(markdown, isTodo).flatMap(line => line.iri === undefined ? [] : [line.iri]))]
 }
 
-/** The page with its first line that says `text`, and belongs to no to-do yet, linked to this one. Undefined without such a line. */
-export function linkedLine(markdown: string, text: string, iri: string, isTodo: (href: string) => boolean): string | undefined {
-  const found = todoLines(markdown, isTodo).find(line => line.iri === undefined && unescape(line.text) === text)
+/**
+ * The page with its first line that says `says`, and belongs to no to-do yet, linked to this one, and whether that line
+ * is ticked. `says` is the line's text, and where it is known also its Markdown, which finds a line with bold or code in
+ * it too. Undefined without such a line.
+ */
+export function linkedLine(markdown: string, says: { text: string, markdown?: string }, iri: string, isTodo: (href: string) => boolean): { markdown: string, checked: boolean } | undefined {
+  const free = todoLines(markdown, isTodo).filter(line => line.iri === undefined)
+  const found = free.find(line => line.text === says.markdown) ?? free.find(line => unescape(line.text) === says.text)
   if (found === undefined) return undefined
   const lines = markdown.split('\n')
   const source = lines[found.line]!.trimEnd()
-  lines[found.line] = `${source.slice(0, source.length - found.text.length)}[${found.text}](${iri})`
-  return lines.join('\n')
+  lines[found.line] = `${source.slice(0, source.length - found.text.length)}[${asLinkText(found.text)}](${iri})`
+  return { markdown: lines.join('\n'), checked: found.checked }
 }
 
 /** What the person changed on the to-do lines of a page, between two versions of its Markdown. */
@@ -98,6 +103,48 @@ export function lineChanges(before: string, after: string, isTodo: (href: string
 /** The Markdown link text for a to-do's name: brackets and backslashes are escaped, so the link stays one link. */
 export function linkText(name: string): string {
   return name.replace(/[\\[\]]/g, match => `\\${match}`)
+}
+
+/** What a to-do line's Markdown holds, read by `todoLines`: for a line written by the editor on its own. */
+export function todoSource(markdown: string): string | undefined {
+  return TASK.exec(markdown.trim().split('\n')[0]!)?.[3]!.trim()
+}
+
+/** A line's Markdown as the text of one link around all of it: no link in it, and no bare bracket. */
+function asLinkText(markdown: string): string {
+  return withEscapedBrackets(replaceAddressLinks(markdown, link => link.text).replace(/<((?:https?:|mailto:)[^<>\s]*)>/g, '$1'))
+}
+
+/** Escapes each bracket that would end or open a link. What is escaped already stays, and so does a code span. */
+function withEscapedBrackets(markdown: string): string {
+  let out = ''
+  let at = 0
+  while (at < markdown.length) {
+    const char = markdown[at]!
+    let end = at + 1
+    if (char === '\\') end++
+    else if (char === '`') end = codeEnd(markdown, at)
+    out += char === '[' || char === ']' ? `\\${char}` : markdown.slice(at, end)
+    at = end
+  }
+  return out
+}
+
+/** Where the code span that starts at `start` ends: after the next run of as many backticks, or else after its own. */
+function codeEnd(markdown: string, start: number): number {
+  const runEnd = (from: number) => {
+    let to = from
+    while (markdown[to] === '`') to++
+    return to
+  }
+  const opened = runEnd(start)
+  let from = markdown.indexOf('`', opened)
+  while (from !== -1) {
+    const to = runEnd(from)
+    if (to - from === opened - start) return to
+    from = markdown.indexOf('`', to)
+  }
+  return opened
 }
 
 function unescape(text: string): string {
