@@ -22,6 +22,8 @@ export interface Unsent {
   what: string
   /** Hypersona did not take it. Without this it waits, for the network for example. */
   refused: boolean
+  /** Sending again does not help: the page changed elsewhere since, so only Docs can offer the words, or it was never stored. */
+  stays?: true
   persona: string
   /** The part whose store can send it. */
   part: Exclude<FolioPartId, 'home'>
@@ -153,6 +155,7 @@ export function unsentWords(persona: string, pages: Synced<unknown>, notes: read
     const made = row === undefined && !/^https?:/.test(name) && pages.currentKey(name) === name
     if (row === undefined ? left.unsaved === true || (read && !made) : !onlyInNote(left, textOf(row.data as Data))) return []
     const now = { ...row?.data as Data | undefined, body: left.mine }
-    return [{ kind: 'page', part: 'docs', name: row === undefined && !made ? 'A page' : titleOf(now), what: made ? 'New page' : pageChange({ was: { ...now, body: left.from[0] ?? '' }, now }), refused: false, persona, id: row?.key ?? name }]
+    const stays = row === undefined ? made : !left.from.includes(textOf(row.data as Data))
+    return [{ kind: 'page', part: 'docs', name: row === undefined && !made ? 'A page' : titleOf(now), what: made ? 'New page' : pageChange({ was: { ...now, body: left.from[0] ?? '' }, now }), refused: false, ...(stays ? { stays } : {}), persona, id: row?.key ?? name }]
   })
 }

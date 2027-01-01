@@ -35,8 +35,8 @@ export async function storeOf(part: Holding, client: Client, options: OwedOption
   }
   if (part === 'docs') {
     const { Library } = await import('@/docs/library')
-    const library = new Library(client, { sync })
     const left = leftWords(client.persona, () => options.remember ?? globalThis.localStorage)
+    const library = new Library(client, { sync, left })
     return { holder: library.holder, ready: library.open(), flush: () => library.flush(), close: () => library.close(), putBack: () => library.putBack(left) }
   }
   const { Decks } = await import('@/slides/decks')

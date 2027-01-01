@@ -1,4 +1,8 @@
+import type { Row, Synced } from '@hypersona-org/sdk/sync'
+import { rowNamed } from '@/suite/held'
+import { markdownOf } from './frontmatter'
 import { hasWords } from './merge'
+import type { Body } from './pages'
 
 /**
  * The words of a page that may be nowhere else once the person leaves it. There are two ways to lose them:
@@ -38,6 +42,49 @@ export const leftKey = (persona: string) => `folio-docs-left:${persona}`
 
 /** Whether a page that says `now` misses words that only the note has. Those of an unsaved note are on the device too. */
 export const onlyInNote = (words: Words, now: string) => words.unsaved !== true && !hasWords(now, words.from, words.mine)
+
+/**
+ * Drops the notes of pages that have their words. `first`: this is the device's own copy as it was, before anything
+ * newer is read. Words it has whose save still waits can be refused, so that note stays until they are stored. Later
+ * only what is stored counts, also what another tab stored.
+ */
+function dropKept(left: LeftWords, pages: Synced<Body>, first: boolean): void {
+  for (const [name, words] of left.all()) {
+    const row = rowNamed(pages, name) as Row<Body> | undefined
+    if (row === undefined) continue
+    const saved = pages.status(row.key) === 'synced'
+    if (words.unsaved) {
+      if (saved) left.drop(name)
+    }
+    else if ((first || saved) && hasWords(markdownOf(row.data.body ?? ''), words.from, words.mine)) {
+      if (saved) left.drop(name)
+      else left.leave(name, { ...words, unsaved: true })
+    }
+  }
+}
+
+/**
+ * Lets each note go as soon as its words are stored, whichever part of Folio has this copy of the pages open. One that
+ * stayed would be held against a page that moved on, and bring back words that were taken out elsewhere since.
+ */
+export function followNotes(left: LeftWords, pages: Synced<Body>): () => void {
+  let read = false
+  const look = () => { if (read) dropKept(left, pages, false) }
+  pages.ready.then(() => {
+    dropKept(left, pages, true)
+    read = true
+  }, () => undefined)
+  const rows = pages.rows.subscribeChanges(look)
+  const status = pages.onStatus(look)
+  // Another tab was closed and left a note, while this one may have its words already.
+  globalThis.addEventListener?.('storage', look)
+  return () => {
+    read = false
+    rows.unsubscribe()
+    status()
+    globalThis.removeEventListener?.('storage', look)
+  }
+}
 
 export function leftWords(persona: string, storage: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = () => globalThis.localStorage): LeftWords {
   const name = leftKey(persona)

@@ -2404,6 +2404,18 @@ describe('What is not sent yet before a disconnect (HYP-442)', () => {
     expect(dialog()).toBeNull()
   }, 15_000)
 
+  it('does not go on trying for words that only Docs can offer', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    const board = await connected()
+    server.remembered.set(leftKey(PERSONA), JSON.stringify({ 'a-page-of-this-device': { from: [''], mine: '# Shopping\n\nRope' } }))
+    await pressDisconnect(board)
+    await asked()
+    expect(lines()).toEqual(['ShoppingNew page'])
+    const looked = vi.spyOn(Device.prototype, 'unsent')
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    expect(looked).not.toHaveBeenCalled()
+  })
+
   it('sends a change of a closed part without a question', async () => {
     const page = await waiting('memories')
     network(true)

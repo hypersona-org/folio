@@ -42,7 +42,7 @@ import { blankPage, isBlank, newPageHash, newPageIn } from './pages'
 import type { Words } from './left'
 import { DEVICE_TIME, leftWords } from './left'
 import type { Merged, Offer } from './merge'
-import { hasWords, joined, merge, unseen, withOthers } from './merge'
+import { joined, merge, unseen, withOthers } from './merge'
 import { HOME, IMAGE } from './vocab'
 import type { Suggestion } from './suggestions'
 import { lineTodos, linkedLine } from './todolines'
@@ -443,25 +443,6 @@ const pageLeft = (name: string) => state.pages.find(p => p.resource === name || 
 const noteOf = (p: Page) => left.all().find(([name]) => pageLeft(name)?.key === p.key)
 
 /**
- * Drops the notes of pages that have their words. `first`: this is the device's own copy as it was, before anything
- * newer is read. Words it has whose save still waits can be refused, so that note stays until they are stored. Later
- * only what is stored counts, also what another tab stored.
- */
-function dropKept(first: boolean) {
-  for (const [name, words] of left.all()) {
-    const p = pageLeft(name)
-    if (p === undefined) continue
-    const status = library.status(p)
-    if (words.unsaved) {
-      if (status === 'saved') left.drop(name)
-    }
-    else if ((first || status === 'saved') && hasWords(library.read(p).markdown, words.from, words.mine)) {
-      if (status === 'saved') left.drop(name)
-      else left.leave(name, { ...words, unsaved: true })
-    }
-  }
-}
-/**
  * The device has had the time to keep the words that were put back, so their note goes, unless their save can still be
  * refused, or was: then it stays until they are stored, with what the page says by now when it is still open.
  */
@@ -475,9 +456,6 @@ function deviceHas(name: string) {
   left.leave(name, { ...words, unsaved: true })
   if (opened.value?.page.key === p.key) leaveUnsaved()
 }
-watch(() => state.pages, () => { if (state.loaded) dropKept(false) })
-// Another tab was closed and left a note, while this one may have its words already.
-useEventListener(window, 'storage', () => { if (state.loaded) dropKept(false) })
 
 /** The notes of pages that are no longer there, once all pages were read, go too: they hold a page's text. */
 async function dropGone() {
@@ -1240,7 +1218,7 @@ onMounted(async () => {
     startPage(state.home, asked)
   }
   try {
-    opening = library.open(() => dropKept(true))
+    opening = library.open()
     void held.resume(opening)
     await opening
     void dropGone().catch(() => undefined)

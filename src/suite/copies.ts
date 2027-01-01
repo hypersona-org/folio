@@ -16,6 +16,23 @@ export interface OpenCopy {
 
 const copies = new Set<OpenCopy>()
 
+/** How long a copy gets to start on what waits, once it is told to try again. */
+const START = 50
+
+/** Tries what waits again now, and waits until each change is stored, refused, or waits for the network. */
+export async function send(synced: Synced<unknown>): Promise<void> {
+  await synced.ready.catch(() => undefined)
+  if (synced.pending() === 0) return
+  synced.retryNow()
+  await new Promise(resolve => setTimeout(resolve, START))
+  await synced.flush()
+}
+
+/** Sends what the copies of this persona that this page has open still have. */
+export async function sendOpen(persona: string): Promise<void> {
+  await Promise.allSettled(openCopies().filter(copy => copy.persona === persona).map(copy => send(copy.synced)))
+}
+
 /** What this page has open now. */
 export const openCopies = (): OpenCopy[] => [...copies]
 

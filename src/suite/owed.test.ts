@@ -2,14 +2,18 @@ import { createClient } from '@hypersona-org/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { markdownOf } from '@/docs/frontmatter'
 import { leftKey } from '@/docs/left'
+import { Library } from '@/docs/library'
 import { garden } from '@/docs/test/garden'
 import { BASE, PERSONA } from '@/docs/test/stand-in'
 import { MemoryStore, Network } from '@/test/server'
 import { heldKey } from './held'
 import { Owed } from './owed'
 import type { FolioPartId } from './parts'
+import { SideList } from './side'
 
 const leaderElection = { requestLeadership: async () => true, releaseLeadership: () => undefined, isLeader: () => true, onLeadershipChange: () => () => undefined }
+
+const offline = () => Object.assign(new Network(), { online: false })
 
 /** Folio opened on `part`, after a to-do, a page and a deck were deleted in the parts they are in. */
 function left(part: FolioPartId, until = Date.now(), network: (call: Parameters<typeof fetch>) => Promise<unknown> | undefined = () => undefined) {
@@ -20,11 +24,12 @@ function left(part: FolioPartId, until = Date.now(), network: (call: Parameters<
     await network(call)
     return server.fetch(...call)
   }
-  const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false } as never
-  const owed = new Owed(createClient({ base: BASE, persona: PERSONA, fetch: request }), PERSONA, part, { fetch: request, sync })
+  const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: new Network(), broadcast: false }
+  const client = createClient({ base: BASE, persona: PERSONA, fetch: request })
+  const owed = new Owed(client, PERSONA, part, { fetch: request, sync } as never)
   const there = () => Object.entries(names).filter(([, name]) => server.resources.has(name)).map(([where]) => where)
   const noted = () => Object.keys(names).filter(where => window.localStorage.getItem(heldKey(where as 'tasks', PERSONA)) !== null)
-  return { owed, there, noted, names, server }
+  return { owed, there, noted, names, server, client, sync }
 }
 
 let open: Owed | undefined
@@ -85,5 +90,31 @@ describe('the last words of a page that only a note has', () => {
     owed.start()
     await vi.waitFor(() => expect(server.body(names.docs)).toContain('Buy rope.'), { timeout: 4000 })
     await vi.waitFor(() => expect(window.localStorage.getItem(leftKey(PERSONA))).toBeNull())
+  })
+
+  it.each(['the sidebar', 'Docs or Home'])('do not come back after the device sent them and they were taken out elsewhere: read first by %s', async (who) => {
+    const { owed, names, server, client, sync } = left('tasks')
+    window.localStorage.clear()
+    const before = server.body(names.docs)
+    const text = markdownOf(before)
+    // A tab that closed: the device has the words, and so does the note.
+    const closed = new Library(client, { sync: { ...sync, onlineDetector: offline() } })
+    await closed.open()
+    closed.save(closed.state.pages.find(page => page.resource === names.docs)!, `${text}\nBuy rope.\n`)
+    await new Promise(resolve => setTimeout(resolve, 300))
+    closed.close()
+    window.localStorage.setItem(leftKey(PERSONA), JSON.stringify({ [names.docs]: { from: [text], mine: `${text}\nBuy rope.\n` } }))
+
+    const other = who === 'the sidebar' ? new SideList(client, { sync }) : new Library(client, { sync })
+    if (other instanceof SideList) other.start()
+    else await other.open()
+    await vi.waitFor(() => expect(server.body(names.docs)).toContain('Buy rope.'))
+    await vi.waitFor(() => expect(window.localStorage.getItem(leftKey(PERSONA))).toBeNull())
+    other.close()
+    server.change(names.docs, { body: before })
+    open = owed
+    owed.start()
+    await new Promise(resolve => setTimeout(resolve, 2600))
+    expect(server.body(names.docs)).toBe(before)
   })
 })

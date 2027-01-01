@@ -1,7 +1,7 @@
 import type { Client } from '@hypersona-org/sdk'
 import { createClient } from '@hypersona-org/sdk'
 import type { Row } from '@hypersona-org/sdk/sync'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { garden } from '@/docs/test/garden'
 import { BASE, PERSONA } from '@/docs/test/stand-in'
 import { markdownOf } from '@/docs/frontmatter'
@@ -15,11 +15,13 @@ import { todoShape } from '@/generated/todo'
 import { HOME as MEMORIES_HOME, MEMORY, openMemories } from '@/memories/memory'
 import { DECK_FOLDER } from '@/slides/access'
 import { deckKind } from '@/slides/decks'
+import { browserLocks } from '@/test/locks'
 import { MemoryStore, Network } from '@/test/server'
 import { COPIES, Device } from './device'
 import { openFileSync } from './copies'
 import type { Leaving } from './last'
 import { sendLast } from './last'
+import { storeOf } from './owed'
 import type { Tabs } from './tabs'
 
 const leaderElection = { requestLeadership: async () => true, releaseLeadership: () => undefined, isLeader: () => true, onLeadershipChange: () => () => undefined }
@@ -56,6 +58,7 @@ beforeEach(() => {
   device.opened(PERSONA, 'Personal')
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   network.online = true
 })
 
@@ -200,6 +203,45 @@ describe('the last words of a page that only a note has', () => {
     expect(body()).toContain('Buy rope.')
   })
 
+  it('are not asked about again when the device sent them itself and the page moved on', async () => {
+    const before = text()
+    await changed(PAGE, rename('three beds', { body: `${body()}\nBuy rope.\n` }))
+    note({ from: [before], mine: `${before}\nBuy rope.\n` })
+    expect(await said()).toEqual([])
+    expect(body()).toContain('Buy rope.')
+    expect(kept.has(leftKey(PERSONA))).toBe(false)
+    world.server.change(world.plan, { body: body().replace('Buy rope.', 'Buy string and nails.') })
+    expect(await said()).toEqual([])
+  })
+
+  it('of a page made just before are stored once when two parts of this page do it at the same time', async () => {
+    // As in a browser, one copy takes over what the closed tab left, and the other does not have it.
+    vi.spyOn(navigator, 'locks', 'get').mockReturnValue(browserLocks())
+    delete options.leaderElection
+    let made = ''
+    await changed(PAGE, (pages) => {
+      made = pages.insert({ body: '' } as never).key
+      for (const title of ['S', 'Sho', 'Shopp', 'Shopping']) pages.update(made, { body: `---\ntitle: "${title}"\n---\n`, title } as never)
+    })
+    note({ from: [''], mine: 'Rope and nails\n' }, made)
+    // A server at some distance: the two overlap.
+    const far = createClient({ base: BASE, persona: PERSONA, fetch: async (...call) => {
+      await new Promise(resolve => setTimeout(resolve, 15))
+      return world.server.fetch(...call)
+    } })
+    const first = storeOf('docs', far, { fetch: world.server.fetch, remember, sync: options as never }).then(async (store) => {
+      await store.ready
+      await store.putBack!()
+      store.close()
+    })
+    await new Promise(resolve => setTimeout(resolve, 250))
+    expect(await said({ client: far })).toEqual([])
+    await first
+    const pages = [...world.server.resources.values()].map(each => String(each.body)).filter(each => each.includes('Rope and nails'))
+    expect(pages).toEqual(['---\ntitle: "Shopping"\n---\nRope and nails\n'])
+    expect(kept.has(leftKey(PERSONA))).toBe(false)
+  })
+
   it('tick off the to-do of their line too', async () => {
     const todo = world.todos[1]!
     const before = `${text()}\n- [ ] [Plant the garlic](${todo})\n`
@@ -216,7 +258,8 @@ describe('the last words of a page that only a note has', () => {
     note()
     expect(await said({ connected: false })).toEqual([named])
     note({ from: ['What it said long ago.'], mine: 'What it said long ago.\n\nBuy rope.' })
-    expect(await said()).toEqual([named])
+    // Trying again would not help either.
+    expect((await sendLast(leaving())).unsent).toMatchObject([{ ...named, stays: true }])
     expect(body()).not.toContain('Buy rope.')
   })
 

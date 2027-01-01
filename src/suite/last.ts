@@ -1,6 +1,6 @@
 import type { Client } from '@hypersona-org/sdk'
 import type { Synced } from '@hypersona-org/sdk/sync'
-import { openCopies } from './copies'
+import { openCopies, send, sendOpen } from './copies'
 import type { Device } from './device'
 import type { OwedOptions } from './owed'
 import { storeOf } from './owed'
@@ -10,26 +10,8 @@ import { unsentIn } from './unsent'
 
 /** How long a disconnect sends at most before it asks, in ms. */
 export const LAST_CHANGES = 3000
-/** How long a copy gets to start on what waits, once it is told to try again. */
-const START = 50
 
 const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
-
-/** Tries what waits again now, and waits until each change is stored, refused, or waits for the network. */
-async function send(synced: Synced<unknown>): Promise<void> {
-  await synced.ready.catch(() => undefined)
-  if (synced.pending() === 0) return
-  synced.retryNow()
-  await pause(START)
-  await synced.flush()
-}
-
-const own = (persona: string) => openCopies().filter(copy => copy.persona === persona)
-
-/** Sends what the copies that this page has open still have. */
-export async function sendOpen(persona: string): Promise<void> {
-  await Promise.allSettled(own(persona).map(copy => send(copy.synced)))
-}
 
 /** What is not sent yet in the copies that this page has open. */
 export const unsentOpen = (): Unsent[] => openCopies().flatMap(copy => unsentIn(copy.iri, copy.persona, copy.synced))

@@ -20,7 +20,8 @@ import TasksApp from '@/tasks/TasksApp.vue'
 import { WRITERS_KEY } from '@/tasks/writers'
 import { Device, disconnectsElsewhere } from '@/suite/device'
 import type { Left } from '@/suite/last'
-import { LAST_CHANGES, sendLast, sendOpen, unsentOpen, within } from '@/suite/last'
+import { sendOpen } from '@/suite/copies'
+import { LAST_CHANGES, sendLast, unsentOpen, within } from '@/suite/last'
 import { Owed } from '@/suite/owed'
 import { Tabs } from '@/suite/tabs'
 import UnsentDialog from '@/suite/UnsentDialog.vue'
@@ -542,7 +543,7 @@ async function disconnect() {
     if (last.unsent.length === 0 && last.silent === 0) return end()
     left.value = last
     // On a slow line it is only late: Folio goes on sending, and disconnects once all is stored.
-    if (offline.value || phase.value !== 'ready' || !last.unsent.some(each => !each.refused && each.persona === on.persona)) return
+    if (offline.value || phase.value !== 'ready' || !last.unsent.some(each => !each.refused && !each.stays && each.persona === on.persona)) return
     retry = setTimeout(() => void disconnect(), wait)
     wait = Math.min(wait * 2, AGAIN[1])
   }
