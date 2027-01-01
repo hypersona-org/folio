@@ -229,31 +229,43 @@ function linkedTodo(item: Node): string | undefined {
   return found.size === 1 ? [...found][0] : undefined
 }
 
+interface FirstLine { text: string, start: number, size: number }
+
 /**
- * What a to-do line says up to its first line break, and the size of that in the document. Only this is the to-do's name
- * and its link, as the page's Markdown has the rest on a line of its own (HYP-477).
+ * What a to-do line says up to its first line break, with where that starts in its paragraph and its size there. Only this
+ * is the to-do's name and its link, as the page's Markdown has the rest on a line of its own (HYP-477). Breaks before any
+ * words are passed over. A line end inside the link is no such break: a name with one, from another app, was written
+ * like that before.
  */
-function firstLine(item: Node): { text: string, size: number } {
+function firstLine(item: Node): FirstLine {
   const paragraph = item.firstChild
-  if (paragraph === null || paragraph.type.name !== 'paragraph') return { text: '', size: 0 }
+  if (paragraph === null || paragraph.type.name !== 'paragraph') return { text: '', start: 0, size: 0 }
   let text = ''
+  let start = 0
   let size = 0
   for (let at = 0; at < paragraph.childCount; at++) {
     const child = paragraph.child(at)
-    if (child.type.name === 'hardbreak') break
-    text += child.textContent
+    const isBreak = child.type.name === 'hardbreak'
+    if (isBreak && !(child.attrs.isInline === true && child.marks.some(mark => mark.type.name === 'link'))) {
+      if (size > 0) break
+      start += child.nodeSize
+      continue
+    }
+    text += isBreak ? '\n' : child.textContent
     size += child.nodeSize
   }
-  return { text, size }
+  return { text, start, size }
 }
 
 /** True when the link to the to-do covers all of the line's text up to a line break, and nothing after that. */
 function wholeLine(item: Node, todo: string): boolean {
-  const { size } = firstLine(item)
+  const { text, start, size } = firstLine(item)
+  // Only spaces before the break: without the link after it the line would lose its to-do.
+  if (text.trim() === '') return true
   let whole = true
   item.firstChild?.forEach((child, offset) => {
     const linked = child.marks.some(mark => mark.type.name === 'link' && String(mark.attrs.href) === todo)
-    if (offset < size ? child.isText && !linked : linked) whole = false
+    if (offset < start + size ? child.isText && !linked : linked) whole = false
   })
   return whole
 }
@@ -261,9 +273,10 @@ function wholeLine(item: Node, todo: string): boolean {
 /** Puts the link to the to-do around the line at `pos`, up to a line break, in place of the links there. */
 function linkWhole(state: EditorState, pos: number, todo: string): import('@milkdown/kit/prose/state').Transaction {
   const node = state.doc.nodeAt(pos)!
-  const from = pos + 2
+  const { start, size } = firstLine(node)
+  const from = pos + 2 + start
   const link = state.schema.marks.link!.create({ href: todo })
-  return state.tr.removeMark(from, from + node.firstChild!.content.size, link).removeMark(from, from + firstLine(node).size, link.type).addMark(from, from + firstLine(node).size, link)
+  return state.tr.removeMark(from, pos + 2 + node.firstChild!.content.size, link).removeMark(from, from + size, link.type).addMark(from, from + size, link)
 }
 
 /** Every task list item in the page, with where it starts. */
@@ -976,16 +989,21 @@ function syncTodos(typed: () => TypedOn): boolean {
     const at = tr.mapping.map(pos)
     if ((node.attrs.checked === true) !== todo.done && !isTyped('ticks', iri)) tr = tr.setNodeMarkup(at, undefined, { ...node.attrs, checked: todo.done })
     const line = firstLine(node)
-    // A space at the end is one the person just typed, and no part of a name. Nothing before a line break is no name.
-    if (line.text.trim() !== '' && line.text.trim() !== todo.name.trim() && todo.name.trim() !== '' && !isTyped('names', iri)) tr = rename(tr, at + 2, line, todo.name, iri)
+    // A space at the end is one the person just typed, and no part of a name.
+    const says = line.text.trim()
+    const name = oneLine(todo.name)
+    if (says !== '' && name !== '' && says !== name && !isTyped('names', iri)) tr = rename(tr, at + 2 + line.start, line, name, iri)
   }
   if (!tr.docChanged) return false
   quietly(v, tr)
   return true
 }
 
+/** A name as a to-do line can hold it: another app may have put line ends in it. */
+const oneLine = (name: string) => name.trim().split(/[\r\n]+/).map(part => part.trim()).join(' ')
+
 /** Puts a new name in a to-do line that starts at `from`. Only what differs is written, so bold and code around it stay. */
-function rename(tr: import('@milkdown/kit/prose/state').Transaction, from: number, line: { text: string, size: number }, name: string, iri: string) {
+function rename(tr: import('@milkdown/kit/prose/state').Transaction, from: number, line: FirstLine, name: string, iri: string) {
   const { schema } = tr.doc.type
   let start = 0
   let end = 0
@@ -1009,7 +1027,7 @@ function todoNames(): Map<string, string> {
   const v = view()
   for (const { node } of v === undefined ? [] : taskItems(v.state.doc)) {
     const iri = linkedTodo(node)
-    if (iri !== undefined && !names.has(iri)) names.set(iri, firstLine(node).text.trim())
+    if (iri !== undefined && !names.has(iri)) names.set(iri, oneLine(firstLine(node).text))
   }
   return names
 }

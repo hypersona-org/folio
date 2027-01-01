@@ -5,7 +5,7 @@
  * is. Every Markdown reader keeps the line readable, and an agent can follow the link.
  */
 
-import { addressLinks, replaceAddressLinks } from '../text'
+import { addressLinks, replaceAddressLinks, trailing } from '../text'
 
 /** A task list item in the page's Markdown. */
 export interface TodoLine {
@@ -56,7 +56,8 @@ export function plainNames(markdown: string, isTodo: (href: string) => boolean, 
 function taskLines(markdown: string): { line: number, checked: boolean, content: string }[] {
   const lines: { line: number, checked: boolean, content: string }[] = []
   let fence: string | undefined
-  markdown.split('\n').forEach((source, line) => {
+  const sources = markdown.split('\n')
+  sources.forEach((source, at) => {
     const opens = /^\s*(```|~~~)/.exec(source)
     if (opens !== null) {
       if (fence === undefined) fence = opens[1]
@@ -66,7 +67,11 @@ function taskLines(markdown: string): { line: number, checked: boolean, content:
     if (fence !== undefined) return
     const task = TASK.exec(source)
     if (task === null) return
-    lines.push({ line, checked: task[2] !== ' ', content: task[3]!.trim() })
+    let content = task[3]!.trim()
+    let line = at
+    // Nothing but a line break: the words of the line start below it.
+    while (content === '\\' && /^\s+\S/.test(sources[line + 1] ?? '') && !TASK.test(sources[line + 1]!)) content = sources[++line]!.trim()
+    lines.push({ line, checked: task[2] !== ' ', content })
   })
   return lines
 }
@@ -87,7 +92,9 @@ export function linkedLine(markdown: string, says: { text: string, markdown?: st
   if (found === undefined) return undefined
   const lines = markdown.split('\n')
   const source = lines[found.line]!.trimEnd()
-  lines[found.line] = `${source.slice(0, source.length - found.text.length)}[${asLinkText(found.text)}](${iri})`
+  // A single backslash at the end stands for a line break: in the link it would escape the bracket that closes it.
+  const text = trailing(found.text, '\\').length % 2 === 1 ? found.text.slice(0, -1) : found.text
+  lines[found.line] = `${source.slice(0, source.length - found.text.length)}[${asLinkText(text)}](${iri})${found.text.slice(text.length)}`
   return { markdown: lines.join('\n'), checked: found.checked }
 }
 
@@ -144,7 +151,7 @@ export function linkText(name: string): string {
 
 /** What a to-do line's Markdown holds, read by `todoLines`: for a line written by the editor on its own. */
 export function todoSource(markdown: string): string | undefined {
-  return TASK.exec(markdown.trim().split('\n')[0]!)?.[3]!.trim()
+  return taskLines(markdown.trim())[0]?.content
 }
 
 /** A line's Markdown as the text of one link around all of it: no link in it, and no bare bracket. */
