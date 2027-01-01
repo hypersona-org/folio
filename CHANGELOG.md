@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.6.0](https://github.com/hypersona-org/folio/compare/v1.5.0...v1.6.0) (2027-01-01)
+
+
+### Features
+
+* **slides:** all decks on one page, typing on the slide itself, and one bar for presenting (HYP-445) ([#102](https://github.com/hypersona-org/folio/issues/102)) ([f36625f](https://github.com/hypersona-org/folio/commit/f36625fa3c18764e94ba6ce2148b4705e1b273ec))
+* **tasks:** all to-dos on one page, as a board, a list or a calendar (HYP-443) ([#99](https://github.com/hypersona-org/folio/issues/99)) ([ebdbc63](https://github.com/hypersona-org/folio/commit/ebdbc631d4108096ac3f11c3f08e4b726e9a0f76))
+
+
+### Bug Fixes
+
+* **docs:** a to-do's name has the words of its line without the marks of bold or code (HYP-477) ([#101](https://github.com/hypersona-org/folio/issues/101)) ([bb6e575](https://github.com/hypersona-org/folio/commit/bb6e575c57fcd75857a026e316af303ac95dc8f1))
+
 ## [1.5.0](https://github.com/hypersona-org/folio/compare/v1.4.0...v1.5.0) (2027-01-01)
 
 
