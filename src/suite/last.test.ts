@@ -253,6 +253,17 @@ describe('the last words of a page that only a note has', () => {
     expect(world.server.body(todo)).toContain('"CompletedActionStatus"')
   })
 
+  it('name the to-do of their line without the marks of bold', async () => {
+    const todo = world.todos[1]!
+    const before = `${text()}\n- [ ] [Plant the **garlic**](${todo})\n`
+    world.server.change(world.plan, { body: before })
+    await changed(PAGE, () => undefined)
+    note({ from: [before], mine: before.replace('garlic**]', 'garlic** today]') })
+    expect(await said()).toEqual([])
+    expect(body()).toContain('[Plant the **garlic** today]')
+    expect(JSON.parse(world.server.body(todo)).name).toBe('Plant the garlic today')
+  })
+
   it('are named without a network, and when the page changed in another app since', async () => {
     await changed(PAGE, () => undefined)
     note()

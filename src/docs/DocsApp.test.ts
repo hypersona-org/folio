@@ -1889,6 +1889,146 @@ describe('Folio Docs', () => {
       expect(server.body(page)).toContain('[x] [Fix the barrel tap]')
     })
 
+    it('names the to-do of a line with bold and code without their marks, and the line keeps them', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(40, [], (story) => {
+        page = withLinePage(story)
+        story.server.change(page, { body: story.server.body(page).replace('[Fix the rain barrel tap]', '[Fix the **rain** barrel `tap`]') })
+      })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('li.todo-linked').exists(); i++) await settle()
+      caretAfter('tap')
+      type(' too')
+      for (let i = 0; i < 40 && !(server.body(todos[3]!).includes('too') && server.body(page).includes('too')); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(JSON.parse(server.body(todos[3]!)).name).toBe('Fix the rain barrel tap too')
+      expect(server.body(page)).toContain('[Fix the **rain** barrel `tap')
+      expect(wrapper!.find('li.todo-linked strong').text()).toBe('rain')
+      expect(view().state.doc.textContent).toContain('Fix the rain barrel tap too')
+    })
+
+    it('keeps what is typed after a line break in a line, and names the to-do by what is before it', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(40, [], (story) => { page = withLinePage(story) })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('li.todo-linked').exists(); i++) await settle()
+      const said = async (words: string) => {
+        for (let i = 0; i < 40 && !server.body(page).includes(words); i++) {
+          await vi.advanceTimersByTimeAsync(800)
+          await settle()
+        }
+        await vi.advanceTimersByTimeAsync(3000)
+        await settle()
+        expect(server.body(page)).toContain(words)
+        expect(view().state.doc.textContent).toContain(words)
+      }
+      caretAfter('tap')
+      view().dispatch(view().state.tr.replaceSelectionWith(view().state.schema.nodes.hardbreak!.create()))
+      type('with tape')
+      await said('with tape')
+      type(' and string')
+      await said('with tape and string')
+      caretAfter('tap')
+      type(' today')
+      for (let i = 0; i < 20 && !server.body(todos[3]!).includes('today'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(JSON.parse(server.body(todos[3]!)).name).toBe('Fix the rain barrel tap today')
+      expect(server.body(page)).toContain('with tape and string')
+    })
+
+    it('keeps the bold of a line whose to-do gets another name elsewhere', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(40, [], (story) => {
+        page = withLinePage(story)
+        story.server.change(page, { body: story.server.body(page).replace('[Fix the rain barrel tap]', '[Fix the **rain** barrel tap]') })
+        story.server.change(story.todos[3]!, { body: story.server.body(story.todos[3]!).replace('Fix the rain barrel tap', 'Fix the rain barrel and its tap 🚰') })
+      })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !server.body(page).includes('its tap'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(page)).toContain(`[Fix the **rain** barrel and its tap 🚰](${todos[3]!})`)
+      for (const [from, to] of [['tap 🚰', 'tap 🚿'], [' and its tap 🚿', '']] as const) {
+        server.change(todos[3]!, { body: server.body(todos[3]!).replace(from, to) })
+        for (let i = 0; i < 60 && server.body(page).includes(from); i++) {
+          await vi.advanceTimersByTimeAsync(800)
+          await settle()
+        }
+        expect(server.body(page)).toContain(`[Fix the **rain** barrel${to === '' ? '' : ` and its ${to}`}](${todos[3]!})`)
+      }
+    })
+
+    it('links only what is before a line break once the person leaves a line they broke in two', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(40, [], (story) => { page = withLinePage(story) })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('li.todo-linked').exists(); i++) await settle()
+      caretAfter('Fix the rain ')
+      view().dispatch(view().state.tr.replaceSelectionWith(view().state.schema.nodes.hardbreak!.create()))
+      caretAtStart()
+      for (let i = 0; i < 20 && !server.body(todos[3]!).includes('"Fix the rain"'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(JSON.parse(server.body(todos[3]!)).name).toBe('Fix the rain')
+      expect(server.body(page)).toMatch(new RegExp(String.raw`\[Fix the rain\]\(${todos[3]!}\) ?\\\n\s*barrel tap\n`))
+      expect(wrapper!.find('.docs-toast').exists()).toBe(false)
+    })
+
+    it.each(['[Fix the rain barrel tap]', '[Fix the rain\n  barrel tap]'])('puts a name with a line end in it on one line, once: %j', async (line) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(40, [], (story) => {
+        page = withLinePage(story)
+        story.server.change(page, { body: story.server.body(page).replace('[Fix the rain barrel tap]', line) })
+        story.server.change(story.todos[3]!, { body: story.server.body(story.todos[3]!).replace('Fix the rain barrel tap', 'Fix the rain\\nbarrel tap') })
+      })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 20; i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(page)).toContain(`- [ ] [Fix the rain barrel tap](${todos[3]!})\n`)
+      expect(view().state.doc.textContent).toBe('JobsFix the rain barrel tap')
+    })
+
+    it('leaves a line its to-do when the person puts a line break at its start', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let page = ''
+      const { server, todos } = await openGarden(40, [], (story) => { page = withLinePage(story) })
+      await openPage('Allotment jobs')
+      for (let i = 0; i < 40 && !wrapper!.find('li.todo-linked').exists(); i++) await settle()
+      caretAfter('Fix')
+      const { state } = view()
+      view().dispatch(state.tr.setSelection(TextSelection.create(state.doc, state.selection.from - 3)))
+      view().dispatch(view().state.tr.replaceSelectionWith(view().state.schema.nodes.hardbreak!.create()))
+      caretAtStart()
+      for (let i = 0; i < 10; i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(server.body(page)).toContain(`[Fix the rain barrel tap](${todos[3]!})`)
+      expect(wrapper!.find('li.todo-linked').text()).toContain('Fix the rain barrel tap')
+      expect(wrapper!.find('.docs-toast').exists()).toBe(false)
+      caretAfter('barrel tap')
+      type(' today')
+      for (let i = 0; i < 20 && !server.body(todos[3]!).includes('today'); i++) {
+        await vi.advanceTimersByTimeAsync(800)
+        await settle()
+      }
+      expect(JSON.parse(server.body(todos[3]!)).name).toBe('Fix the rain barrel tap today')
+      expect(view().state.doc.textContent).toBe('Jobs\nFix the rain barrel tap today')
+    })
+
     it('ticks and renames the line when Folio Tasks changes the to-do', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       let page = ''

@@ -53,6 +53,17 @@ describe('linking a line on a page that is not open', () => {
     expect(linkedLine(page, { text: 'Buy string' }, potatoes, isTodo)).toEqual({ markdown: page.replace('  * [x] Buy string  ', `  * [x] [Buy string](${potatoes})`), checked: true })
     expect(linkedLine('- [ ] Buy \\[two] barrels', { text: 'Buy [two] barrels' }, garlic, isTodo)?.markdown).toBe(`- [ ] [Buy \\[two\\] barrels](${garlic})`)
     expect(linkedLine('Buy string', { text: 'Buy string' }, garlic, isTodo)).toBeUndefined()
+    // A line break in the line: its backslash stays out of the link, and one that is a word of the line stays in it.
+    expect(linkedLine('- [ ] Milk\\\n  and eggs', { text: 'Milk', markdown: 'Milk\\' }, garlic, isTodo)?.markdown).toBe(`- [ ] [Milk](${garlic})\\\n  and eggs`)
+    // With nothing before the break, the words below it are the line's.
+    expect(linkedLine('- [ ] \\\n  Milk', { text: 'Milk' }, garlic, isTodo)?.markdown).toBe(`- [ ] \\\n  [Milk](${garlic})`)
+    expect(todoLines(`- [ ] \\\n  [Milk](${garlic})\n- [ ] \\\n- [x] Eggs\n- [ ] \\`, isTodo)).toEqual([
+      { line: 1, checked: false, text: 'Milk', iri: garlic },
+      { line: 2, checked: false, text: '\\' },
+      { line: 3, checked: true, text: 'Eggs' },
+      { line: 4, checked: false, text: '\\' },
+    ])
+    expect(linkedLine('- [ ] C:\\\\', { text: 'C:\\', markdown: 'C:\\\\' }, garlic, isTodo)?.markdown).toBe(`- [ ] [C:\\\\](${garlic})`)
   })
 
   it('tells which lines say something else than before, or are ticked differently', () => {
