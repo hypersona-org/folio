@@ -138,10 +138,11 @@ function codeEnd(markdown: string, start: number): number {
     return to
   }
   const opened = runEnd(start)
-  for (let from = markdown.indexOf('`', opened); from !== -1; from = markdown.indexOf('`', from)) {
+  let from = markdown.indexOf('`', opened)
+  while (from !== -1) {
     const to = runEnd(from)
     if (to - from === opened - start) return to
-    from = to
+    from = markdown.indexOf('`', to)
   }
   return opened
 }
