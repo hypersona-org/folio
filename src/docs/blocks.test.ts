@@ -203,6 +203,13 @@ describe('typing in a toggle', () => {
     expect(press()).toBe(false)
   })
 
+  it('leaves the keys of the browser alone: Ctrl H is a Backspace on a Mac only', async () => {
+    const view = await open(TOGGLE)
+    caret(view, 'What')
+    expect(key(view, 'h', true)).toBe(false)
+    expect(view.dom.querySelector('.toggle')).not.toBeNull()
+  })
+
   it('Delete at the end of the name takes out an empty line under it that shows', async () => {
     const view = await open('<details>\n<summary>Trip</summary>\n\nOne\n\nTwo\n\n</details>\n')
     caret(view, 'One')
