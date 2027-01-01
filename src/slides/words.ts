@@ -155,3 +155,65 @@ export function nextItem(markdown: string, words: Words, text: string): { markdo
   const next: Words = { kind: words.kind, from: words.to, to: words.to + 1, lead, text }
   return { markdown: spliced(markdown, words.to, words.to, [lead + kept(text)]), words: next }
 }
+
+const BULLET = /^(?:[ \t]*>[ \t]?)*([-*+][ \t]+)/
+
+/**
+ * A paragraph as a point, or a point as a paragraph, and where it now is. A point next to other points joins them;
+ * a paragraph gets an empty line on both sides, or Markdown would read it as more words of the point before it.
+ * Nothing for a heading, or where there are no words.
+ */
+export function listed(markdown: string, words: Words): { markdown: string, words: Words } | undefined {
+  if (words.kind === 'heading' || words.text.trim() === '') return undefined
+  const all = markdown.split('\n')
+  const end = all[words.from]?.endsWith('\r') === true ? '\r' : ''
+  const quotes = /^(?:[ \t]*>[ \t]?)*/.exec(words.lead)![0]
+  const empty = (line: string | undefined) => line === undefined || line.replace(/^(?:[ \t]*>)*/, '').trim() === ''
+  let { from, to } = words
+  let lead = quotes
+  if (words.kind === 'text') {
+    // The lines of the points just before and just after, an empty line away.
+    const [above, below] = [empty(all[from - 1]) ? BULLET.exec(all[from - 2] ?? '') : null, empty(all[to]) ? BULLET.exec(all[to + 1] ?? '') : null]
+    lead = quotes + ((above ?? below)?.[1] ?? '- ')
+    if (below !== null && to < all.length) all.splice(to, 1)
+    if (above !== null) {
+      all.splice(from - 1, 1)
+      from--
+      to--
+    }
+  }
+  else {
+    if (to < all.length && !empty(all[to])) all.splice(to, 0, quotes.trimEnd() + end)
+    if (from > 0 && !empty(all[from - 1])) {
+      all.splice(from, 0, quotes.trimEnd() + end)
+      from++
+      to++
+    }
+  }
+  return setWords(all.join('\n'), { ...words, kind: words.kind === 'text' ? 'item' : 'text', from, to, lead }, words.text)
+}
+
+/** The words with `sign` (`**` or `*`) put around what is chosen, or taken off, and what is then chosen. */
+export function marked(text: string, from: number, to: number, sign: '**' | '*'): { text: string, from: number, to: number } {
+  let [start, end] = [from, to]
+  if (from === to) {
+    // Only a caret: the word it is in.
+    start = from - /\S*$/.exec(text.slice(0, from))![0].length
+    end = to + /^\S*/.exec(text.slice(to))![0].length
+    while (start < end && !/[\p{L}\p{N}*]/u.test(text[start]!)) start++
+    while (end > start && !/[\p{L}\p{N}*]/u.test(text[end - 1]!)) end--
+    if (from < start || from > end) [start, end] = [from, to]
+  }
+  const words = text.slice(start, end)
+  const stars = Math.min(/^\**/.exec(words)![0].length, /\**$/.exec(words)![0].length)
+  // Three stars are both: bold and italic.
+  const on = words === sign + sign || (words.length > stars * 2 && (sign === '**' ? stars >= 2 : stars % 2 === 1))
+  const said = on ? words.slice(sign.length, -sign.length) : `${sign}${words}${sign}`
+  const moved = on ? -sign.length : sign.length
+  const next = text.slice(0, start) + said + text.slice(end)
+  if (from === to) {
+    const caret = Math.max(start, from + moved)
+    return { text: next, from: caret, to: caret }
+  }
+  return { text: next, from: start, to: start + said.length }
+}

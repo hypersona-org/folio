@@ -115,3 +115,86 @@ test('a person from Plus is picked above the keyboard and stands where the caret
   await expect(page.locator('.ProseMirror')).toBeFocused()
   await expect.poll(stored).toMatch(/\[Anna[^\]]*\]\(http/)
 })
+
+// Slides: on the slide itself, and the deck as text (screens 9 and 10).
+const SLIDES = '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div><script type="module" src="/src/test/suite.ts"></script></html>'
+async function newDeck(page: Page) {
+  await page.route('**/slides', route => route.fulfill({ contentType: 'text/html', body: SLIDES }))
+  await page.goto('/slides', { waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'New slides' }).tap()
+  await expect(page.locator('.stage-field')).toBeFocused()
+  await page.keyboard.type('Open studio day')
+}
+
+test('a slide is typed on itself above the keyboard, with a new slide, a list and an undo in the bar', async ({ page }) => {
+  test.setTimeout(60_000)
+  const keyboard = await withKeyboard(page)
+  await newDeck(page)
+  const height = page.viewportSize()!.height
+  await expect.poll(keyboard.up).toBe(true)
+  await expect.poll(() => top(page)).toBe(height - 336 - 8)
+  await expect(page.getByRole('button', { name: 'Present' })).toHaveCount(0)
+
+  await key(page, 'New slide').tap()
+  const field = page.locator('.stage-field')
+  await expect(field).toHaveValue('New slide')
+  await expect(field).toBeFocused()
+  await page.keyboard.type('What is ready')
+  const drawn = page.locator('.stage-box iframe').contentFrame()
+  await expect(drawn.locator('h2')).toContainText('What is ready')
+  await key(page, 'Undo').tap()
+  await expect(field).toHaveValue('New slide')
+  await key(page, 'Undo').tap()
+  await expect(field).toHaveValue('Open studio day')
+  await expect(field).toBeFocused()
+  expect(await field.evaluate(el => Number.parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
+
+  await page.getByRole('button', { name: 'Done' }).tap()
+  await expect(page.locator('.typing-pill')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Present' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Slide \d: / })).toHaveCount(1)
+})
+
+test('a deck as text keeps its slide in sight, and the line typed on between the slide and the bar', async ({ page }) => {
+  test.setTimeout(60_000)
+  await withKeyboard(page)
+  await newDeck(page)
+  for (const title of ['Pots', 'Glazes', 'Kiln']) {
+    await key(page, 'New slide').tap()
+    await expect(page.locator('.stage-field')).toHaveValue('New slide')
+    await page.keyboard.type(title)
+  }
+  await page.getByRole('button', { name: 'Done' }).tap()
+  await page.getByRole('button', { name: 'Markdown' }).tap()
+  const strip = page.locator('.preview-strip')
+  const row = (words: string) => page.locator('.cm-line', { hasText: words })
+  const between = (words: string) => async () => {
+    const [line, above, below] = await Promise.all([row(words), strip, page.locator('.typing-pill')].map(each => each.boundingBox()))
+    return line!.y >= above!.y + above!.height && line!.y + line!.height <= below!.y
+  }
+  // The last line stands behind where the keyboard comes.
+  await row('Kiln').tap()
+  await expect(strip).toContainText('Slide 4 of 4')
+  await expect.poll(between('Kiln')).toBe(true)
+  await page.keyboard.press('End')
+  await key(page, 'New slide').tap()
+  await page.keyboard.type('Clay')
+  const lines = await page.locator('.cm-line').count()
+  await page.keyboard.press('Enter')
+  // On Android the editor waits a moment for the keyboard before it takes Enter.
+  await expect(page.locator('.cm-line')).toHaveCount(lines + 1)
+  await page.keyboard.type('By hand')
+  await key(page, 'List').tap()
+  await expect(row('By hand')).toHaveText('- By hand')
+  await expect(strip).toContainText('Slide 5 of 5')
+  await expect.poll(between('By hand')).toBe(true)
+  await key(page, 'Undo').tap()
+  await expect(row('By hand')).toHaveText('By hand')
+  // Up again, where the slide would cover the line.
+  for (let i = 0; i < 17; i++) await page.keyboard.press('ArrowUp')
+  await expect(strip).toContainText('Slide 1 of 5')
+  await expect.poll(between('Open studio day')).toBe(true)
+  await page.getByRole('button', { name: 'Done' }).tap()
+  await expect(page.locator('.typing-pill')).toHaveCount(0)
+})

@@ -35,11 +35,10 @@ for (const [what, size] of [['desktop', { width: 1440, height: 900 }], ['phone',
     await page.mouse.click(box.x + 20, box.y + box.height / 2)
     const field = page.getByRole('textbox', { name: 'A point' })
     await expect(field).toHaveValue('A point')
-    if (size !== undefined) {
-      const at = (await field.boundingBox())!
-      expect(Math.abs(at.y - box.y), 'the field lies over the words').toBeLessThanOrEqual(2)
-      expect(Math.abs(at.height - box.height)).toBeLessThanOrEqual(3)
-    }
+    // On a phone the tools step aside, so the slide stands higher now: the field is measured against the words as they are.
+    const [at, words] = await Promise.all([field.boundingBox(), point.boundingBox()])
+    expect(Math.abs(at!.y - words!.y), 'the field lies over the words').toBeLessThanOrEqual(2)
+    expect(Math.abs(at!.height - words!.height)).toBeLessThanOrEqual(3)
     await page.keyboard.press('Control+a')
     await page.keyboard.type('Doors open at ten')
     await page.keyboard.press('Enter')

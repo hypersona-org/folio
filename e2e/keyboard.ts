@@ -20,7 +20,9 @@ export async function withKeyboard(page: Page) {
     const follow = () => {
       window.clearTimeout(soon)
       soon = window.setTimeout(() => {
-        const now = document.activeElement?.matches('input, textarea, [contenteditable=true]') === true ? 336 : 0
+        let at = document.activeElement
+        while (at?.shadowRoot?.activeElement != null) at = at.shadowRoot.activeElement
+        const now = at?.matches('input, textarea, [contenteditable=true]') === true ? 336 : 0
         if (now === covered) return
         covered = now
         seen.dispatchEvent(new Event('resize'))

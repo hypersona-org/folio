@@ -99,6 +99,7 @@ defineExpose({ take })
 .typing-bar.typing-bar .typing-key { display: flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-width: 44px; height: 40px; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
 .typing-bar.typing-bar .typing-key:is([aria-pressed='true'], [aria-expanded='true']) { background: var(--f2-agent-bg); color: var(--f2-agent); }
 .typing-bar.typing-bar .typing-key.main { min-width: 40px; margin-right: 4px; background: var(--f2-solid); color: var(--f2-on-solid); }
+.typing-bar.typing-bar .typing-key.wide { padding: 0 13px 0 11px; margin-left: 0; font-weight: 600; }
 .typing-bar.typing-bar .typing-key[aria-disabled='true'] { color: var(--f2-ring); }
 .typing-bar.typing-bar .typing-key:active { background: var(--f2-hover); }
 .typing-bar.typing-bar button:focus-visible { outline: 2px solid var(--f2-agent); outline-offset: -2px; }

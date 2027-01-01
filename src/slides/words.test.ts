@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mountSlide, renderDeck } from './render'
 import { withoutClosing } from './deck'
-import { dropWords, nextItem, setWords, wordsAt } from './words'
+import { dropWords, listed, marked, nextItem, setWords, wordsAt } from './words'
 
 const DECK = `---
 marp: true
@@ -144,5 +144,70 @@ describe('the words on a slide', () => {
   it('keeps the line ends of a deck from Windows', () => {
     const deck = '# A\r\n\r\nWords\r\n'
     expect(setWords(deck, wordsAt(deck, '2-3', 'p')!, 'More\nwords').markdown).toBe('# A\r\n\r\nMore\r\nwords\r\n')
+  })
+})
+
+describe('a paragraph as a point, and back', () => {
+  const turn = (markdown: string, text: string) => {
+    const next = listed(markdown, find(markdown, text))!
+    // Where the words are said to be is where they are drawn.
+    expect(drawn(next.markdown).map(each => each.words)).toContainEqual(expect.objectContaining({ kind: next.words.kind, from: next.words.from, to: next.words.to, text }))
+    return next.markdown
+  }
+
+  it('starts a list, and ends it again with the same bytes', () => {
+    const plain = '# A\n\nOne\ntwo\n\nThree\n'
+    expect(turn(plain, 'One\ntwo')).toBe('# A\n\n- One\n  two\n\nThree\n')
+    expect(turn(turn(plain, 'One\ntwo'), 'One\ntwo')).toBe(plain)
+  })
+
+  it('joins the points next to it, with their own sign', () => {
+    expect(turn('* One\n\nTwo\n\n* Three\n', 'Two')).toBe('* One\n* Two\n* Three\n')
+    expect(turn('Two\n\n+ Three', 'Two')).toBe('+ Two\n+ Three')
+  })
+
+  it('puts empty lines around words that leave a list, so that they are no part of the point before', () => {
+    expect(turn('- One\n- Two\n- Three', 'Two')).toBe('- One\n\nTwo\n\n- Three')
+    expect(turn('- One\n  - Two\n', 'Two')).toBe('- One\n\nTwo\n')
+    expect(turn('1. One\r\n2. Two\r\n', 'Two')).toBe('1. One\r\n\r\nTwo\r\n')
+  })
+
+  it('stays in a quote', () => {
+    expect(turn('> One\n>\n> Two\n', 'Two')).toBe('> One\n>\n> - Two\n')
+    expect(turn('> - One\n> - Two\n', 'Two')).toBe('> - One\n>\n> Two\n')
+  })
+
+  it('leaves a title alone, and words that are not there', () => {
+    expect(listed(DECK, find(DECK, 'Under'))).toBeUndefined()
+    expect(listed('- ', { kind: 'item', from: 0, to: 1, text: '', lead: '- ' })).toBeUndefined()
+  })
+})
+
+describe('bold and italic', () => {
+  /** The words with `|` at the caret, or around what is chosen. */
+  const mark = (said: string, sign: '**' | '*') => {
+    const [a, b = '', c] = said.split('|') as [string, string, string | undefined]
+    const next = c === undefined ? marked(a + b, a.length, a.length, sign) : marked(a + b + c, a.length, a.length + b.length, sign)
+    const { text, from, to } = next
+    return from === to ? `${text.slice(0, from)}|${text.slice(from)}` : `${text.slice(0, from)}|${text.slice(from, to)}|${text.slice(to)}`
+  }
+
+  it('marks what is chosen, and takes the mark off again', () => {
+    expect(mark('The |kiln| is on', '**')).toBe('The |**kiln**| is on')
+    expect(mark('The |**kiln**| is on', '**')).toBe('The |kiln| is on')
+    expect(mark('The |**kiln**| is on', '*')).toBe('The |***kiln***| is on')
+    expect(mark('The |***kiln***| is on', '**')).toBe('The |*kiln*| is on')
+  })
+
+  it('marks the word the caret is in, without the signs around it', () => {
+    expect(mark('The (ki|ln), on', '**')).toBe('The (**ki|ln**), on')
+    expect(mark('The (**ki|ln**), on', '**')).toBe('The (ki|ln), on')
+    expect(mark('The kiln|', '*')).toBe('The *kiln|*')
+  })
+
+  it('makes room for words where there are none, and takes the room away again', () => {
+    expect(mark('The | kiln', '**')).toBe('The **|** kiln')
+    expect(mark('The **|** kiln', '**')).toBe('The | kiln')
+    expect(mark('(|', '**')).toBe('(**|**')
   })
 })

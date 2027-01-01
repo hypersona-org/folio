@@ -35,6 +35,8 @@ import SlideFrame from './SlideFrame.vue'
 import SlideStage from './SlideStage.vue'
 import DeckShelf from './DeckShelf.vue'
 import DeskBar from './DeskBar.vue'
+import BarIcon from '@/docs/BarIcon.vue'
+import TypingBar from '@/components/TypingBar.vue'
 import type { PageChoice } from './FromPage.vue'
 import { addPage, blankDeck, deckFromPage } from './frompage'
 import { followed } from './follow'
@@ -232,16 +234,19 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (event.key === 'Escape') phoneMenu.value = false
 })
 const addingTab = ref<'hypersona' | 'link'>('hypersona')
-/** In the Markdown view on a phone, the small slide above the editor can be hidden while typing. */
-const previewHidden = ref(false)
+/** The deck as text is being typed in. */
 const typing = ref(false)
-/**
- * Where the row of Markdown keys starts, from the top of the layout viewport: the bottom of the visible area, which ends
- * at the keyboard, less the row's own height. Only the visual viewport is read. `window.innerHeight` shrinks with the
- * keyboard on some phones (iOS Safari among them), so a distance measured from it put the row behind the keyboard.
- */
-const keysTop = ref<number>()
-const keysBar = ref<HTMLElement>()
+/** The text has something to take back. */
+const undoable = ref(false)
+/** What is typed on, on the slide itself. Only a phone has a bar for it (round v336, screens 9 and 10). */
+const onSlide = computed(() => phone.value && mode.value === 'slides' ? stage.value?.typing : undefined)
+const inText = computed(() => phone.value && mode.value === 'markdown' && typing.value)
+/** While a person types on a phone the tools of the deck step aside. */
+const aside = computed(() => onSlide.value !== undefined || inText.value)
+const body = ref<HTMLElement>()
+const strip = ref<HTMLElement>()
+/** What is over the text: the slide above it and the bar under it. */
+const covered = ref<{ top: number, bottom: number }>()
 const photoInput = ref<HTMLInputElement>()
 const photoBusy = ref(false)
 
@@ -492,6 +497,51 @@ function undoChange() {
 }
 
 const copyThis = () => change(copySlide(text.value, current.value), current.value + 1)
+/** The slide that the bar just added, so that its Undo takes the whole slide away again. */
+const added = ref<{ before: string, after: string, at: number }>()
+const canUndo = computed(() => onSlide.value?.undo === true || (added.value !== undefined && added.value.after === text.value))
+
+/** A new slide after this one, to type on at once. */
+async function addHere() {
+  const [before, at] = [text.value, current.value]
+  // What was typed last is in the deck first.
+  stage.value?.finish()
+  change(addSlideAfter(text.value, at), at + 1)
+  added.value = { before, after: text.value, at }
+  await nextTick()
+  await stage.value?.type()
+}
+
+async function undoHere() {
+  if (onSlide.value?.undo === true) return stage.value?.undo()
+  const last = added.value
+  if (!canUndo.value || last === undefined) return
+  added.value = undefined
+  change(last.before, last.at)
+  await nextTick()
+  await stage.value?.type()
+}
+
+/** Done on the phone bar: ends the typing, which closes the keyboard. */
+function doneTyping() {
+  stage.value?.finish()
+  editor.value?.blur()
+}
+
+/** The bar stands somewhere else: what is typed on stays above it. */
+function placed(top: number) {
+  const room = body.value
+  if (room === undefined) return
+  if (inText.value) {
+    covered.value = { top: (strip.value?.offsetHeight ?? 0) + 8, bottom: Math.max(0, room.getBoundingClientRect().bottom - top) + 8 }
+    void nextTick(() => editor.value?.reveal())
+  }
+  else {
+    const below = (stage.value?.bottom() ?? 0) + 14 - top
+    if (below > 0) room.scrollTop += below
+  }
+}
+
 const move = (from: number, to: number) => change(moveSlide(text.value, from, to), to)
 function removeThis(at = current.value) {
   if (slideCount.value > 1) change(removeSlide(text.value, at), at < current.value ? current.value - 1 : Math.min(current.value, slideCount.value - 2), `Deleted slide ${at + 1}`)
@@ -799,15 +849,6 @@ function onSlideTouchEnd(event: TouchEvent) {
   if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1)
 }
 
-function onViewport() {
-  const viewport = window.visualViewport
-  const height = keysBar.value?.offsetHeight ?? 0
-  keysTop.value = viewport === null || viewport === undefined ? undefined : Math.max(0, viewport.offsetTop + viewport.height - height)
-}
-
-// The row appears when typing starts, before the keyboard's resize may arrive: place it at once.
-watch(typing, () => void nextTick(onViewport))
-
 const subtitle = computed(() => {
   if (offline.value) return 'Offline · saved on this phone'
   if (pending.value.length > 0) return `${agentName.value} suggested ${pending.value.length} ${pending.value.length === 1 ? 'change' : 'changes'}`
@@ -888,16 +929,12 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('beforeunload', flush)
   window.addEventListener('pagehide', endDelete)
-  window.visualViewport?.addEventListener('resize', onViewport)
-  window.visualViewport?.addEventListener('scroll', onViewport)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('beforeunload', flush)
   window.removeEventListener('pagehide', endDelete)
-  window.visualViewport?.removeEventListener('resize', onViewport)
-  window.visualViewport?.removeEventListener('scroll', onViewport)
   flush()
   clearTimeout(deletedTimer)
   clearTimeout(doneTimer)
@@ -1007,15 +1044,19 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
       <!-- Leaving a field, such as for another part of Folio, stores what was typed in it. -->
       <div class="slides-main" @focusout="flush()">
         <header v-if="inDeck" class="slides-phone-bar">
-          <Button variant="ghost" size="sm" class="slides-phone-back" @click="toPlace">
+          <Button v-if="!aside" variant="ghost" size="sm" class="slides-phone-back" @click="toPlace">
             ‹ Slides
           </Button>
-          <span class="slides-phone-title">
+          <span class="slides-phone-title" :class="{ aside }">
             <button type="button" class="slides-phone-name" :aria-label="`${deckName}, rename`" @click="startRename">{{ deckName }}</button>
-            <span v-if="status === 'ready'" class="slides-phone-sub">{{ subtitle }}</span>
+            <span v-if="status === 'ready' && !aside" class="slides-phone-sub">{{ subtitle }}</span>
           </span>
           <ShareButton ref="phoneShare" sheet-only :title="deckName" what="the deck" :thing="deck?.resource === undefined ? undefined : { item: deck.resource }" />
-          <div class="more-wrap">
+          <!-- Pressing Done must not take the focus first: the button would go before the tap lands. -->
+          <Button v-if="aside" variant="ghost" size="sm" class="slides-phone-done" @mousedown.prevent @click="doneTyping">
+            Done
+          </Button>
+          <div v-else class="more-wrap">
             <Button variant="ghost" size="icon" class="more slides-phone-more" aria-label="More" :aria-expanded="phoneMenu" @click="phoneMenu = !phoneMenu">
               <span /><span /><span />
             </Button>
@@ -1053,10 +1094,11 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
           @page="deckOfPage"
         />
 
-        <div v-else class="body">
+        <div v-else ref="body" class="body">
           <SlideRail v-if="!phone && !split" :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(current, $event)" @move="move" @remove="removeThis" />
           <section class="stage" :aria-label="phone && mode === 'slides' ? undefined : 'Slide'">
             <DeskBar
+              v-if="!aside"
               :phone="phone"
               :layout="layout"
               :theme="theme"
@@ -1130,20 +1172,20 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                   </template>
                 </p>
               </div>
-              <SlideRail v-if="phone" strip :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(current)" @move="move" @remove="removeThis" />
+              <SlideRail v-if="phone && !aside" strip :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(current)" @move="move" @remove="removeThis" />
             </template>
             <template v-else>
-              <button v-if="phone" type="button" class="preview-strip" :class="{ folded: previewHidden }" :aria-expanded="!previewHidden" @click="previewHidden = !previewHidden">
-                <span v-if="!previewHidden" class="preview-slide">
+              <div v-if="phone" ref="strip" class="preview-strip">
+                <div class="preview-slide">
                   <SlideFrame :css="shown.css" :slide="shown.slides[current]" :media="media" :marks="marks" :label="`Slide ${current + 1}`" />
-                </span>
-                <span class="preview-text">
-                  <span class="pager-main">Slide {{ current + 1 }} of {{ slideCount }}</span>
-                  <span class="pager-sub">{{ previewHidden ? 'Tap to show the slide' : 'Follows the cursor. Tap to hide while typing.' }}</span>
-                </span>
-              </button>
+                </div>
+                <p class="preview-text">
+                  <span class="preview-main">Slide {{ current + 1 }} of {{ slideCount }}</span>
+                  <span class="preview-sub">Follows where you type</span>
+                </p>
+              </div>
               <div :class="{ split }">
-                <MarkdownEditor ref="editor" :model-value="text" @update:model-value="edit" @cursor="onCursor" @focus="typing = $event" />
+                <MarkdownEditor ref="editor" :model-value="text" @update:model-value="edit" :covered="phone ? covered : undefined" @cursor="onCursor" @focus="typing = $event" @undoable="undoable = $event" />
                 <div v-if="!phone" class="split-preview">
                   <div class="slide-card">
                     <SlideFrame :css="shown.css" :slide="shown.slides[current]" :media="media" :marks="marks" :label="`Slide ${current + 1}`" />
@@ -1193,26 +1235,47 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
       </div>
 
-      <!-- `mousedown.prevent` keeps the editor focused, so the keyboard stays up. Not `pointerdown.prevent`: iPhone Safari
-           then sends no click, and no key of the row did anything. -->
-      <div v-if="phone && mode === 'markdown' && typing" ref="keysBar" class="keys-bar" :style="keysTop === undefined ? { bottom: '0px' } : { top: `${keysTop}px`, bottom: 'auto' }" @mousedown.prevent>
-        <Button variant="outline" size="sm" @click="editor?.insertLine('\n---\n\n## ', 9)">
-          New slide ---
-        </Button>
-        <Button variant="outline" size="sm" @click="openInsert('image')">
-          Image
-        </Button>
-        <Button variant="outline" size="sm" @click="editor?.insertLine('<!--  -->', 5)">
-          Notes
-        </Button>
-        <Button variant="outline" size="sm" @click="editor?.wrap('**', '**')">
-          Bold
-        </Button>
-        <span class="grow" />
-        <Button variant="link" size="sm" class="keys-done" @click="editor?.blur()">
-          Done
-        </Button>
-      </div>
+      <TypingBar v-if="onSlide" label="Slide keys" @placed="placed">
+        <button type="button" class="typing-key main wide" aria-label="New slide" @click="addHere">
+          <BarIcon name="plus" :size="18" />Slide
+        </button>
+        <button type="button" class="typing-key" aria-label="Bold" @click="stage?.mark('**')">
+          <BarIcon name="bold" :size="20" />
+        </button>
+        <button type="button" class="typing-key" aria-label="Italic" @click="stage?.mark('*')">
+          <BarIcon name="italic" :size="20" />
+        </button>
+        <button type="button" class="typing-key" aria-label="List" :aria-pressed="onSlide.kind === 'item'" :aria-disabled="!onSlide.list" @click="stage?.list()">
+          <BarIcon name="bullet" :size="20" />
+        </button>
+        <span class="typing-grow" />
+        <span class="typing-rule" />
+        <button type="button" class="typing-key" aria-label="Undo" :aria-disabled="!canUndo" @click="undoHere">
+          <BarIcon name="undo" :size="20" />
+        </button>
+      </TypingBar>
+      <TypingBar v-else-if="inText" label="Deck keys" @placed="placed">
+        <button type="button" class="typing-key main wide" aria-label="New slide" @click="editor?.insertLine('\n---\n\n## ', 9)">
+          <BarIcon name="plus" :size="18" />Slide
+        </button>
+        <button type="button" class="typing-key" aria-label="Bold" @click="editor?.wrap('**', '**')">
+          <BarIcon name="bold" :size="20" />
+        </button>
+        <button type="button" class="typing-key" aria-label="List" @click="editor?.list()">
+          <BarIcon name="bullet" :size="20" />
+        </button>
+        <button type="button" class="typing-key" aria-label="Picture" @click="openInsert('image')">
+          <BarIcon name="image" :size="20" />
+        </button>
+        <button type="button" class="typing-key" aria-label="Speaker note" @click="editor?.insertLine('<!--  -->', 5)">
+          <BarIcon name="note" :size="20" />
+        </button>
+        <span class="typing-grow" />
+        <span class="typing-rule" />
+        <button type="button" class="typing-key" aria-label="Undo" :aria-disabled="!undoable" @click="editor?.undo()">
+          <BarIcon name="undo" :size="20" />
+        </button>
+      </TypingBar>
 
       <PhoneSheet v-if="sheet === 'insert'" :label="`Add to slide ${current + 1}`" @close="sheet = undefined">
         <h2 class="sheet-title">
@@ -1813,8 +1876,15 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   font-size: 18px;
 }
 
-.pager-where,
 .preview-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  margin: 0;
+}
+
+.pager-where {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -1867,57 +1937,35 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   margin: 0 -16px;
-  padding: 10px 16px;
-  border: 0;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--f2-line);
   background: var(--f2-bg);
-  text-align: left;
 }
 
-.preview-strip:not(.folded) {
-  /* Round v129: the slide fills the width of the phone, its caption under it. */
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.preview-strip.folded .preview-text {
-  align-items: flex-start;
+/* Without the tools of the deck above it, it joins the top bar. */
+.preview-strip:first-child {
+  margin-top: -16px;
 }
 
 .preview-slide {
-  width: 100%;
+  width: 122px;
   flex: none;
-  border-radius: 8px;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.06));
   overflow: hidden;
+  border-radius: 7px;
   background: var(--f2-side);
+  box-shadow: var(--f2-soft);
 }
 
-.keys-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-top: 1px solid var(--f2-line);
-  background: var(--f2-side);
-}
-
-.keys-bar :deep(button) {
-  height: 36px;
+.preview-main {
+  font: 600 15px/20px var(--folio-sans);
   color: var(--f2-text);
-  font: 500 13px/1 var(--folio-sans);
 }
 
-.keys-bar :deep(.keys-done) {
-  color: var(--f2-agent);
-  font-weight: 600;
+.preview-sub {
+  font: 400 13px/18px var(--folio-sans);
+  color: var(--f2-muted);
 }
 
 .sheet-title {
@@ -2100,6 +2148,18 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     align-items: center;
   }
 
+  .slides-phone-title.aside {
+    align-items: flex-start;
+    padding-left: 8px;
+  }
+
+  .slides-phone-done {
+    height: 44px;
+    padding: 6px 10px;
+    color: var(--f2-agent);
+    font: 600 15px/20px var(--folio-sans);
+  }
+
   .slides-phone-name,
   .slides-phone-sub {
     max-width: 100%;
@@ -2136,6 +2196,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   .body {
     flex-direction: column;
     overflow-y: auto;
+    /* Room to scroll the last words above the bar and the keyboard. */
+    padding-bottom: var(--typing, 0);
   }
 
   .stage {
