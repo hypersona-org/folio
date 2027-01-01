@@ -1,31 +1,43 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
+import { dueOn } from './arrange'
+import NewTodoKeys from './NewTodoKeys.vue'
+
+export interface Typed { words: string, day?: string }
 
 // The name of a new to-do in a column of the board. What is typed stays in here until it is added, so a key does not
 // draw every card again.
 const props = defineProps<{
-  /** What was typed in another column and not added yet: it comes along. */
-  words: string
+  /** What was typed in another column and not added yet, with the day pressed for it: it comes along. */
+  typed: Typed
+  /** The day it gets where none is pressed, as `YYYY-MM-DD`. */
+  day?: string
 }>()
-const emit = defineEmits<{ add: [name: string], words: [words: string], close: [] }>()
+const emit = defineEmits<{ add: [name: string, due: string | undefined], typed: [typed: Typed], close: [] }>()
 
-const draft = ref(props.words)
+const draft = ref(props.typed.words)
 const field = ref<HTMLInputElement>()
 const focus = () => field.value?.focus()
-onMounted(focus)
 defineExpose({ focus })
+
+/** The day pressed in the bar of a phone. */
+const picked = ref(props.typed.day)
+const pickDay = (key: string) => { picked.value = picked.value === key ? undefined : key }
+watch([draft, picked], () => emit('typed', { words: draft.value, day: picked.value }), { flush: 'sync' })
 
 function add() {
   const name = draft.value.trim()
+  if (name === '') return
+  const due = picked.value === undefined ? undefined : dueOn(picked.value)
   draft.value = ''
-  emit('words', '')
-  emit('add', name)
+  picked.value = undefined
+  emit('add', name, due)
 }
 
 function cancel() {
   draft.value = ''
-  emit('words', '')
+  picked.value = undefined
   emit('close')
 }
 
@@ -39,7 +51,7 @@ useEventListener(window, ['pointerup', 'pointercancel'], () => { pressing = fals
  */
 function leave() {
   const close = () => setTimeout(() => {
-    if (field.value && draft.value.trim() === '' && document.activeElement !== field.value) emit('close')
+    if (field.value && draft.value.trim() === '' && document.activeElement !== field.value && document.activeElement?.closest('.typing-bar') == null) emit('close')
   })
   if (pressing) window.addEventListener('pointerup', close, { once: true })
   else close()
@@ -48,6 +60,7 @@ function leave() {
 
 <template>
   <form class="card-new" @submit.prevent="add">
-    <input ref="field" v-model="draft" aria-label="Name of the new to-do" placeholder="Name of the to-do" maxlength="500" @input="emit('words', draft)" @keydown.esc="cancel" @blur="leave">
+    <input ref="field" v-model="draft" aria-label="Name of the new to-do" placeholder="Name of the to-do" maxlength="500" @keydown.esc="cancel" @blur="leave">
+    <NewTodoKeys :field="field" :day="picked ?? day" @day="pickDay" />
   </form>
 </template>

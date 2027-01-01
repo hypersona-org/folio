@@ -601,7 +601,7 @@ button.detail-pill:hover:not(:disabled),
     width: auto;
     max-width: none;
     max-height: 88dvh;
-    padding: 20px 18px max(14px, env(safe-area-inset-bottom));
+    padding: 28px 18px max(14px, env(safe-area-inset-bottom));
     border-radius: 22px 22px 0 0;
     font-size: 15px;
     animation: detail-up 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
@@ -617,6 +617,54 @@ button.detail-pill:hover:not(:disabled),
     from {
       transform: translateY(100%);
     }
+  }
+
+  .folio .detail::before {
+    position: absolute;
+    top: 9px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--f2-line);
+    content: '';
+  }
+
+  /* The sheet stands on the keyboard while it is typed in (round v336, screen 8). */
+  .folio .detail.on-keys {
+    bottom: var(--keys, 0) !important;
+    max-height: calc(var(--seen, 88dvh) - 12px);
+    padding-bottom: 14px;
+  }
+
+  .folio .detail-done {
+    flex: none;
+    height: 40px;
+    margin: -3px -8px 0 0;
+    padding: 0 10px;
+    color: var(--f2-agent);
+    font: 600 16px/22px var(--f2-ui);
+  }
+
+  /* While the note is written only what is set stays above it. */
+  .detail.on-note :is(.detail-more, .detail-steps, .detail-foot, .detail-no-day),
+  .detail.on-note .detail-when:not(.set, :has(+ .set)),
+  .detail.on-note .set .detail-pill:not([aria-pressed='true'], .on) {
+    display: none;
+  }
+
+  .detail.on-note .detail-select {
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .detail.on-note .list-value > :last-child {
+    display: none;
+  }
+
+  .detail.on-note .detail-note .note-editor {
+    max-height: 34dvh;
+    overflow: auto;
   }
 
   .detail-pill {
@@ -669,6 +717,15 @@ button.detail-pill:hover:not(:disabled),
   }
 
   .detail-note:focus-within {
+    padding-bottom: 9px;
+  }
+
+  /* The note has the room for itself; its buttons come with words that are chosen. */
+  .detail-note:not(.chosen) .detail-note-tools {
+    display: none;
+  }
+
+  .detail-note.chosen:focus-within {
     padding-bottom: 46px;
   }
 
