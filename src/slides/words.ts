@@ -4,6 +4,8 @@
  * change, so everything else in the deck stays byte for byte as it was written.
  */
 
+import { withoutClosing } from './deck'
+
 export interface Words {
   kind: 'heading' | 'item' | 'text'
   /** The first line, counted from 0, and the line after the last one. */
@@ -21,6 +23,9 @@ const LEAD = /^((?:[ \t]*>[ \t]?)*[ \t]*)((?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$))*
 const QUOTES = /^(?:[ \t]*>[ \t]?)*[ \t]*/
 const ATX = /^#{1,6}(?:[ \t]+|$)/
 const UNDER = /^[ \t]*(?:=+|-+)[ \t]*$/
+
+/** Words on one line, for a heading. */
+const oneLine = (text: string) => text.includes('\n') ? text.split('\n').map(line => line.trim()).filter(line => line !== '').join(' ') : text
 
 /** A line that Markdown would read as something other than words. */
 const BLOCK = /^(?:#{1,6}(?:\s|$)|>|[-*+](?:\s|$)|(?:[-*_][ \t]*){3,}$|=+[ \t]*$|-+[ \t]*$|`{3}|~{3}|\||\d{1,9}[.)](?:\s|$))/
@@ -53,7 +58,7 @@ export function wordsAt(markdown: string, lines: string | undefined, tag: string
   if (heading) {
     const hashes = ATX.exec(first)?.[0]
     if (hashes !== undefined) {
-      const text = first.slice(hashes.length).trimEnd().replace(/(?:^|[ \t]+)#+$/, '').replace(/(^|\s)\\(#+)$/, '$1$2').replace(/\\<!--/g, '<!--')
+      const text = withoutClosing(first.slice(hashes.length)).replace(/(^|\s)\\(#+)$/, '$1$2').replace(/\\<!--/g, '<!--')
       return { kind: 'heading', from, to, text, lead: start + (/\s$/.test(hashes) ? hashes : `${hashes} `) }
     }
     const under = rest.at(-1)
@@ -84,7 +89,7 @@ const spliced = (markdown: string, from: number, to: number, lines: readonly str
 /** The deck with `text` in place of the words, and where they now are. */
 export function setWords(markdown: string, words: Words, text: string): { markdown: string, words: Words } {
   const one = words.kind === 'heading' && words.under === undefined
-  const said = words.kind === 'heading' ? [text.replace(/\s*\n\s*/g, ' ')] : text.split('\n').map(line => line.trim()).filter((line, i) => line !== '' || i === 0)
+  const said = words.kind === 'heading' ? [oneLine(text)] : text.split('\n').map(line => line.trim()).filter((line, i) => line !== '' || i === 0)
   const lines = said.map((line, i) => {
     const safe = one ? line.replace(/<!--/g, '\\<!--').replace(/(^|\s)(#+\s*)$/, '$1\\$2') : kept(line)
     return (i === 0 ? words.lead : further(words.lead)) + safe
@@ -105,7 +110,7 @@ export function dropWords(markdown: string, words: Words): string {
 /** A new point after this one, with `text`, and where it is. */
 export function nextItem(markdown: string, words: Words, text: string): { markdown: string, words: Words } {
   const lead = words.lead
-    .replace(/(\d+)([.)][ \t]*)(\[[ xX]\][ \t]+)?$/, (_, n: string, sign: string, box = '') => `${Number(n) + 1}${sign}${box}`)
+    .replace(/(\d{1,9})([.)][ \t]*)(\[[ xX]\][ \t]+)?$/, (_, n: string, sign: string, box = '') => `${Number(n) + 1}${sign}${box}`)
     .replace(/\[[xX]\]([ \t]+)$/, '[ ]$1')
   const next = { ...words, from: words.to, to: words.to + 1, lead, text }
   return { markdown: spliced(markdown, words.to, words.to, [lead + kept(text)]), words: next }

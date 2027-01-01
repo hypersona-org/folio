@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mountSlide, renderDeck } from './render'
+import { withoutClosing } from './deck'
 import { dropWords, nextItem, setWords, wordsAt } from './words'
 
 const DECK = `---
@@ -104,6 +105,13 @@ describe('the words on a slide', () => {
   it('takes words away with the empty line they left', () => {
     expect(dropWords(DECK, find(DECK, 'First line\nsecond line'))).toBe(DECK.replace('First line\nsecond line\n\n', ''))
     expect(dropWords(DECK, find(DECK, 'Early ones'))).toBe(DECK.replace('  - Early ones\n', ''))
+  })
+
+  it('leaves out the signs that close a heading, and keeps those of a word', () => {
+    expect(['Costs ##', 'C#', 'C# #', '##', 'Plain '].map(withoutClosing)).toEqual(['Costs', 'C#', 'C#', '', 'Plain'])
+    const deck = '## Learn C# ##\n'
+    expect(wordsAt(deck, '0-1', 'h2')!.text).toBe('Learn C#')
+    expect(setWords(deck, wordsAt(deck, '0-1', 'h2')!, 'Learn\n\n C# ').markdown).toBe('## Learn C#\n')
   })
 
   it('keeps the line ends of a deck from Windows', () => {

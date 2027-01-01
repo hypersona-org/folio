@@ -59,6 +59,13 @@ describe('slides from a page', () => {
     expect(words!.notes).toBe('We go on.')
   })
 
+  it('reads headings, points and links as the page shows them', () => {
+    const page = '## Learn C# ##\n\n- [x]  Read <b>all</b> of it\n-  a < b\n- See [To-dos](https://example.org/l "folio:todos") today\n'
+    const slide = parseDeck(deckFromPage('A page', page, 'paper')).slides[1]!
+    expect(slide.title).toBe('Learn C#')
+    expect(slide.text.match(/^- .*$/gm)).toEqual(['- Read all of it', '- a < b', '- See  today'])
+  })
+
   it('adds the slides at the end of a deck, or in place of its one empty slide', () => {
     expect(parseDeck(addPage('# Mine\n', 'A page', '## More\n')).slides.map(s => s.title)).toEqual(['Mine', 'A page', 'More'])
     const filled = addPage(blankDeck(), 'A page', '## More\n')

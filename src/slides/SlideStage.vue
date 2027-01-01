@@ -29,6 +29,7 @@ const emit = defineEmits<{ write: [markdown: string], waiting: [] }>()
 interface Box { left: number, top: number, width: number, height: number }
 
 const root = ref<HTMLElement>()
+const pressed = ref<HTMLButtonElement>()
 const frame = ref<InstanceType<typeof SlideFrame>>()
 const field = ref<HTMLTextAreaElement>()
 /** The words being typed. */
@@ -201,9 +202,13 @@ function finish() {
 }
 
 function click(event: MouseEvent) {
-  if ((event.target as Element).closest('.stage-field, .stage-under') !== null) return
   if (props.waiting === true) {
     emit('waiting')
+    return
+  }
+  // Enter and Space press the button without a place.
+  if (event.detail === 0) {
+    void type()
     return
   }
   const el = blockAt(event.clientX, event.clientY)
@@ -274,16 +279,16 @@ async function key(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     event.preventDefault()
     finish()
-    root.value?.focus()
+    pressed.value?.focus()
   }
   else if (event.key === 'Tab') {
     event.preventDefault()
-    if (!await step(event.shiftKey ? -1 : 1)) root.value?.focus()
+    if (!await step(event.shiftKey ? -1 : 1)) pressed.value?.focus()
   }
   else if (event.key === 'Enter' && !event.shiftKey && words.kind !== 'text') {
     event.preventDefault()
     if (words.kind === 'item') await newPoint()
-    else if (!await step(1)) root.value?.focus()
+    else if (!await step(1)) pressed.value?.focus()
   }
   else if (event.key === 'Backspace' && value.value === '' && words.kind === 'item') {
     event.preventDefault()
@@ -307,13 +312,6 @@ async function type() {
   // The title, before the small line that may stand over it.
   const title = first.find(words => words.kind === 'heading' && !words.lead.startsWith('######')) ?? first[0]
   if (title !== undefined && props.waiting !== true) await start(title, 'all')
-}
-
-function enter(event: KeyboardEvent) {
-  if (event.target !== root.value || event.key !== 'Enter') return
-  event.preventDefault()
-  if (props.waiting === true) emit('waiting')
-  else void type()
 }
 
 /** Closes the field and leaves the deck as it is. */
@@ -361,16 +359,18 @@ defineExpose({ type, finish })
     <div
       ref="root"
       class="stage-box"
-      :class="{ typable: near !== undefined }"
-      tabindex="0"
-      role="group"
-      :aria-label="`${label}. Press Enter to type on it.`"
-      @click="click"
-      @pointermove="move"
-      @pointerleave="near = undefined"
-      @keydown="enter"
     >
       <SlideFrame ref="frame" :css="css" :slide="slide" :media="media" :marks="marks ?? []" :label="label" @drawn="drawn" />
+      <button
+        ref="pressed"
+        type="button"
+        class="stage-press"
+        :class="{ typable: near !== undefined }"
+        :aria-label="`${label}. Press Enter to type on it.`"
+        @click="click"
+        @pointermove="move"
+        @pointerleave="near = undefined"
+      />
       <span v-if="near" class="stage-near" :style="at(near)" />
       <span v-if="open && over && phone" class="stage-near on" :style="at(over)" />
       <textarea
@@ -399,11 +399,18 @@ defineExpose({ type, finish })
 <style scoped>
 .stage-box {
   position: relative;
-  outline: 0;
 }
 
-.stage-box:focus-visible {
+/* Over the whole slide, for the mouse and the keyboard. The field lies on top of it. */
+.stage-press {
+  position: absolute;
+  inset: 0;
   border-radius: 14px;
+  outline: 0;
+  cursor: default;
+}
+
+.stage-press:focus-visible {
   box-shadow: 0 0 0 3px var(--f2-agent);
 }
 
@@ -411,7 +418,7 @@ defineExpose({ type, finish })
   border-radius: 14px;
 }
 
-.stage-box.typable {
+.stage-press.typable {
   cursor: text;
 }
 

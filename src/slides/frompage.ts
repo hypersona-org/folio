@@ -1,4 +1,4 @@
-import { parseDeck, plainText } from './deck'
+import { parseDeck, plainText, withoutClosing } from './deck'
 import type { ThemeKey } from './templates'
 
 /**
@@ -10,8 +10,9 @@ import type { ThemeKey } from './templates'
 /** As many lines as a slide shows well. The others go to the notes. */
 const LINES = 6
 
-const HEADING = /^ {0,3}#{1,3}[ \t]+(.*?)[ \t]*#*[ \t]*$/
-const ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?(.*)$/
+const HEADING = /^ {0,3}#{1,3}[ \t](.*)$/
+const ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t](.*)$/
+const BOX = /^\[[ xX]\][ \t]/
 const QUOTE = /^ {0,3}>[ \t]?(.*)$/
 const RULE = /^ {0,3}(?:[-*_][ \t]*){3,}$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
@@ -25,7 +26,7 @@ interface Part {
 
 /** A line of the page as words, without what only Docs draws, such as a live block. */
 function wordsOf(line: string): string {
-  return plainText(line.replace(/\[[^\]]*\]\([^)]*"folio:[^)]*\)/g, '').replace(/<[^>]+>/g, '')).replace(/\\([^\w\s])/g, '$1').trim()
+  return plainText(line.replace(/\[[^[\]]*\]\([^"()]*"folio:[^()]*\)/g, '').replace(/<[^<>]+>/g, '')).replace(/\\([^\w\s])/g, '$1').trim()
 }
 
 function partsOf(title: string, page: string): Part[] {
@@ -42,13 +43,13 @@ function partsOf(title: string, page: string): Part[] {
     if (fence !== undefined || RULE.test(line)) continue
     const heading = HEADING.exec(line)?.[1]
     if (heading !== undefined) {
-      const name = wordsOf(heading)
+      const name = wordsOf(withoutClosing(heading))
       if (name !== '') parts.push({ title: name, items: [], quote: [], words: [] })
       continue
     }
     const item = ITEM.exec(line)?.[1]
     const quote = QUOTE.exec(line)?.[1]
-    if (item !== undefined) part.items.push(wordsOf(item))
+    if (item !== undefined) part.items.push(wordsOf(item.trimStart().replace(BOX, '')))
     else if (quote !== undefined) part.quote.push(wordsOf(quote.replace(/^\[!\w+\]/, '')))
     else if (/^\s*\|/.test(line)) {
       const cells = line.split('|').map(wordsOf).filter(cell => cell !== '')

@@ -61,7 +61,7 @@ function stage(markdown = DECK, options: { phone?: boolean, waiting?: boolean } 
     field,
     waited: () => waited,
     slide: () => parseDeck(text.value).slides[0]!.text.trim(),
-    press: async (words: string) => { hit = words; await w.find('.stage-box').trigger('click'); await flushPromises() },
+    press: async (words: string) => { hit = words; await w.find('.stage-press').trigger('click', { detail: 1 }); await flushPromises() },
     key: async (name: string, more = {}) => { await field().trigger('keydown', { key: name, ...more }); await flushPromises() },
     type: async (words: string) => { await field().setValue(words); await flushPromises() },
   }
@@ -80,7 +80,7 @@ describe('typing on a slide', () => {
 
   it('starts with Enter on the slide, goes on with Tab and ends with Escape', async () => {
     const s = stage()
-    await s.w.find('.stage-box').trigger('keydown', { key: 'Enter' })
+    await s.w.find('.stage-press').trigger('click')
     await flushPromises()
     expect(s.field().element.value).toBe('Where we are')
     await s.key('Tab')
@@ -89,7 +89,7 @@ describe('typing on a slide', () => {
     expect(s.field().element.value).toBe('Where we are')
     await s.key('Escape')
     expect(s.field().exists()).toBe(false)
-    expect(document.activeElement).toBe(s.w.find('.stage-box').element)
+    expect(document.activeElement).toBe(s.w.find('.stage-press').element)
     expect(s.text.value).toBe(DECK)
   })
 

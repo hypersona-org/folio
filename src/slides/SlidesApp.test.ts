@@ -690,7 +690,7 @@ describe('Folio Slides', () => {
     fake.agentSuggests(iri, SHED)
     const app = await open(fake)
     await app.findAll('.rail .thumb')[1]!.trigger('click')
-    await app.find('.stage-box').trigger('click')
+    await app.find('.stage-press').trigger('click')
     expect(app.find('.slides-notice').text()).toContain('Accept or reject the suggestion first')
   })
 

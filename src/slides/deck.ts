@@ -112,13 +112,16 @@ function slide(markdown: string, index: number, start: number, end: number): Sli
   }
 }
 
-/** A heading's text without the closing `#` run and the spaces around it; a heading of only `#` keeps its first one. */
-function headingText(line: string | undefined): string | undefined {
-  if (line === undefined) return undefined
-  let end = line.length
-  while (end > 1 && (line[end - 1] === ' ' || line[end - 1] === '\t' || line[end - 1] === '#')) end--
-  return line.slice(0, end)
+/** A heading's words without the signs that may close it, `## Costs ##`. In `# C#` the sign belongs to the word. */
+export function withoutClosing(text: string): string {
+  const said = text.trimEnd()
+  let end = said.length
+  while (end > 0 && said[end - 1] === '#') end--
+  return end === 0 || /[ \t]/.test(said[end - 1]!) ? said.slice(0, end).trimEnd() : said
 }
+
+/** A heading's text as a title; a heading of only `#` keeps its first one. */
+const headingText = (line: string | undefined) => line === undefined ? undefined : withoutClosing(line) || '#'
 
 const SPACE = /\s/
 
