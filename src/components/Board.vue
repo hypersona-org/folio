@@ -23,12 +23,11 @@ import { GROUPS, patchFor, statusOf, toneOf } from '@/tasks/statuses'
 import TasksCalendar from '@/tasks/TasksCalendar.vue'
 import type { Writers } from '@/tasks/writers'
 import TodoCard from '@/tasks/TodoCard.vue'
+import AddCard from '@/tasks/AddCard.vue'
+import AddLine from '@/tasks/AddLine.vue'
 import DropColumn from '@/tasks/DropColumn.vue'
 import type { Filter, Sort, When } from '@/tasks/arrange'
 import { FILTERS, SORTS, WHENS, arrange, buckets, detailFor, dueOn, dueWithin, showing } from '@/tasks/arrange'
-import type { Quick } from '@/tasks/quick'
-import { quick } from '@/tasks/quick'
-import { dueLabel } from '@/dates'
 import type { Item, Notebook, Selection } from '@/notebook'
 import { HOME, LostAccess, isDone, openCount, shown, title } from '@/notebook'
 
@@ -55,13 +54,7 @@ const rawData = ref(false)
 const showCompleted = ref(false)
 /** The lists opened last on this device, for Find. */
 const recent = recents('tasks')
-/** The name typed in a column of the board. */
-const draft = ref('')
-/** The line typed at the top of the page: a name, with a day at its end. */
-const line = ref('')
-/** The person said the day at the end of the line belongs to the name. */
-const literal = ref(false)
-const lineField = ref<HTMLInputElement>()
+const addLine = ref<InstanceType<typeof AddLine>>()
 const naming = ref(false)
 const listName = ref('')
 const listField = ref<HTMLInputElement>()
@@ -88,7 +81,9 @@ const when = ref<When>(kept.when)
 /** The status a new to-do is being added to on the board. */
 const adding = ref<string>()
 const editing = ref(false)
-const newField = ref<HTMLInputElement[]>()
+const addCard = ref<InstanceType<typeof AddCard>[]>()
+/** What is typed in a column and not added yet, for when the person goes on in another column. Not a ref: nothing here shows it. */
+let typed = ''
 
 function readView(): View {
   try {
@@ -142,31 +137,13 @@ function setView(next: View) {
 async function startNew() {
   pane.value = 'list'
   await nextTick()
-  lineField.value?.focus()
+  addLine.value?.focus()
 }
 
 async function startNewIn(status: BoardStatus) {
   adding.value = status.key
   await nextTick()
-  newField.value?.[0]?.focus()
-}
-
-let pressing = false
-useEventListener(window, 'pointerdown', () => { pressing = true }, { capture: true })
-useEventListener(window, ['pointerup', 'pointercancel'], () => { pressing = false }, { capture: true })
-
-/**
- * Closes the empty name field once the person is somewhere else. Enter keeps it open for the next to-do. A press that
- * took the focus ends first: closing moves the cards up, and the click would land on another one.
- */
-function leaveNew(event: FocusEvent) {
-  const field = event.target
-  const key = adding.value
-  const close = () => setTimeout(() => {
-    if (adding.value === key && draft.value.trim() === '' && document.activeElement !== field) adding.value = undefined
-  })
-  if (pressing) window.addEventListener('pointerup', close, { once: true })
-  else close()
+  addCard.value?.[0]?.focus()
 }
 
 /** A card dropped on a column takes that column's status. */
@@ -198,10 +175,6 @@ function showEverything() {
 }
 /** What is still to do, by when it is due. */
 const groups = computed(() => buckets(items.value))
-const said = computed<Quick>(() => literal.value ? { name: line.value.trim() } : quick(line.value))
-watch(line, now => {
-  if (now.trim() === '') literal.value = false
-})
 const done = computed(() => items.value.filter(isDone))
 const heading = computed(() => title(props.notebook, selection.value))
 /** A list has an icon of its own, after its name. */
@@ -507,18 +480,6 @@ async function add(name: string, detail: { due?: string } = {}, status?: BoardSt
   await run(() => props.notebook.add(name, listKey.value, { ...detailFor(filter.value, when.value), ...detail, ...placed }))
 }
 
-async function addLine() {
-  const { name, due } = said.value
-  line.value = ''
-  await add(name, due === undefined ? {} : { due })
-}
-
-async function addIn(status: BoardStatus) {
-  const name = draft.value.trim()
-  draft.value = ''
-  await add(name, {}, status)
-}
-
 /** N starts a new to-do, as the switcher's row says, unless the person is typing or a dialog is open. */
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (event.key.toLowerCase() !== 'n' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return
@@ -758,16 +719,7 @@ function steps(item: Item): string | undefined {
         <p class="page-summary">
           {{ summary }}
         </p>
-        <form class="add-bar" @submit.prevent="addLine">
-          <Icon name="plus" />
-          <input ref="lineField" v-model="line" aria-label="Add a to-do" placeholder="Add one, such as “Call the printer tomorrow”" maxlength="500" autocomplete="off" :disabled="lost">
-          <button v-if="said.due" type="button" class="due-chip add-day" :aria-label="`Due ${dueLabel(said.due)}. Keep the day in the name instead`" @click="literal = true; lineField?.focus()">
-            <Icon name="calendar" :size="13" />{{ dueLabel(said.due) }}<Icon name="close" :size="12" />
-          </button>
-          <button v-if="said.name" type="submit" class="add-button">
-            Add
-          </button>
-        </form>
+        <AddLine ref="addLine" :disabled="lost" @add="(name, due) => add(name, due === undefined ? {} : { due })" />
         <div class="looks">
           <div class="views" role="group" aria-label="View">
             <button v-for="each in VIEWS" :key="each.id" type="button" class="view" :aria-pressed="view === each.id" @click="setView(each.id)">
@@ -907,9 +859,7 @@ function steps(item: Item): string | undefined {
                   <Icon name="plus" :size="15" />
                 </Button>
               </header>
-              <form v-if="adding === column.status.key" class="card-new" @submit.prevent="addIn(column.status)">
-                <input ref="newField" v-model="draft" aria-label="Name of the new to-do" placeholder="Name of the to-do" maxlength="500" @keydown.esc="adding = undefined; draft = ''" @blur="leaveNew">
-              </form>
+              <AddCard v-if="adding === column.status.key" ref="addCard" :words="typed" @words="typed = $event" @add="add($event, {}, column.status)" @close="adding = undefined" />
               <template v-if="!loaded">
                 <div v-for="[title] in PLACEHOLDER_ROWS.slice(0, column.status.group === 'PotentialActionStatus' ? 3 : 1)" :key="title" class="todo-card placeholder" aria-hidden="true">
                   <span class="bar" :style="{ width: `${title}px` }" />

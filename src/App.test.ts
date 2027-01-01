@@ -1,5 +1,5 @@
 import type { VueWrapper } from '@vue/test-utils'
-import { flushPromises, mount } from '@vue/test-utils'
+import { config, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { DragDropProvider } from '@dnd-kit/vue'
@@ -1732,6 +1732,34 @@ describe('The board', () => {
     await column(board, 'Not started').get('.column-add').trigger('click')
     ;(board.get('.card-new input').element as HTMLInputElement).blur()
     await until(() => !board.find('.card-new').exists(), 'the field to close')
+  })
+
+  it('draws the board once for a to-do and not for every key, and takes typed words along to another column', async () => {
+    let redrawn = 0
+    config.global.mixins = [{ updated() { if (['Board', 'DropColumn', 'TodoCard'].includes((this as unknown as { $options: { __name?: string } }).$options.__name ?? '')) redrawn++ } }]
+    try {
+      const board = await connected()
+      await addCard(board, 'Buy screws')
+      await column(board, 'Not started').get('.column-add').trigger('click')
+      redrawn = 0
+      await board.get('.add-bar input').setValue('Water the beans tomorrow')
+      expect(board.get('.add-day').text()).toBe('Tomorrow')
+      await board.get('.card-new input').setValue('Paint the door')
+      expect(redrawn).toBe(0)
+      await column(board, 'Waiting').get('.column-add').trigger('click')
+      expect(board.findAll('.card-new')).toHaveLength(1)
+      const field = column(board, 'Waiting').get('.card-new input').element as HTMLInputElement
+      expect(field.value).toBe('Paint the door')
+      await until(() => document.activeElement === field, 'the field to take the keys')
+      await board.get('.card-new').trigger('submit')
+      await until(() => cards(board, 'Waiting').includes('Paint the door'), 'the card in Waiting')
+      expect(redrawn).toBeGreaterThan(0)
+      await column(board, 'Done').get('.column-add').trigger('click')
+      expect((column(board, 'Done').get('.card-new input').element as HTMLInputElement).value).toBe('')
+    }
+    finally {
+      config.global.mixins = []
+    }
   })
 
   it('says why no to-do shows: none yet, none that match the filter, or none left', async () => {
