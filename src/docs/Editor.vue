@@ -229,14 +229,41 @@ function linkedTodo(item: Node): string | undefined {
   return found.size === 1 ? [...found][0] : undefined
 }
 
-/** True when the link to the to-do covers all of the line's text. */
+/**
+ * What a to-do line says up to its first line break, and the size of that in the document. Only this is the to-do's name
+ * and its link, as the page's Markdown has the rest on a line of its own (HYP-477).
+ */
+function firstLine(item: Node): { text: string, size: number } {
+  const paragraph = item.firstChild
+  if (paragraph === null || paragraph.type.name !== 'paragraph') return { text: '', size: 0 }
+  let text = ''
+  let size = 0
+  for (let at = 0; at < paragraph.childCount; at++) {
+    const child = paragraph.child(at)
+    if (child.type.name === 'hardbreak') break
+    text += child.textContent
+    size += child.nodeSize
+  }
+  return { text, size }
+}
+
+/** True when the link to the to-do covers all of the line's text up to a line break, and nothing after that. */
 function wholeLine(item: Node, todo: string): boolean {
+  const { size } = firstLine(item)
   let whole = true
-  item.firstChild?.descendants((child) => {
-    if (child.isText && !child.marks.some(mark => mark.type.name === 'link' && String(mark.attrs.href) === todo)) whole = false
-    return true
+  item.firstChild?.forEach((child, offset) => {
+    const linked = child.marks.some(mark => mark.type.name === 'link' && String(mark.attrs.href) === todo)
+    if (offset < size ? child.isText && !linked : linked) whole = false
   })
   return whole
+}
+
+/** Puts the link to the to-do around the line at `pos`, up to a line break, in place of the links there. */
+function linkWhole(state: EditorState, pos: number, todo: string): import('@milkdown/kit/prose/state').Transaction {
+  const node = state.doc.nodeAt(pos)!
+  const from = pos + 2
+  const link = state.schema.marks.link!.create({ href: todo })
+  return state.tr.removeMark(from, from + node.firstChild!.content.size, link).removeMark(from, from + firstLine(node).size, link.type).addMark(from, from + firstLine(node).size, link)
 }
 
 /** Every task list item in the page, with where it starts. */
@@ -358,7 +385,7 @@ const stillKey = new PluginKey('folio-todo-still')
 function typedAt(state: EditorState, pos: number): string | undefined {
   const node = state.doc.nodeAt(pos)
   if (node === null || node.type.name !== 'list_item' || node.attrs.checked == null || linkedTodo(node) !== undefined) return undefined
-  const text = node.firstChild?.type.name === 'paragraph' ? node.firstChild.textContent.trim() : ''
+  const text = firstLine(node).text.trim()
   return text === '' ? undefined : text
 }
 
@@ -417,10 +444,11 @@ const todoLines = $prose(() => new Plugin<Leaving>({
         const node = v.state.doc.nodeAt(value.left)
         const todo = node === null ? undefined : linkedTodo(node)
         if (node === null || todo === undefined || wholeLine(node, todo)) return
-        const from = value.left + 2
-        const to = from + node.firstChild!.content.size
-        const link = v.state.schema.marks.link!.create({ href: todo })
-        setTimeout(() => quietly(v, v.state.tr.removeMark(from, to, link.type).addMark(from, to, link)), 0)
+        const { left } = value
+        setTimeout(() => {
+          const now = v.state.doc.nodeAt(left)
+          if (now !== null && linkedTodo(now) === todo) quietly(v, linkWhole(v.state, left, todo))
+        }, 0)
       },
     }
   },
@@ -879,10 +907,7 @@ function linkLine(line: string, todo: string): { text: string, checked: boolean 
     return undefined
   }
   const node = v.state.doc.nodeAt(pos)!
-  const from = pos + 2
-  const to = from + node.firstChild!.content.size
-  const link = v.state.schema.marks.link!.create({ href: todo })
-  quietly(v, v.state.tr.removeMark(from, to, link.type).addMark(from, to, link).setMeta(addedKey, line))
+  quietly(v, linkWhole(v.state, pos, todo).setMeta(addedKey, line))
   return { text, checked: node.attrs.checked === true }
 }
 
@@ -950,16 +975,32 @@ function syncTodos(typed: () => TypedOn): boolean {
     if (iri === undefined || todo === undefined) continue
     const at = tr.mapping.map(pos)
     if ((node.attrs.checked === true) !== todo.done && !isTyped('ticks', iri)) tr = tr.setNodeMarkup(at, undefined, { ...node.attrs, checked: todo.done })
-    const paragraph = node.firstChild!
-    // A space at the end is one the person just typed, and no part of a name.
-    if (paragraph.textContent.trim() !== todo.name.trim() && todo.name.trim() !== '' && !isTyped('names', iri)) {
-      const link = v.state.schema.marks.link!.create({ href: iri })
-      tr = tr.replaceWith(at + 2, at + 2 + paragraph.content.size, v.state.schema.text(todo.name, [link]))
-    }
+    const line = firstLine(node)
+    // A space at the end is one the person just typed, and no part of a name. Nothing before a line break is no name.
+    if (line.text.trim() !== '' && line.text.trim() !== todo.name.trim() && todo.name.trim() !== '' && !isTyped('names', iri)) tr = rename(tr, at + 2, line, todo.name, iri)
   }
   if (!tr.docChanged) return false
   quietly(v, tr)
   return true
+}
+
+/** Puts a new name in a to-do line that starts at `from`. Only what differs is written, so bold and code around it stay. */
+function rename(tr: import('@milkdown/kit/prose/state').Transaction, from: number, line: { text: string, size: number }, name: string, iri: string) {
+  const { schema } = tr.doc.type
+  let start = 0
+  let end = 0
+  // A picture in the line has a size and no words: then the places do not match, and all of it is written.
+  if (line.text.length === line.size) {
+    const most = Math.min(line.size, name.length)
+    while (start < most && line.text[start] === name[start]) start++
+    while (end < most - start && line.text.at(-1 - end) === name.at(-1 - end)) end++
+    // Never between the two halves of an emoji.
+    if (/[\uD800-\uDBFF]/.test(name[start - 1] ?? '')) start--
+    if (end > 0 && /[\uDC00-\uDFFF]/.test(name.at(-end)!)) end--
+  }
+  const words = name.slice(start, name.length - end)
+  const to = from + line.size - end
+  return words === '' ? tr.delete(from + start, to) : tr.replaceWith(from + start, to, schema.text(words, [schema.marks.link!.create({ href: iri })]))
 }
 
 /** What the lines of to-dos say, per to-do, without the marks of bold or code. */
@@ -968,7 +1009,7 @@ function todoNames(): Map<string, string> {
   const v = view()
   for (const { node } of v === undefined ? [] : taskItems(v.state.doc)) {
     const iri = linkedTodo(node)
-    if (iri !== undefined && !names.has(iri)) names.set(iri, node.firstChild!.textContent.trim())
+    if (iri !== undefined && !names.has(iri)) names.set(iri, firstLine(node).text.trim())
   }
   return names
 }
