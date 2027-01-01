@@ -16,7 +16,7 @@ It runs at https://folio.hypersona.org against the production Hypersona. Chronic
 
 ## Run it
 
-You need Node 22 or later.
+You need Node 22.12 or later.
 
 ```shell
 npm ci

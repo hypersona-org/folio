@@ -22,7 +22,7 @@ const started = ref<Started[]>([])
 onMounted(async () => {
   try {
     const client = clientFor(suite.config, suite.session, suite.persona)
-    started.value = startedOf(await client.sharedByMe(), props.thing)
+    started.value = startedOf((await client.sharedByMe()).shared, props.thing)
   }
   catch {
     // Sharing off (404), offline or a lost connection: the panel works without the list.
