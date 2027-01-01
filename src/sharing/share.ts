@@ -1,4 +1,4 @@
-import type { Client, FoundHandle, SharedByMe, ShareThing } from '@hypersona-org/sdk'
+import type { Client, FoundHandle, SharedByMeEntry, ShareThing } from '@hypersona-org/sdk'
 import { LwsError, findHandle, shareOutcome } from '@hypersona-org/sdk'
 
 // Sharing from Folio (THU-1179, round v235): find someone by their handle, ask the person to share the open thing, and
@@ -138,15 +138,16 @@ function laterFrom(error: LwsError): string {
 /** One share Folio started of the open thing: who, when the person kept the handle Folio filled in, and the rights. */
 export interface Started {
   handle?: string
-  rights: SharedByMe['things'][number]['rights']
+  rights: SharedByMeEntry['things'][number]['rights']
 }
 
 /**
- * The shares Folio started of `thing`, newest first, from the server's list of the shares this app started. That list
- * does not say whether the other person accepted, so neither does Folio, and an entry leaves it after 44 days.
+ * The shares Folio started of `thing`, newest first, from the server's list of the shares this app started. A share
+ * nobody accepted leaves that list after 14 days, an accepted one stays until it is stopped. The list also says whether
+ * a share was accepted; Folio does not show that yet.
  */
-export function startedOf(shares: SharedByMe[], thing: ShareThing): Started[] {
-  const same = (shared: SharedByMe['things'][number]) =>
+export function startedOf(shares: SharedByMeEntry[], thing: ShareThing): Started[] {
+  const same = (shared: SharedByMeEntry['things'][number]) =>
     ('item' in thing && shared.scope === 'item' && shared.item === thing.item)
     || ('collection' in thing && shared.scope === 'collection' && shared.collection === thing.collection)
   return shares.flatMap((share) => {

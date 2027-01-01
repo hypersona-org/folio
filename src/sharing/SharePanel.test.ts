@@ -32,7 +32,7 @@ async function type(panel: ReturnType<typeof open>, text: string) {
 
 beforeEach(() => {
   sessionStorage.clear()
-  sharedByMe.mockReset().mockResolvedValue([])
+  sharedByMe.mockReset().mockResolvedValue({ permission: false, shared: [], more: false })
   share.mockReset()
   findHandle.mockReset()
 })
@@ -43,10 +43,14 @@ afterEach(() => {
 
 describe('Shared from Folio', () => {
   it('reads the list from Hypersona on a fresh tab with nothing kept, as after coming back or on another device', async () => {
-    sharedByMe.mockResolvedValue([
-      { to: { handle: 'sam' }, things: [{ scope: 'item', item: page, rights: ['look', 'change'] }] },
-      { things: [{ scope: 'item', item: page, rights: ['look'] }] },
-    ])
+    sharedByMe.mockResolvedValue({
+      permission: false,
+      shared: [
+        { to: { handle: 'sam' }, state: 'accepted', things: [{ scope: 'item', item: page, rights: ['look', 'change'] }] },
+        { state: 'waiting', things: [{ scope: 'item', item: page, rights: ['look'] }] },
+      ],
+      more: false,
+    })
     const panel = open()
     await flushPromises()
     const rows = panel.findAll('.share-started li')
