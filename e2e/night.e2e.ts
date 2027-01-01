@@ -31,3 +31,29 @@ test('Folio follows the device, keeps what the person chose, and prints by day',
   await expect(page.getByRole('button', { name: 'Dark colours' })).toBeVisible()
   expect(await ground(page)).toBe(DAY)
 })
+
+test('the mark on "Connect again" stays white at night, and the icons turn over on the screen only', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.route('**/tasks', route => route.fulfill({ contentType: 'text/html', body: HTML }))
+  await page.goto('/tasks', { waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'networkidle' })
+  const filter = (selector: string) => page.locator(selector).first().evaluate(picture => window.getComputedStyle(picture).filter)
+  const icon = '.folio img[width]'
+  expect(await filter(icon)).toContain('invert(1)')
+  await page.emulateMedia({ colorScheme: 'dark', media: 'print' })
+  expect(await filter(icon)).toBe('none')
+  await page.emulateMedia({ colorScheme: 'dark', media: 'screen' })
+
+  // Access taken back at Hypersona: the next answer is a 401.
+  await page.evaluate(() => {
+    const { server } = window as unknown as { server: { fetch: typeof fetch } }
+    server.fetch = () => Promise.resolve(new Response(null, { status: 401 }))
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(page.getByRole('button', { name: 'Connect again' })).toBeVisible({ timeout: 20_000 })
+  expect(await ground(page)).toBe(NIGHT)
+  expect(await filter('.hs-connect img')).toBe('none')
+})
