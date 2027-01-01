@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addPage, blankDeck, deckFromPage } from './frompage'
 import { parseDeck } from './deck'
+import { mountSlide, renderDeck } from './render'
 import { layoutOf } from './templates'
 
 const PAGE = `We open the **studio** for a day. Everyone can throw a bowl.
@@ -56,7 +57,7 @@ describe('slides from a page', () => {
     expect(said!.text).toContain('What a visitor said')
     expect(costs!.text).toContain('- What, Cost\n- Tent, 280')
     expect(words!.text).toContain('It rains -- maybe.')
-    expect(words!.notes).toBe('We go on.')
+    expect(words!.notes).toBe('We go on.\n## not a heading')
   })
 
   it('reads headings, points and links as the page shows them', () => {
@@ -64,6 +65,31 @@ describe('slides from a page', () => {
     const slide = parseDeck(deckFromPage('A page', page, 'paper')).slides[1]!
     expect(slide.title).toBe('Learn C#')
     expect(slide.text.match(/^- .*$/gm)).toEqual(['- Read all of it', '- a < b', '- See  today'])
+  })
+
+  it('loses no sign of the words, and keeps them words on the slide', () => {
+    const page = [
+      '## Set max_row_count', '', '- Keep temp < 20 and pressure > 3', '- 5 * 3 * 2', '- \\*not slanted\\*', '- `a_b` and \\<b>', '- one<br>two', '',
+      '#### Small', '', '```sh', 'run --fast', '  # indented', '```', '',
+      '## Said', '', '> Well', '', '```', 'echo --> x', '```', '',
+      '## Looks', '', 'First. color: red', '',
+    ].join('\n')
+    const markdown = deckFromPage('A *star*', page, 'paper')
+    const deck = parseDeck(markdown)
+    expect(deck.slides.map(slide => slide.title)).toEqual(['A *star*', 'Set max_row_count', 'Well', 'Looks'])
+    const target = document.createElement('div')
+    const words = renderDeck(markdown).slides.map((slide) => {
+      mountSlide(target, slide, new Map())
+      return [...target.querySelectorAll('h1, h2, li, p')].map(el => el.textContent.trim())
+    })
+    expect(words).toEqual([
+      ['A *star*'],
+      ['Set max_row_count', 'Keep temp < 20 and pressure > 3', '5 * 3 * 2', '*not slanted*', 'a_b and <b>', 'one two'],
+      ['Well', 'Said'],
+      ['Looks', 'First.'],
+    ])
+    // A note that reads like a setting of Marp stays a note.
+    expect(deck.slides.map(slide => slide.notes)).toEqual(['', 'Small\nrun --fast\n  # indented', 'echo ––> x', 'Looks\ncolor: red'])
   })
 
   it('adds the slides at the end of a deck, or in place of its one empty slide', () => {

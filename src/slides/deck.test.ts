@@ -124,6 +124,15 @@ describe('reading a slide without backtracking patterns', () => {
     expect(performance.now() - started).toBeLessThan(1000)
   })
 
+  it('reads a title as the slide shows it, with the signs that belong to a word', () => {
+    expect(['max_row_count', '5 * 3 * 2', '_all_ of **it**, `now`', '\\*star\\*', 'a_b and _c_d_'].map(plainText))
+      .toEqual(['max_row_count', '5 * 3 * 2', 'all of it, now', '*star*', 'a_b and c_d'])
+  })
+
+  it('keeps the dashes of a note, and lets nothing in it end the note', () => {
+    expect(parseDeck(setNotes('# A\n', 0, 'run --fast, a -- b --> c')).slides[0]!.notes).toBe('run --fast, a -- b ––> c')
+  })
+
   it('takes the closing # run off a heading, and skips a heading of only spaces', () => {
     const [slide] = parseDeck('#  \n###### Kicker ##\n## Beds #  \n').slides
     expect(slide!.kicker).toBe('Kicker')

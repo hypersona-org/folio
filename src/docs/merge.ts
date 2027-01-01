@@ -84,7 +84,7 @@ function written(blocks: Block[]): string {
 }
 
 /** For each block of `from`, the place of the same block in `to`, in order, or -1: their longest common run. */
-function same(from: Block[], to: Block[]): number[] {
+export function same(from: Pick<Block, 'text'>[], to: Pick<Block, 'text'>[]): number[] {
   const found = Array<number>(from.length).fill(-1)
   let start = 0
   while (start < from.length && start < to.length && from[start]!.text === to[start]!.text) found[start] = start++
@@ -99,7 +99,7 @@ function same(from: Block[], to: Block[]): number[] {
 }
 
 /** The pairs of two rows, in order, that together have the highest score. A pair that scores 0 is none. */
-function align(rows: number, columns: number, score: (i: number, j: number) => number): [number, number][] {
+export function align(rows: number, columns: number, score: (i: number, j: number) => number): [number, number][] {
   if (rows === 0 || columns === 0) return []
   const best = Array.from({ length: rows + 1 }, () => new Float64Array(columns + 1))
   for (let i = rows - 1; i >= 0; i--) {
@@ -125,19 +125,19 @@ function likeness(one: string, other: string): number {
 }
 
 /** The words of a block, each with how often it is there. */
-interface Words {
+export interface Words {
   counts: Map<string, number>
   total: number
 }
 
-function wordsOf(text: string): Words {
+export function wordsOf(text: string): Words {
   const counts = new Map<string, number>()
   const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
   for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1)
   return { counts, total: words.length }
 }
 
-function alike(one: Words, other: Words): number {
+export function alike(one: Words, other: Words): number {
   const [few, many] = one.counts.size < other.counts.size ? [one, other] : [other, one]
   let shared = 0
   for (const [word, count] of few.counts) shared += Math.min(count, many.counts.get(word) ?? 0)
@@ -145,7 +145,7 @@ function alike(one: Words, other: Words): number {
 }
 
 /** Blocks that share at least this much are one block that was changed. */
-const ALIKE = 0.3
+export const ALIKE = 0.3
 
 /** What one side did to the text both started from. */
 interface Side {

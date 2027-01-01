@@ -49,3 +49,29 @@ for (const [what, size] of [['desktop', { width: 1440, height: 900 }], ['phone',
     await expect(page.getByRole('button', { name: /^Slide \d: / })).toHaveCount(2)
   })
 }
+
+test('every button of the bar over the slide is on the screen, wide or narrow', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.route('**/slides', route => route.fulfill({ contentType: 'text/html', body: HTML }))
+  await page.goto('/slides', { waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'New slides' }).click()
+  await page.keyboard.type('Open studio day')
+  await page.keyboard.press('Escape')
+  const bar = page.getByRole('toolbar', { name: 'This slide' })
+  for (const [width, rows] of [[1440, 1], [1280, 1], [1024, 2], [900, 2], [390, 2], [320, 2]] as const) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(bar.getByRole('button', { name: 'Present' })).toBeVisible()
+    await expect(async () => {
+      const boxes = await bar.locator('button').evaluateAll(all => all.map(el => el.getBoundingClientRect()).map(({ left, right, top, height }) => ({ left, right, middle: top + height / 2 })))
+      // The layout, five looks, from a page, add, Markdown, again, delete and Present.
+      expect(boxes).toHaveLength(12)
+      for (const { left, right } of boxes) {
+        expect(left).toBeGreaterThanOrEqual(0)
+        expect(right, `on a screen of ${width}`).toBeLessThanOrEqual(width)
+      }
+      expect(new Set(boxes.map(({ middle }) => Math.round(middle / 10))).size, `rows on a screen of ${width}`).toBe(rows)
+    }).toPass({ timeout: 5_000 })
+  }
+})

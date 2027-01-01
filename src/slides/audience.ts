@@ -1,11 +1,11 @@
 import { styleFrame } from './render'
 
 /**
- * The window for the big screen, beside the presenter view: the slide and nothing else, never a note.
+ * The window for the big screen, beside the notes: the slide and nothing else, never a note.
  *
  * It is an empty window this page opens and fills, so it has no address, no token and no script of its own, and it takes
  * over this page's content security policy. The slide in it is the same sandboxed frame as everywhere else
- * (SlideFrame.vue), which the presenter view draws into `room`.
+ * (SlideFrame.vue), which PresentMode.vue draws into `room`.
  */
 export interface Audience {
   window: Window

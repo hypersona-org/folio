@@ -57,8 +57,46 @@
 .desk-bar {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  container-type: inline-size;
+}
+
+/* A button that is a picture alone keeps its name. */
+@container (max-width: 800px) {
+  .desk-tool:not(.edged) .desk-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Two rows, as drawn on a phone: the layout, the looks and what is done with the slide; then the rest, and Present. */
+@container (max-width: 520px) {
+  .desk-tool.edged .desk-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .desk-bar .desk-space {
+    order: 1;
+    flex: 0 0 100%;
+  }
+
+  .desk-bar .extra,
+  .desk-bar .desk-solid {
+    order: 2;
+  }
+
+  .desk-bar .desk-solid {
+    margin-left: auto;
+  }
 }
 
 .desk-space {
@@ -176,7 +214,7 @@
 
 @media (max-width: 899px) {
   .desk-bar {
-    gap: 0;
+    gap: 2px;
   }
 
   .desk-bar .desk-tool,
@@ -184,21 +222,21 @@
     height: 40px;
   }
 
-  /* Seven buttons stand on one row, also on a narrow phone. */
-  .desk-bar .desk-tool.square {
+  .desk-bar .desk-tool:not(.edged) {
     flex: 0 1 40px;
+    justify-content: center;
     min-width: 30px;
+    padding: 0;
   }
 
   .desk-bar .desk-tool.edged {
     gap: 3px;
-    margin-right: 4px;
     padding: 0 9px;
   }
 
-  .desk-bar .desk-solid {
-    margin-left: 4px;
-    padding: 0 12px;
+  .desk-themes {
+    gap: 7px;
+    padding: 0 6px;
   }
 
   .from-page li button {
@@ -207,5 +245,21 @@
 
   .from-page input {
     font-size: 16px;
+  }
+}
+
+/* The first row stays one on the narrowest phone. */
+@container (max-width: 320px) {
+  .desk-bar .desk-themes {
+    gap: 4px;
+    padding: 0 3px;
+  }
+
+  .desk-bar .desk-tool.edged {
+    padding: 0 5px;
+  }
+
+  .desk-bar .desk-tool:not(.edged) {
+    flex-basis: 30px;
   }
 }

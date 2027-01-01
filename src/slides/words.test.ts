@@ -81,7 +81,7 @@ describe('the words on a slide', () => {
     expect(setWords(DECK, find(DECK, 'Under'), 'Over\nit').markdown).toBe(DECK.replace('Under\n===', 'Over it\n==='))
   })
 
-  it.each(['---', '# A', '- a', '1. a', '===', '> a', '***', 'C #', '<!-- a -->', '```', '| a', '-', '2)'])('keeps “%s” as words, on the slide and when it is typed on again', (text) => {
+  it.each(['---', '# A', '- a', '1. a', '===', '> a', '***', 'C #', '<!-- a -->', '```', '| a', '-', '2)', '**', '[a]: https://x.test', '[x] a'])('keeps “%s” as words, on the slide and when it is typed on again', (text) => {
     for (const was of ['1 · Start', 'First line\nsecond line', 'Peas', 'Said once,\nand well.']) {
       const { markdown, words } = setWords(DECK, find(DECK, was), text)
       expect(renderDeck(markdown).slides).toHaveLength(1)
@@ -112,6 +112,33 @@ describe('the words on a slide', () => {
     const deck = '## Learn C# ##\n'
     expect(wordsAt(deck, '0-1', 'h2')!.text).toBe('Learn C#')
     expect(setWords(deck, wordsAt(deck, '0-1', 'h2')!, 'Learn\n\n C# ').markdown).toBe('## Learn C#\n')
+  })
+
+  describe('with a comment in the line', () => {
+    const deck = '# <!-- fit --> Title\n\nWords <!-- ask Ann first --> go on\n\n- One <!-- a -->\n- Two\n\nSet <!-- b --> here\n===\n\nOpen <!-- over\nlines -->\n\n`<!-- code -->`\n'
+    const all = () => drawn(deck).map(({ words }) => words)
+
+    it('leaves it out of the field and where it is in the deck', () => {
+      expect(all().map(words => words?.text)).toEqual(['Title', 'Words go on', 'One', 'Two', 'Set here', undefined, undefined])
+      const write = (text: string, next: string) => setWords(deck, all().find(words => words?.text === text)!, next).markdown
+      expect(write('Title', 'Titles')).toBe(deck.replace('Title', 'Titles'))
+      expect(write('Words go on', 'More\nwords')).toBe(deck.replace('Words <!-- ask Ann first --> go on', 'More\nwords <!-- ask Ann first -->'))
+      expect(write('One', 'One and <!-- typed')).toBe(deck.replace('One', 'One and \\<!-- typed'))
+      expect(write('Set here', 'Here')).toBe(deck.replace('Set <!-- b --> here', 'Here <!-- b -->'))
+    })
+
+    it('does not copy it to a new point, and keeps it when the words go', () => {
+      expect(nextItem(deck, all()[2]!, 'Next').markdown).toBe(deck.replace('- Two', '- Next\n- Two'))
+      expect(dropWords(deck, all()[2]!)).toBe(deck.replace('- One <!-- a -->', '  <!-- a -->'))
+      expect(dropWords(deck, all()[1]!)).toBe(deck.replace('Words <!-- ask Ann first --> go on', '<!-- ask Ann first -->'))
+    })
+  })
+
+  it('writes a title that lost its words without the line under it, which would part two slides', () => {
+    const deck = 'Title\n---\n\nWords\n'
+    const empty = setWords(deck, wordsAt(deck, '0-2', 'h2')!, '')
+    expect(empty.markdown).toBe('## \n\nWords\n')
+    expect(setWords(empty.markdown, empty.words, 'New').markdown).toBe('## New\n\nWords\n')
   })
 
   it('keeps the line ends of a deck from Windows', () => {

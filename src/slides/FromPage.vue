@@ -14,7 +14,7 @@ import Icon from '@/components/Icon.vue'
 import { found } from '@/suite/switcher'
 
 // Picks the page whose headings become slides (round v326, screens 5.1 and 5.2).
-const props = defineProps<{ pages: readonly PageChoice[], edged?: boolean, small?: boolean }>()
+const props = defineProps<{ pages: readonly PageChoice[], edged?: boolean }>()
 const emit = defineEmits<{ pick: [id: string] }>()
 
 const open = ref(false)
@@ -31,8 +31,8 @@ function pick(id: string) {
 
 <template>
   <Popover v-model:open="open" @update:open="typed = ''">
-    <PopoverTrigger class="desk-tool" :class="{ edged, square: small }" :aria-label="small ? 'From a page' : undefined" title="Every heading of a page becomes a slide">
-      <Icon name="page-plus" :size="16" /><span v-if="!small">From a page</span>
+    <PopoverTrigger class="desk-tool" :class="{ edged }" title="Every heading of a page becomes a slide">
+      <Icon name="page-plus" :size="16" /><span class="desk-word">From a page</span>
     </PopoverTrigger>
     <PopoverContent align="start" class="from-page" aria-label="From a page">
       <h2>Every heading becomes a slide</h2>

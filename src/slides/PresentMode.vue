@@ -1,26 +1,48 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useEventListener, useIntervalFn, useWakeLock } from '@vueuse/core'
+import { FocusScope } from 'reka-ui'
 import Icon from '@/components/Icon.vue'
+import type { Audience } from './audience'
+import { openAudience } from './audience'
+import { useClock } from './clock'
+import type { Slide } from './deck'
 import { slideFor, within } from './moves'
+import PresenterView from './PresenterView.vue'
 import SlideFrame from './SlideFrame.vue'
 import type { ShownMedia } from './render'
 
 // Presenting: the deck full screen, one slide at a time. Arrow keys, Page Up and Down, space and a click move; Escape
 // ends. On a touch screen a tap on the left third goes back, a tap elsewhere goes on, a swipe moves either way, and
 // the bar at the bottom ends and moves: a phone has no Escape key, and Safari on iPhone shows no element full screen.
-// With a mouse a click goes on. The bar (round v326, screen 5.3) also opens the notes, puts the slides in a second window,
-// and makes the screen black. It goes when nothing moves. A number and Enter goes to that slide.
-// Suggestions are not shown: the audience sees the deck as stored.
-const props = defineProps<{ css: string, slides: readonly string[], media: ReadonlyMap<string, ShownMedia>, start: number, phone?: boolean }>()
-const emit = defineEmits<{ close: [at: number], notes: [at: number, second: boolean] }>()
+// With a mouse a click goes on. The bar (round v326, screen 5.3) also shows the notes in place of the slide alone, puts
+// the slides in a second window, and makes the screen black. It goes when nothing moves, and stays beside the notes. A
+// number and Enter goes to that slide. Suggestions are not shown: the audience sees the deck as stored.
+const props = defineProps<{
+  css: string
+  /** The slides as Marp drew them, in the order of `slides`. */
+  drawn: readonly string[]
+  slides: readonly Slide[]
+  title: string
+  media: ReadonlyMap<string, ShownMedia>
+  start: number
+  phone?: boolean
+}>()
+const emit = defineEmits<{ close: [at: number] }>()
 
-const at = ref(within(props.start, props.slides.length))
+const wanted = ref(props.start)
+// The deck can get shorter while it is shown: an agent may write to it.
+const at = computed(() => within(wanted.value, props.slides.length))
 const stage = ref<HTMLElement>()
 const label = computed(() => `Slide ${at.value + 1} of ${props.slides.length}`)
 
 const black = ref(false)
 /** The digits typed so far, on the way to a slide's number. */
 const typed = ref('')
+/** The notes show, with this slide and the next one. */
+const notes = ref(false)
+const size = ref(1)
+const clock = useClock()
 
 /** Nothing moved for a while: the bar goes. */
 const still = ref(false)
@@ -37,14 +59,45 @@ function go(step: number) {
     black.value = false
     return
   }
-  at.value = within(at.value + step, props.slides.length)
+  wanted.value = within(at.value + step, props.slides.length)
 }
 
-function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    close()
+// The window for the audience.
+const audience = shallowRef<Audience>()
+/** One was asked for, so the notes say how it is. */
+const asked = ref(false)
+
+watch(audience, (now, before) => {
+  before?.window.removeEventListener('keydown', onAudienceKey)
+  now?.window.addEventListener('keydown', onAudienceKey)
+})
+watch(at, () => audience.value?.settle())
+
+/** Opens the second window, with the notes here, or closes it. Call it from the click itself, or the browser blocks it. */
+function second() {
+  if (audience.value !== undefined) {
+    audience.value.close()
+    audience.value = undefined
+    asked.value = false
     return
   }
+  // The browser leaves the full screen when a window opens. That does not end the talk.
+  if (document.fullscreenElement) leaveFull()
+  asked.value = true
+  notes.value = true
+  audience.value = openAudience(props.title)
+}
+
+// A window tells nobody reliably that it was closed, so look.
+useIntervalFn(() => {
+  if (audience.value?.gone() !== true) return
+  audience.value.close()
+  audience.value = undefined
+}, 500)
+useEventListener(window, 'pagehide', () => audience.value?.close())
+
+/** The keys that work in both windows: those that move, a number with Enter, and the black screen. */
+function onAudienceKey(event: KeyboardEvent) {
   if (event.metaKey || event.ctrlKey || event.altKey) return
   if (/^\d$/.test(event.key)) {
     typed.value += event.key
@@ -56,7 +109,7 @@ function onKey(event: KeyboardEvent) {
   if (event.key === 'Enter' && number > 0) {
     event.preventDefault()
     black.value = false
-    at.value = within(number - 1, props.slides.length)
+    wanted.value = within(number - 1, props.slides.length)
     return
   }
   // Space and Enter press the button that Tab went to.
@@ -65,19 +118,28 @@ function onKey(event: KeyboardEvent) {
     black.value = !black.value
     return
   }
-  if (event.key === 'f') {
-    full()
-    return
-  }
-  if (event.key === 's') {
-    emit('notes', at.value, false)
-    return
-  }
   const to = slideFor(event.key, at.value, props.slides.length)
   if (to === undefined) return
   event.preventDefault()
   black.value = false
-  at.value = to
+  wanted.value = to
+}
+
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    close()
+    return
+  }
+  if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (event.key === 'f') full()
+    if (event.key === 's') notes.value = !notes.value
+  }
+  onAudienceKey(event)
+})
+
+/** A button pressed with the mouse does not take the focus, so space still goes to the next slide after it. */
+function keepFocus(event: MouseEvent) {
+  if (event.target instanceof Element && event.target.closest('button') !== null) event.preventDefault()
 }
 
 function close() {
@@ -125,17 +187,21 @@ function onClick(event: MouseEvent) {
     swiped = false
     return
   }
-  onTap(event)
+  // Beside the notes the buttons and keys move, and a click on the black screen only brings the slide back.
+  if (black.value) black.value = false
+  else if (!notes.value) onTap(event)
 }
 
 /** The person left the full screen with the bar, and goes on in the window. */
 let windowed = false
 const canFill = typeof document.documentElement.requestFullscreen === 'function'
+function leaveFull() {
+  windowed = true
+  document.exitFullscreen().catch(() => undefined)
+}
+
 function full() {
-  if (document.fullscreenElement) {
-    windowed = true
-    document.exitFullscreen().catch(() => undefined)
-  }
+  if (document.fullscreenElement) leaveFull()
   else fill()
 }
 
@@ -149,72 +215,97 @@ function onFullscreen() {
   if (document.fullscreenElement === null && !windowed) emit('close', at.value)
 }
 
+// A screen that turns itself off takes the slide and the notes with it.
+const wake = useWakeLock()
 onMounted(() => {
-  window.addEventListener('keydown', onKey)
   stage.value?.focus()
   stir()
   // Full screen when the browser allows it; the overlay covers the window either way.
   document.addEventListener('fullscreenchange', onFullscreen)
   fill()
+  wake.request('screen').catch(() => undefined)
 })
 
 onBeforeUnmount(() => {
   clearTimeout(quiet)
-  window.removeEventListener('keydown', onKey)
   document.removeEventListener('fullscreenchange', onFullscreen)
+  wake.release().catch(() => undefined)
+  audience.value?.window.removeEventListener('keydown', onAudienceKey)
+  audience.value?.close()
 })
 </script>
 
 <template>
-  <div
-    ref="stage"
-    class="present"
-    role="dialog"
-    aria-modal="true"
-    :aria-label="label"
-    :class="{ still }"
-    tabindex="-1"
-    @pointermove="stir"
-    @pointerdown="stir"
-    @click="onClick"
-    @touchstart.passive="onTouchStart"
-    @touchend.passive="onTouchEnd"
-  >
-    <div class="slide">
-      <SlideFrame :css="css" :slide="slides[at]" :media="media" :label="label" />
-    </div>
-    <p class="where" aria-live="polite">
-      {{ label }} · Esc to end
-    </p>
-    <div v-if="black" class="black" />
-    <div class="controls" role="toolbar" aria-label="Presenting" @click.stop>
-      <button type="button" class="control" aria-label="Previous slide" :disabled="at === 0" @click="go(-1)">
-        <Icon name="chevron-right" class="back" />
-      </button>
-      <p class="count">
-        {{ typed || at + 1 }} / {{ slides.length }}
+  <FocusScope as-child trapped loop @mount-auto-focus.prevent>
+    <div
+      ref="stage"
+      class="present"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="label"
+      :class="{ still: still && !notes, 'with-notes': notes }"
+      tabindex="-1"
+      @pointermove="stir"
+      @pointerdown="stir"
+      @mousedown="keepFocus"
+      @click="onClick"
+      @touchstart.passive="onTouchStart"
+      @touchend.passive="onTouchEnd"
+    >
+      <PresenterView
+        v-if="notes"
+        v-model:size="size"
+        :css="css"
+        :drawn="drawn"
+        :slides="slides"
+        :media="media"
+        :at="at"
+        :clock="clock.shown.value"
+        :waits="clock.waits.value"
+        :second="phone ? undefined : audience ? 'open' : asked ? 'closed' : 'none'"
+        @pause="clock.pauseOrGoOn"
+        @restart="clock.restart"
+      />
+      <div v-else class="slide">
+        <SlideFrame :css="css" :slide="drawn[at]" :media="media" :label="label" />
+      </div>
+      <p class="where" aria-live="polite">
+        {{ label }} · Esc to end
       </p>
-      <button type="button" class="control" aria-label="Next slide" :disabled="at >= slides.length - 1" @click="go(1)">
-        <Icon name="chevron-right" />
-      </button>
-      <button type="button" class="control worded" title="S" @click="emit('notes', at, false)">
-        <Icon name="note" />Notes
-      </button>
-      <button v-if="!phone" type="button" class="control worded" @click="emit('notes', at, true)">
-        <Icon name="window" />Second window
-      </button>
-      <button type="button" class="control" aria-label="Black screen" title="B" :aria-pressed="black" @click="black = !black">
-        <Icon name="black" :size="16" />
-      </button>
-      <button v-if="canFill && !phone" type="button" class="control" aria-label="Full screen" title="F" @click="full">
-        <Icon name="full" />
-      </button>
-      <button type="button" class="control" aria-label="End" title="Escape" @click="close">
-        <Icon name="close" />
-      </button>
+      <div v-if="black" class="black" />
+      <div class="controls" :class="{ phone }" role="toolbar" aria-label="Presenting" @click.stop>
+        <button type="button" class="control" aria-label="Previous slide" :disabled="at === 0" @click="go(-1)">
+          <Icon name="chevron-right" class="back" />
+        </button>
+        <p class="count">
+          {{ typed || at + 1 }} / {{ slides.length }}
+        </p>
+        <button type="button" class="control" aria-label="Next slide" :disabled="at >= slides.length - 1" @click="go(1)">
+          <Icon name="chevron-right" />
+        </button>
+        <button type="button" class="control" title="S" :aria-pressed="notes" @click="notes = !notes">
+          <Icon name="note" /><span class="word">Notes</span>
+        </button>
+        <button v-if="!phone" type="button" class="control" :aria-pressed="audience !== undefined" @click="second">
+          <Icon name="window" /><span class="word">Second window</span>
+        </button>
+        <button type="button" class="control" aria-label="Black screen" title="B" :aria-pressed="black" @click="black = !black">
+          <Icon name="black" :size="16" />
+        </button>
+        <button v-if="canFill && !phone" type="button" class="control" aria-label="Full screen" title="F" @click="full">
+          <Icon name="full" />
+        </button>
+        <button type="button" class="control" aria-label="End" title="Escape" @click="close">
+          <Icon name="close" />
+        </button>
+      </div>
+      <i class="progress" :style="{ width: `${(at + 1) / slides.length * 100}%` }" />
+
+      <Teleport v-if="audience" :to="audience.room">
+        <SlideFrame v-if="!black" :css="css" :slide="drawn[at]" :media="media" :label="label" />
+      </Teleport>
     </div>
-    <i class="progress" :style="{ width: `${(at + 1) / slides.length * 100}%` }" />
-  </div>
+  </FocusScope>
 </template>
 
 <style scoped>
@@ -229,6 +320,13 @@ onBeforeUnmount(() => {
   background: #000;
   outline: none;
   cursor: pointer;
+}
+
+/* The notes scroll, the bar stays. */
+.with-notes {
+  display: block;
+  background: #0b0a0f;
+  cursor: default;
 }
 
 .slide {
@@ -291,6 +389,15 @@ onBeforeUnmount(() => {
   font: 500 14px/20px var(--f2-ui);
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* A phone shows the pictures alone. */
+.phone .word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .control:hover:not(:disabled),

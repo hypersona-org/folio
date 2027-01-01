@@ -38,15 +38,12 @@ import DeskBar from './DeskBar.vue'
 import type { PageChoice } from './FromPage.vue'
 import { addPage, blankDeck, deckFromPage } from './frompage'
 import { followed } from './follow'
-import { mergeDecks } from './merge'
+import { mergeDecks, pairsOf } from './merge'
 import SuggestionBar from './SuggestionBar.vue'
 import DeckPanel from './DeckPanel.vue'
 import type { Attachment } from './DeckPanel.vue'
 import MarkdownEditor from './MarkdownEditor.vue'
 import PresentMode from './PresentMode.vue'
-import PresenterView from './PresenterView.vue'
-import type { Audience } from './audience'
-import { openAudience } from './audience'
 import PhoneSheet from './PhoneSheet.vue'
 import NewDeckDialog from './NewDeckDialog.vue'
 import LayoutPicker from './LayoutPicker.vue'
@@ -115,8 +112,6 @@ const sizes = ref(new Map<string, number>())
 const thumbs = ref(new Map<string, string>())
 const adding = ref<MediaKind>()
 const presenting = ref(false)
-/** The presenter view, while it is open: with the window for the audience, or alone on a phone. */
-const presenter = shallowRef<{ audience?: Audience, alone: boolean }>()
 const status = ref<'loading' | 'ready' | 'failed'>('loading')
 const notice = ref<string>()
 const editingNotes = ref(false)
@@ -640,11 +635,12 @@ function flush() {
   store.save(openKey.value, text.value)
 }
 
-/** Shows the deck as it is now. The open slide stays open, also when slides came or went before it. */
+/** Shows the deck as it is now. The open slide stays open, also when it was moved or slides came or went before it. */
 function become(next: string) {
   const [before, after] = [parsed.value, parseDeck(next)].map(each => each.slides.map(slide => slide.text.trim())) as [string[], string[]]
   text.value = next
-  current.value = followed(before, after, current.value) ?? Math.max(0, Math.min(current.value, after.length - 1))
+  const now = followed(before, after, current.value) ?? pairsOf(before, after)[current.value] ?? -1
+  current.value = now >= 0 ? now : Math.max(0, Math.min(current.value, after.length - 1))
 }
 
 /**
@@ -846,15 +842,6 @@ function present() {
   presenting.value = true
 }
 
-/** From the slides on this screen to the notes, with the slides in a second window or alone. */
-function openPresenter(at: number, second: boolean) {
-  current.value = at
-  // The window opens here, in the click itself, or the browser blocks it.
-  const audience = second ? openAudience(deckName.value) : undefined
-  presenter.value = { alone: !second, ...(audience === undefined ? {} : { audience }) }
-  presenting.value = false
-}
-
 function presentFrom(key: string) {
   openDeck(key)
   present()
@@ -863,7 +850,7 @@ function presentFrom(key: string) {
 function onKey(event: KeyboardEvent) {
   // The Markdown editor is in a shadow root, so the event's target is its host: look along the whole path.
   const inField = event.composedPath().some(node => node instanceof Element && node.matches('input, textarea, [contenteditable], .cm-editor'))
-  if (presenting.value || presenter.value !== undefined || adding.value !== undefined || sheet.value !== undefined || inField) return
+  if (presenting.value || adding.value !== undefined || sheet.value !== undefined || inField) return
   if (making.value || picking.value !== undefined || relaying.value !== undefined || renaming.value !== undefined || themeSheet.value) return
   if (event.key === 'F2' && !phone.value) {
     event.preventDefault()
@@ -1362,27 +1349,13 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
       <PresentMode
         v-if="presenting"
         :css="plain.css"
-        :slides="plain.slides"
-        :media="media"
-        :start="current"
-        :phone="phone"
-        @close="presenting = false; current = $event"
-        @notes="openPresenter"
-      />
-
-      <PresenterView
-        v-if="presenter"
-        :css="plain.css"
         :drawn="plain.slides"
         :slides="parsed.slides"
         :title="deckName"
         :media="media"
         :start="current"
-        :audience="presenter.audience"
-        :alone="presenter.alone"
-        :second-window="!phone"
-        @close="presenter = undefined; current = $event"
-        @slides="presenter = undefined; current = $event; presenting = true"
+        :phone="phone"
+        @close="presenting = false; current = $event"
       />
 
       <div v-if="viewing" class="viewer-scrim" role="dialog" aria-modal="true" :aria-label="viewing.name" @pointerdown="viewerScrim.onPointerdown" @click="viewerScrim.onClick" @keydown.esc="viewing = undefined">

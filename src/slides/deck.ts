@@ -184,7 +184,10 @@ function afterTitle(markdown: string, at: number): number {
 export function plainText(markdown: string): string {
   return replaceLinks(replaceLinks(markdown, true, () => ''), false, label => label)
     .replace(/^ {0,3}(?:#{1,6}[ \t]+|[-*+][ \t]+|\d+[.)][ \t]+|>[ \t]?)/, '')
-    .replace(/(\*\*|__|\*|_|~~|`)(.+?)\1/g, '$2')
+    // A sign inside a word, such as in max_row_count, or with a space on each side, such as in 5 * 3, is a sign.
+    .replace(/(?<!\\)(\*\*|\*|~~|`)(?=\S)(.+?)(?<=[^\s\\])\1/g, '$2')
+    .replace(/(?<![\p{L}\p{N}\\])(__|_)(?=\S)(.+?)(?<=[^\s\\])\1(?![\p{L}\p{N}])/gu, '$2')
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
     .trim()
 }
 
@@ -198,7 +201,7 @@ export function wordsOf(markdown: string): string {
   return markdown.slice(front.length).replace(COMMENT, (_, body: string) => isDirective(body) ? ' ' : ` ${body} `)
 }
 
-function isDirective(body: string): boolean {
+export function isDirective(body: string): boolean {
   const lines = body.split('\n').map(line => line.trim()).filter(line => line !== '')
   return lines.length > 0 && lines.every((line) => {
     const name = /^_?([A-Za-z]+)\s*:/.exec(line)?.[1]
@@ -222,9 +225,9 @@ function frontMatterValues(yaml: string): { title?: string, footer?: string, aut
   }
 }
 
-/** Makes notes safe to keep inside one HTML comment. */
-function commentBody(notes: string): string {
-  return notes.replace(/--+>?/g, match => match.replace(/-/g, '–')).trim()
+/** Makes notes safe to keep inside one HTML comment: nothing in them ends it. */
+export function commentBody(notes: string): string {
+  return notes.replace(/-->/g, '––>').trim()
 }
 
 /**

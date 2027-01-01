@@ -13,6 +13,8 @@ import type { Suite } from '@/suite/suite'
 import { SUITE } from '@/suite/suite'
 import { MemoryStore, Network } from '@/test/server'
 
+import { DECK_THEMES } from './templates'
+
 const AGENT_DECK = `---
 marp: true
 theme: folio
@@ -723,8 +725,7 @@ describe('Folio Slides', () => {
       await settle()
       expect(opened).toHaveLength(1)
       expect(opened[0]!.document.title).toBe('Allotment season 2027')
-      expect(app.find('[role="dialog"].present').exists()).toBe(false)
-      expect(app.find('.presenter .moves p').text()).toBe('Slide 1 of 2')
+      expect(app.find('.present .count').text()).toBe('1 / 2')
       await key('ArrowRight')
       expect(app.find('.presenter .words').text()).toBe('Start with the garlic.')
       await key('Escape')
@@ -741,10 +742,11 @@ describe('Folio Slides', () => {
       await button(app, 'Present').trigger('click')
       await key('ArrowRight')
       await key('s')
-      expect(app.find('.presenter .moves p').text()).toBe('Slide 2 of 2')
+      expect(app.find('.presenter .small').text()).toBe('Slide 2 of 2')
       expect(opened).toHaveLength(0)
-      await app.findAll('.presenter button').find(b => b.text() === 'Slides')!.trigger('click')
+      await app.findAll('.present .control').find(b => b.text() === 'Notes')!.trigger('click')
       await settle()
+      expect(app.find('.presenter').exists()).toBe(false)
       expect(app.find('.present .count').text()).toBe('2 / 2')
     })
   })
@@ -760,8 +762,8 @@ describe('Folio Slides', () => {
       expect(app.find('.present').text()).not.toContain('Second window')
       await app.findAll('.present .control').find(b => b.text() === 'Notes')!.trigger('click')
       await settle()
-      expect(app.find('.presenter').classes()).toContain('alone')
-      expect(app.find('.presenter').text()).not.toContain('Second window')
+      expect(app.find('.presenter').classes()).toContain('phone')
+      expect(app.find('.present').text()).not.toMatch(/second window/i)
       expect(opens).not.toHaveBeenCalled()
     })
 
@@ -782,7 +784,10 @@ describe('Folio Slides', () => {
       const fake = new SlidesFake()
       fake.agentWrites(fake.root, AGENT_DECK)
       const app = await open(fake)
-      expect(app.find('.desk-bar').text()).toBe('Present')
+      expect(app.findAll('.desk-bar button').map(b => b.attributes('aria-label') ?? b.text()))
+        .toEqual(['Layout: Title and points', ...DECK_THEMES.map(t => t.name), 'Add a picture or a file', 'Markdown', 'The same slide again', 'Delete this slide', 'Present'])
+      await button(app, DECK_THEMES[1]!.name).trigger('click')
+      expect(button(app, DECK_THEMES[1]!.name).attributes('aria-pressed')).toBe('true')
       expect(app.find('.panel').exists()).toBe(false)
       expect(app.findAll('.rail.strip .thumb')).toHaveLength(2)
       const slide = app.find('.slide-card')

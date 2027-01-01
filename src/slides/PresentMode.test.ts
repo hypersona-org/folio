@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import PresentMode from './PresentMode.vue'
+import { parseDeck } from './deck'
 
 let wrapper: VueWrapper | undefined
 afterEach(() => {
@@ -16,7 +17,7 @@ function onPhone() {
 
 function present(start = 1) {
   wrapper = mount(PresentMode, {
-    props: { css: '', slides: ['<section>1</section>', '<section>2</section>', '<section>3</section>'], media: new Map(), start },
+    props: { css: '', drawn: ['<section>1</section>', '<section>2</section>', '<section>3</section>'], slides: parseDeck('# 1\n\n---\n\n# 2\n\n---\n\n# 3\n').slides, title: 'Deck', media: new Map(), start },
     attachTo: document.body,
     // The test DOM loads no frames; the slide inside one is tested in render.test.ts.
     global: { stubs: { SlideFrame: true } },

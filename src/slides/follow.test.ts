@@ -17,6 +17,11 @@ describe('following an entry of a row that was changed elsewhere', () => {
     expect(followed(row, [], 0)).toBeUndefined()
   })
 
+  it('finds an entry that was moved, when it is the only one like it', () => {
+    expect(followed(row, ['a', 'c', 'd', 'b'], 1)).toBe(3)
+    expect(followed(row, ['a', 'c', 'b', 'b', 'd', 'e'], 1)).toBeUndefined()
+  })
+
   it('does not count an entry twice in a row of equals', () => {
     expect(followed(['a', 'a'], ['a', 'a', 'a'], 1)).toBe(1)
     expect(followed(['a', 'a', 'a'], ['a', 'a'], 2)).toBeUndefined()

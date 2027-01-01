@@ -1,5 +1,7 @@
-import { parseDeck, plainText, withoutClosing } from './deck'
+import { plainLine } from '../docs/plain'
+import { commentBody, isDirective, parseDeck, withoutClosing } from './deck'
 import type { ThemeKey } from './templates'
+import { kept } from './words'
 
 /**
  * Slides from a page (round v326, screen 5.1): every heading becomes a slide, with the list under it or its first
@@ -22,15 +24,17 @@ interface Part {
   items: string[]
   quote: string[]
   words: string[]
+  /** The lines of blocks of code. A slide does not show them: they go to the notes as they are. */
+  code: string[]
 }
 
-/** A line of the page as words, without what only Docs draws, such as a live block. */
+/** A line of the page as the words a reader sees, without what only Docs draws, such as a live block. */
 function wordsOf(line: string): string {
-  return plainText(line.replace(/\[[^[\]]*\]\([^"()]*"folio:[^()]*\)/g, '').replace(/<[^<>]+>/g, '')).replace(/\\([^\w\s])/g, '$1').trim()
+  return plainLine(line.replace(/^ {0,3}#{4,6}[ \t]/, '').replace(/\[[^[\]]*\]\([^"()]*"folio:[^()]*\)/g, '').replace(/<br\s*\/?>/gi, ' '))
 }
 
 function partsOf(title: string, page: string): Part[] {
-  const parts: Part[] = [{ title, items: [], quote: [], words: [] }]
+  const parts: Part[] = [{ title, items: [], quote: [], words: [], code: [] }]
   let fence: string | undefined
   for (const line of page.split(/\r?\n/)) {
     const part = parts.at(-1)!
@@ -40,11 +44,15 @@ function partsOf(title: string, page: string): Part[] {
       else if (mark[0] === fence[0] && mark.length >= fence.length) fence = undefined
       continue
     }
-    if (fence !== undefined || RULE.test(line)) continue
+    if (fence !== undefined) {
+      if (line.trim() !== '') part.code.push(line)
+      continue
+    }
+    if (RULE.test(line)) continue
     const heading = HEADING.exec(line)?.[1]
     if (heading !== undefined) {
       const name = wordsOf(withoutClosing(heading))
-      if (name !== '') parts.push({ title: name, items: [], quote: [], words: [] })
+      if (name !== '') parts.push({ title: name, items: [], quote: [], words: [], code: [] })
       continue
     }
     const item = ITEM.exec(line)?.[1]
@@ -65,23 +73,33 @@ function partsOf(title: string, page: string): Part[] {
   return parts
 }
 
-/** Text as the words of a slide: a sign that Markdown would read as the start of a block is escaped. */
-const line = (text: string) => text.replace(/^([#>*+~`|-]|\d+(?=[.)]))/, (sign: string) => /\d/.test(sign) ? sign : `\\${sign}`).replace(/<!--/g, '\\<!--')
-
-const note = (texts: readonly string[]) => {
-  const said = texts.filter(text => text !== '').join('\n').replace(/--+>?/g, match => match.replace(/-/g, '–'))
-  return said === '' ? '' : `\n\n<!-- ${said} -->`
+/** Words as Markdown that says the same: signs in them that would mark the text, such as in `*a*`, are escaped. */
+function marked(text: string): string {
+  const safe = plainLine(text) === text ? text : text.replace(/[\\`*_~<>[\]&]/g, '\\$&')
+  return safe.replace(/(^|[^\\])<!--/g, '$1\\<!--')
 }
 
+/** Words on a line of their own: nothing at its start makes it a point, a heading or a rule. */
+const line = (text: string) => kept(marked(text))
+
+/** Words as a title. Signs at its end do not close the heading. */
+const heading = (text: string) => marked(text).replace(/(^|\s)(#+)$/, '$1\\$2')
+
 function slideOf(part: Part, first: boolean): string {
+  const note = (...texts: string[]) => {
+    const said = commentBody([...texts, ...part.code].filter(text => text !== '').join('\n'))
+    if (said === '') return ''
+    // Marp would take a note such as “color: red” for a setting of the slide.
+    return `\n\n<!-- ${isDirective(said) ? `${commentBody(part.title)}\n` : ''}${said} -->`
+  }
   const said = part.words.join(' ')
   const sentence = /^.*?[.!?](?=\s|$)/s.exec(said)?.[0] ?? said
   const rest = said.slice(sentence.length).trim()
-  if (first) return `<!-- _class: cover -->\n\n# ${part.title}${sentence === '' ? '' : `\n\n${line(sentence)}`}${note([rest, ...part.items, ...part.quote])}`
-  const title = `## ${part.title}`
-  if (part.items.length > 0) return `${title}\n\n${part.items.slice(0, LINES).map(item => `- ${line(item)}`).join('\n')}${note([said, ...part.items.slice(LINES), ...part.quote])}`
-  if (part.quote.length > 0 && said === '') return `<!-- _class: quote -->\n\n> ${line(part.quote.join(' '))}\n\n${line(part.title)}`
-  return `${title}${sentence === '' ? '' : `\n\n${line(sentence)}`}${note([rest, ...part.quote])}`
+  if (first) return `<!-- _class: cover -->\n\n# ${heading(part.title)}${sentence === '' ? '' : `\n\n${line(sentence)}`}${note(rest, ...part.items, ...part.quote)}`
+  const title = `## ${heading(part.title)}`
+  if (part.items.length > 0) return `${title}\n\n${part.items.slice(0, LINES).map(item => `- ${line(item)}`).join('\n')}${note(said, ...part.items.slice(LINES), ...part.quote)}`
+  if (part.quote.length > 0 && said === '') return `<!-- _class: quote -->\n\n> ${line(part.quote.join(' '))}\n\n${line(part.title)}${note()}`
+  return `${title}${sentence === '' ? '' : `\n\n${line(sentence)}`}${note(rest, ...part.quote)}`
 }
 
 /** The slides a page makes, the first with its title. */
