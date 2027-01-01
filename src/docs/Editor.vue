@@ -349,6 +349,8 @@ interface Leaving {
 const lineKey = new PluginKey<Leaving>('folio-todo-lines')
 /** Meta of the change that ends the adding of one line, linked or not: its key. */
 const addedKey = new PluginKey('folio-todo-added')
+/** Meta that brings back lines whose to-do was still on its way when the page was left: their keys and texts. */
+const stillKey = new PluginKey('folio-todo-still')
 
 /** The text of a to-do line that is no to-do yet, when the person typed one there. */
 function typedAt(state: EditorState, pos: number): string | undefined {
@@ -376,6 +378,12 @@ const todoLines = $prose(() => new Plugin<Leaving>({
       for (const [key, pos] of value.adding) {
         const result = tr.mapping.mapResult(pos)
         if (!result.deleted && key !== done) adding.set(key, result.pos)
+      }
+      for (const [key, text] of tr.getMeta(stillKey) as [string, string][] | undefined ?? []) {
+        if (adding.has(key)) continue
+        const taken = [...adding.values()]
+        const line = taskItems(state.doc).find(({ pos }) => !taken.includes(pos) && typedAt(state, pos) === text)
+        if (line !== undefined) adding.set(key, line.pos)
       }
       let next: Omit<Leaving, 'adding'>
       if (tr.getMeta(lineKey) === 'blur') next = { item: now, edited: false, left: value.edited ? mapped : undefined }
@@ -876,6 +884,26 @@ function linkLine(line: string, todo: string): string | undefined {
   return text
 }
 
+/** The lines whose to-do is on its way, with what they say now. */
+function addingLines(): [line: string, text: string][] {
+  const v = view()
+  if (v === undefined) return []
+  return [...lineKey.getState(v.state)?.adding ?? []].flatMap(([line, pos]) => {
+    const text = typedAt(v.state, pos)
+    return text === undefined ? [] : [[line, text]]
+  })
+}
+
+/**
+ * Finds the lines again whose to-do was still on its way when the page was left, by their text: `linkLine` links them,
+ * and the person who types on in one and leaves it adds no second to-do. A line that is known already stays.
+ */
+function stillAdding(lines: [line: string, text: string][]): void {
+  const v = view()
+  if (v === undefined || lines.every(([line]) => lineKey.getState(v.state)?.adding.has(line))) return
+  v.dispatch(v.state.tr.setMeta(stillKey, lines).setMeta(syncing, true).setMeta('addToHistory', false))
+}
+
 /** Stops waiting to link the line reported under `line`: its to-do was not added. Leaving it again adds it. */
 function forgetLine(line: string): void {
   const v = view()
@@ -1053,7 +1081,7 @@ function leaveLine() {
   if (v !== undefined && lineKey.getState(v.state)?.edited === true) v.dispatch(v.state.tr.setMeta(lineKey, 'blur'))
 }
 
-defineExpose({ insertBlock, setCallout, leaveLine, linkLine, forgetLine, syncTodos, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
+defineExpose({ insertBlock, setCallout, leaveLine, linkLine, forgetLine, addingLines, stillAdding, syncTodos, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
 </script>
 
 <template>

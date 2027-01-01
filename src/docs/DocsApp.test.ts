@@ -9,6 +9,7 @@ import { Library } from './library'
 import { heldKey } from '@/suite/held'
 import { SideList } from '@/suite/side'
 import { garden } from './test/garden'
+import { linesKey } from './lines'
 import Editor from './Editor.vue'
 import { DOCUMENT, TASKS_HOME, TODO } from './vocab'
 import { docsHarness } from './test/mount'
@@ -1512,6 +1513,102 @@ describe('Folio Docs', () => {
       expect(added()).toBeDefined()
       expect(server.body(page)).toContain(`[Measure the roof and the gutter](${added()})`)
       expect(server.body(`${page}/meta`)).toContain(added()!)
+    })
+
+    // HYP-472: the to-do has no address before there is a connection, and the line waited only as long as a flush takes.
+    describe('a line typed without a connection', () => {
+      const offline = async (words: string) => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        const { server } = await openGarden()
+        await openPage('Shed checklist')
+        const page = [...server.resources.keys()].find(iri => server.body(`${iri}/meta`).includes('"Shed checklist"'))!
+        server.offline = true
+        network.online = false
+        wrapper!.findComponent(Editor).vm.focus()
+        caretAfter('Measure the roof')
+        type(words)
+        caretAtStart()
+        await pass(2000)
+        expect(wrapper!.text()).not.toContain('could not add the to-do')
+        const todos = () => [...server.resources.keys()].filter(iri => !iri.endsWith('/meta') && server.body(iri).includes('Measure the roof') && server.body(iri).includes('actionStatus'))
+        const online = async (name: string) => {
+          server.offline = false
+          network.online = true
+          network.notifyOnline()
+          for (let i = 0; i < 40 && !(todos().length > 0 && server.body(page).includes(`[${name}](${todos()[0]})`) && server.body(todos()[0]!).includes(name) && server.body(`${page}/meta`).includes(todos()[0]!)); i++) await pass(800)
+          expect(todos()).toHaveLength(1)
+          expect(server.body(page)).toContain(`[ ] [${name}](${todos()[0]})`)
+          expect(JSON.parse(server.body(todos()[0]!)).name).toBe(name)
+          expect(server.body(`${page}/meta`)).toContain(todos()[0]!)
+          expect(wrapper!.text()).not.toContain('could not add the to-do')
+          expect(window.localStorage.getItem(linesKey(PERSONA))).toBeNull()
+        }
+        return { server, page, online }
+      }
+      const pass = async (ms: number) => {
+        await vi.advanceTimersByTimeAsync(ms)
+        await settle()
+      }
+      const other = () => wrapper!.findAll('.page-link').find(b => b.text() === 'Garden plan for spring')!.trigger('click')
+
+      it('links to its to-do once the connection is back, and a later change renames that one', async () => {
+        const { online } = await offline(' and the gutter')
+        caretAfter('and the gutter')
+        type(' today')
+        caretAtStart()
+        await pass(1000)
+        await online('Measure the roof and the gutter today')
+      })
+
+      it('links on the page the person left', async () => {
+        const { online } = await offline(' and the gutter')
+        await other()
+        await pass(1000)
+        await online('Measure the roof and the gutter')
+      })
+
+      it('links after the person came back and typed on in it', async () => {
+        const { online } = await offline(' and the gutter')
+        await other()
+        await pass(1000)
+        await openPage('Shed checklist')
+        caretAfter('and the gutter')
+        type(' today')
+        caretAtStart()
+        await pass(1000)
+        await online('Measure the roof and the gutter today')
+      })
+
+      it('links on the page left after the person came back and typed on in it', async () => {
+        const { online } = await offline(' and the gutter')
+        await other()
+        await openPage('Shed checklist')
+        caretAfter('and the gutter')
+        type(' today')
+        await other()
+        await pass(1000)
+        await online('Measure the roof and the gutter today')
+      })
+
+      it.each([['the same page', true], ['another page', false]])('links after Folio was closed and opened again on %s', async (_where, same) => {
+        const { server, page, online } = await offline(' and the gutter')
+        const plan = [...server.resources.keys()].find(iri => server.body(`${iri}/meta`).includes('"Garden plan for spring"'))!
+        await openAgain(server.fetch, same ? page : plan, '.ProseMirror')
+        await pass(1000)
+        await online('Measure the roof and the gutter')
+      })
+
+      it('says it when Hypersona refuses the to-do, and leaves the line as it is', async () => {
+        const { server, page } = await offline(' and the gutter')
+        refuseTodoCreates = true
+        server.offline = false
+        network.online = true
+        network.notifyOnline()
+        for (let i = 0; i < 40 && !wrapper!.find('.note').exists(); i++) await pass(800)
+        expect(wrapper!.find('.note').text()).toContain('could not add the to-do')
+        expect(server.body(page)).toContain('[ ] Measure the roof and the gutter')
+        expect(window.localStorage.getItem(linesKey(PERSONA))).toBeNull()
+      })
     })
 
     it('adds a line the person changed to the Folio Tasks Inbox, links the line to it, and mentions it', async () => {

@@ -41,6 +41,7 @@ import type { Page } from './pages'
 import { blankPage, isBlank, newPageHash, newPageIn } from './pages'
 import type { Words } from './left'
 import { DEVICE_TIME, leftWords } from './left'
+import { waitingLines } from './lines'
 import type { Merged, Offer } from './merge'
 import { joined, merge, unseen, withOthers } from './merge'
 import { HOME, IMAGE } from './vocab'
@@ -82,6 +83,8 @@ const things = computed<Things>(() => ({
   decks: state.decks.filter(deck => !gone.value.has(deck.id)), text: id => library.text(id),
 }))
 const left = leftWords(props.persona.id)
+/** The to-do lines that wait for the address of their to-do. */
+const lines = waitingLines(props.persona.id)
 /** A deleted page waits here while the note offers Undo. */
 const held = new HeldDeletes(heldKey('docs', props.persona.id), library.holder)
 suite.beforeDisconnect(async () => {
@@ -93,6 +96,7 @@ let opening: Promise<void> = Promise.resolve()
 suite.onDisconnect(() => {
   handed = undefined
   left.forget()
+  lines.forget()
   held.forget()
   return library.forget()
 })
@@ -362,6 +366,7 @@ function firstWords() {
 function saveNow() {
   // What was typed a moment ago, and what another app stored meanwhile, go along.
   editorOfPage()?.flush()
+  for (const [line, text] of editorOfPage()?.addingLines() ?? []) lines.says(line, text)
   saveTitle()
   if (pending !== undefined) catchUp()
   if (timer !== undefined) clearTimeout(timer)
@@ -686,25 +691,12 @@ function reconcile(p: Page, markdown: string) {
  * the to-do takes its new text (THU-549). Leaving the line again meanwhile adds nothing more.
  */
 function typedTodo(text: string, line: string) {
-  const added = addTyped(text, line).finally(() => addingTodos.delete(added))
-  addingTodos.add(added)
-}
-/** The to-dos on their way to Folio Tasks, whose lines have no link yet. */
-const addingTodos = new Set<Promise<void>>()
-async function addTyped(text: string, line: string) {
-  const [from, turn] = [page.value, generation.value]
+  const on = page.value
+  if (on === undefined) return
   try {
-    const iri = await library.addTodo(text)
-    if (iri === undefined) {
-      editor.value?.forgetLine(line)
-      note.value = 'Folio could not add the to-do to Folio Tasks. Connect Docs again in Hypersona to allow it.'
-      return
-    }
-    if (from !== undefined && turn !== generation.value) linkLeft(from, text, iri)
-    const now = editor.value?.linkLine(line, iri)
-    if (now !== undefined && now !== text.trim()) library.renameTodo(iri, now)
-    const href = tasksHref()
-    showToast({ text: `Added “${now ?? text}” to Folio Tasks, Inbox`, action: 'Open', ...(href === undefined ? {} : { href }) })
+    const todo = library.addTodo(text)
+    ours.add(line)
+    lines.add(line, { page: nameOf(on), todo, name: text.trim(), text: text.trim() })
   }
   catch (error) {
     editor.value?.forgetLine(line)
@@ -712,18 +704,59 @@ async function addTyped(text: string, line: string) {
   }
 }
 
-/** Links the line of a page the person left before its to-do was there. */
-function linkLeft(from: Page, text: string, iri: string) {
-  const open = page.value?.key === from.key
-  const now = open ? editorOfPage()?.text() : state.pages.some(each => each.key === from.key) ? library.read(from).markdown : undefined
-  const linked = now === undefined ? undefined : linkedLine(now, text, iri, isTodo)
-  if (linked === undefined) return
-  if (open) {
-    editorOfPage()!.become(linked, false)
-    return
+/** The lines this tab links: the ones typed here, and the ones of a tab that is gone. */
+const ours = new Set<string>()
+/** How long the tab where a line was typed has to link it, in ms, before this one does. */
+const LINKED_WITHIN = 3000
+const later = new Map<string, ReturnType<typeof setTimeout>>()
+
+/**
+ * Links each line that waits to its to-do, once that is stored (HYP-472). The line can have changed since: the to-do
+ * takes its text. The page can be another one than the open one, or Folio was closed meanwhile.
+ */
+function linkLines() {
+  for (const [line, waiting] of lines.all()) {
+    const added = library.addedTodo(waiting.todo)
+    if (added === undefined) continue
+    if (added === 'refused' || added === 'gone') {
+      lines.drop(line)
+      editor.value?.forgetLine(line)
+      if (added === 'gone') continue
+      library.dropTodo(waiting.todo)
+      note.value = 'Folio could not add the to-do to Folio Tasks. Connect Docs again in Hypersona to allow it.'
+      continue
+    }
+    const on = pageLeft(waiting.page)
+    if (on === undefined) {
+      // The page is gone. One that waits to be deleted comes back with Undo.
+      if (state.loaded && !state.offline && !held.waiting) lines.drop(line)
+      continue
+    }
+    const open = page.value?.key === on.key
+    // `editorReady` comes back here.
+    if (open && editorOfPage()?.text() === undefined) continue
+    if (!open && !ours.has(line)) {
+      if (!later.has(line)) later.set(line, setTimeout(() => { ours.add(line); linkLines() }, LINKED_WITHIN))
+      continue
+    }
+    lines.drop(line)
+    ours.delete(line)
+    if (open) editorOfPage()!.stillAdding([[line, waiting.text]])
+    const now = open ? editorOfPage()!.linkLine(line, added.address) : linkLeft(on, waiting.text, added.address)
+    if (now !== undefined && now !== waiting.name) library.renameTodo(added.address, now)
+    const href = tasksHref()
+    showToast({ text: `Added “${now ?? waiting.text}” to Folio Tasks, Inbox`, action: 'Open', ...(href === undefined ? {} : { href }) })
   }
-  library.save(from, linked)
-  library.linkTodo(from, iri, true)
+}
+watch([() => state.todos, () => state.pages, () => state.linksRead], linkLines)
+
+/** Links the line of a page that is not open, and answers what it says. Undefined when it is not there any more. */
+function linkLeft(on: Page, text: string, iri: string): string | undefined {
+  const linked = linkedLine(library.read(on).markdown, text, iri, isTodo)
+  if (linked === undefined) return undefined
+  library.save(on, linked)
+  library.linkTodo(on, iri, true)
+  return text
 }
 
 /** How long a link waits for what the person just did to be stored, in ms, before it opens all the same. */
@@ -734,7 +767,8 @@ let goingTo: string | undefined
 /** Stores what the person did up to now: a to-do line they just typed is a to-do first, and the line links to it. */
 async function storeAll() {
   saveNow()
-  await Promise.all(addingTodos)
+  await library.flush()
+  linkLines()
   saveNow()
   await library.flush()
   // The page's address, for the way back, follows a page that was stored just now.
@@ -751,7 +785,7 @@ useEventListener(document, 'click', async (event: MouseEvent) => {
   if ((link.target !== '' && link.target !== '_self') || link.hasAttribute('download') || link.closest('.ProseMirror') !== null) return
   editorOfPage()?.leaveLine()
   saveNow()
-  if (addingTodos.size === 0 && !library.waiting()) return
+  if (!library.waiting()) return
   event.preventDefault()
   const underWay = goingTo !== undefined
   goingTo = link.href
@@ -848,6 +882,9 @@ function begin(): Page | undefined {
 function editorReady() {
   catchUp()
   bringBack()
+  const on = page.value
+  editorOfPage()?.stillAdding(lines.all().filter(([, waiting]) => pageLeft(waiting.page)?.key === on?.key).map(([line, { text }]) => [line, text]))
+  linkLines()
   if (!caretNext) return
   caretNext = false
   editor.value?.focus()
@@ -1248,6 +1285,7 @@ onBeforeUnmount(() => {
   goingTo = undefined
   clearTimeout(dropping)
   clearTimeout(bringing)
+  later.forEach(timer => clearTimeout(timer))
   clearTimeout(toastTimer)
   held.close()
   library.close()
