@@ -108,6 +108,11 @@ useEventListener(window, 'resize', put)
 watch(() => props.anchor, put, { flush: 'post' })
 
 const todo = computed(() => props.item.entity.data)
+// The field follows a new name from another device or app until the person types in it. Closing the card would store the
+// old one over it otherwise.
+watch(() => todo.value.name, (now, was) => {
+  if (name.value === was) name.value = now
+})
 /** The to-do's tags (todo 1.4.0). Storage keeps them as a set, in no order, so they show by the alphabet and stay put. */
 const tags = computed(() => sortedTags(todo.value.tags))
 const tag = ref('')
@@ -191,6 +196,7 @@ function rename() {
     name.value = todo.value.name
     return
   }
+  name.value = next
   if (next !== todo.value.name) emit('change', { name: next })
 }
 

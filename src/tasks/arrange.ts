@@ -41,11 +41,13 @@ function keep(item: Item, filter: Filter): boolean {
   }
 }
 
+/** The last day that still shows, counted from today. */
+const LAST_DAY = { late: 0, week: 6 }
+
 /** What is still to do and due by then. What is done is no longer due. */
 export function dueWithin(items: Item[], when: When, now: Date = new Date()): Item[] {
   if (when === 'any') return items
-  const last = when === 'late' ? 0 : 6
-  return items.filter(item => !isDone(item) && item.entity.data.due !== undefined && daysFromToday(item.entity.data.due, now) <= last)
+  return items.filter(item => !isDone(item) && item.entity.data.due !== undefined && daysFromToday(item.entity.data.due, now) <= LAST_DAY[when])
 }
 
 /** What a to-do added now needs to show among the others: a day due, or a star. */
@@ -54,6 +56,14 @@ export function detailFor(filter: Filter, when: When, now: Date = new Date()): {
     ...(when !== 'any' || filter === 'dated' ? { due: dueToday(now) } : {}),
     ...(filter === 'starred' ? { starred: true } : {}),
   }
+}
+
+/** The filters that let a to-do added now show: one that would hide it opens. */
+export function showing(filter: Filter, when: When, added: { due?: string, done: boolean }, now: Date = new Date()): { filter: Filter, when: When } {
+  const hides = added.done ? filter === 'open' : filter === 'done'
+  // Without a day of its own it gets today (detailFor), which every choice of days has.
+  const outside = when !== 'any' && (added.done || (added.due !== undefined && daysFromToday(added.due, now) > LAST_DAY[when]))
+  return { filter: hides ? 'all' : filter, when: outside ? 'any' : when }
 }
 
 /** The to-dos that pass the filter, in the chosen order. To-dos without a due date come last when sorting by it. */

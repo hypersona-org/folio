@@ -478,6 +478,15 @@ describe('To-dos', () => {
     expect(names(board)).toEqual(['Call the plumber', 'Some day'])
   })
 
+  it('opens the choice of days when what is added is for a later day', async () => {
+    const board = await connected()
+    await pick(board, '.when-pick', 'Up to today')
+    await board.get('.add-bar input').setValue('Mend the gate tomorrow')
+    await board.get('.add-bar').trigger('submit')
+    await until(() => names(board).includes('Mend the gate'), 'the to-do for tomorrow')
+    expect(board.find('.view-clear').exists()).toBe(false)
+  })
+
   it('shows the to-dos of every list at first, each with its list, and one list from the menu', async () => {
     const board = await connected()
     await add(board, 'In the inbox')
@@ -539,6 +548,41 @@ describe('One to-do', () => {
     expect(row(board, 'Basil').get('.row-when').text()).toBe('Tomorrow')
     await board.get('.detail-no-day').trigger('click')
     await until(() => !row(board, 'Basil').find('.row-when').exists())
+  })
+
+  it('follows a new name from another device until the person types in it', async () => {
+    const board = await connected(20)
+    const home = (await server.children(server.op.storage.root)).find(child => child.type.includes('Container'))!
+    const todo = server.addFromElsewhere(home.id, 'Call Anna')
+    const stored = () => (JSON.parse(String(server.op.storage.resources.get(todo)!.body)) as { name: string }).name
+    const elsewhere = (name: string) => server.op.storage.update(todo, JSON.stringify({ ...JSON.parse(String(server.op.storage.resources.get(todo)!.body)), name }))
+    await until(() => names(board).includes('Call Anna'), 'the to-do')
+    await row(board, 'Call Anna').get('.row-main').trigger('click')
+    const field = () => board.get('.title-field')
+    const shown = () => (field().element as HTMLTextAreaElement).value
+
+    elsewhere('Call Anna about the shed')
+    await until(() => shown() === 'Call Anna about the shed', 'the new name in the card')
+    await board.get('.detail').trigger('keydown', { key: 'Escape' })
+    await until(() => !board.find('.detail').exists(), 'the card closed')
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(stored()).toBe('Call Anna about the shed')
+
+    // Saved by the person with a space too many, the field still follows what comes after.
+    await row(board, 'Call Anna about the shed').get('.row-main').trigger('click')
+    await field().setValue('Visit Anna ')
+    await field().trigger('blur')
+    await until(() => stored() === 'Visit Anna', 'the name the person gave')
+    elsewhere('Visit Anna in May')
+    await until(() => shown() === 'Visit Anna in May', 'the next name')
+
+    // What the person is typing stays, and is what closing the card keeps.
+    await field().setValue('Write to Anna')
+    elsewhere('Visit Anna in June')
+    await until(() => names(board).includes('Visit Anna in June'), 'the name behind the card')
+    expect(shown()).toBe('Write to Anna')
+    await board.get('.detail').trigger('keydown', { key: 'Escape' })
+    await until(() => stored() === 'Write to Anna', 'what was typed')
   })
 
   it('has a button for the days and the states a to-do is mostly given', async () => {
@@ -1979,6 +2023,15 @@ describe('Statuses (v55)', () => {
     expect(cards(board, 'Waiting')).toEqual(['Borrow the long ladder'])
   })
 
+  it('opens the filters that hide what is added in the Done column', async () => {
+    const board = await connected()
+    await pick(board, '.show-pick', 'Not done')
+    await pick(board, '.when-pick', 'This week')
+    await addCard(board, 'Done', 'Return the ladder')
+    expect(board.find('.view-clear').exists()).toBe(false)
+    expect(bodies().some(body => body.includes('Return the ladder') && body.includes('"due"'))).toBe(false)
+  })
+
   it('shows a to-do another app wrote as 1.2.0 by its done flag', async () => {
     const board = await connected(20)
     const home = (await server.children(server.op.storage.root)).find(child => child.type.includes('Container'))!
@@ -2038,6 +2091,30 @@ describe('Statuses (v55)', () => {
     const sowing = () => [...server.op.storage.resources.entries()].find(([, each]) => String(each.body).includes('"Sowing"'))?.[0]
     await until(() => sowing() !== undefined && stored().status === sowing(), 'the link to the stored status')
     expect(stored().statusGroup).toBe('ActiveActionStatus')
+  })
+
+  it('keeps a status of its list for a card put back in its own column among all lists', async () => {
+    const board = await gardenList()
+    await board.get('.statuses-button').trigger('click')
+    await board.get('.status-editor').findAll('.status-add')[1]!.trigger('click')
+    await board.get('.status-add-form input').setValue('Review')
+    await board.get('.status-add-form').trigger('submit')
+    await board.get('.status-done').trigger('click')
+    await until(() => statusBodies().length === 5, 'five stored statuses')
+    await addCard(board, 'Review', 'Read the seed list')
+    const stored = () => JSON.parse(bodies().find(body => body.includes('Read the seed list')) ?? '{}') as Record<string, unknown>
+    await until(() => typeof stored().status === 'string', 'the stored status')
+    const before = stored().status
+    await pick(board, '.list-pick', 'All lists')
+    expect(cards(board, 'In progress')).toEqual(['Read the seed list'])
+    server.sent.length = 0
+    await dropCard(board, 'Read the seed list', 'In progress')
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(server.sent.filter(each => each.startsWith('PUT'))).toEqual([])
+    expect(stored().status).toBe(before)
+    // Another column is another status.
+    await dropCard(board, 'Read the seed list', 'Waiting')
+    await until(() => stored().statusGroup === 'WaitingActionStatus', 'the other group')
   })
 
   it('goes back to the default columns and offers Connect again when Hypersona refuses a status', async () => {

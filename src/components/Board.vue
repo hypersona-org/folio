@@ -25,7 +25,7 @@ import type { Writers } from '@/tasks/writers'
 import TodoCard from '@/tasks/TodoCard.vue'
 import DropColumn from '@/tasks/DropColumn.vue'
 import type { Filter, Sort, When } from '@/tasks/arrange'
-import { FILTERS, SORTS, WHENS, arrange, buckets, detailFor, dueOn, dueWithin } from '@/tasks/arrange'
+import { FILTERS, SORTS, WHENS, arrange, buckets, detailFor, dueOn, dueWithin, showing } from '@/tasks/arrange'
 import type { Quick } from '@/tasks/quick'
 import { quick } from '@/tasks/quick'
 import { dueLabel } from '@/dates'
@@ -176,7 +176,8 @@ async function drop(event: { canceled: boolean, operation: { source: { id: unkno
   const item = props.notebook.state.items.find(each => each.key === source.id)
   const status = statuses.value.find(each => each.key === over.id)
   if (status === undefined) return
-  if (item === undefined || statusOf(item.entity.data, props.notebook.statusesOf(item.container))?.key === status.key) return
+  // Put back in the column it shows in, it keeps its status: on the board of all lists a column stands for a whole group.
+  if (item === undefined || shownIn(item)?.key === status.key) return
   // In a smart list the column is a group: the to-do takes the first status of that group in its own list.
   const target = listKey.value === undefined
     ? props.notebook.statusesOf(item.container).find(each => each.group === status.group)!
@@ -500,8 +501,9 @@ async function run(action: () => unknown) {
 async function add(name: string, detail: { due?: string } = {}, status?: BoardStatus) {
   if (name === '') return
   const placed = status === undefined ? {} : withoutEmpty(patchFor(status, { actionStatus: 'PotentialActionStatus' }))
-  // What is added while only done to-dos show would be nowhere to be seen.
-  if (filter.value === 'done') setArrange({ filter: 'all' })
+  // A filter that would hide what is added opens: otherwise the to-do would be nowhere to be seen.
+  const open = showing(filter.value, when.value, { due: detail.due, done: status?.group === 'CompletedActionStatus' })
+  if (open.filter !== filter.value || open.when !== when.value) setArrange(open)
   await run(() => props.notebook.add(name, listKey.value, { ...detailFor(filter.value, when.value), ...detail, ...placed }))
 }
 

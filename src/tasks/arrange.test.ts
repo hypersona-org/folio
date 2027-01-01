@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Item } from '@/notebook'
-import { arrange, buckets, calendarMonth, detailFor, dueOn, dueWithin, quickDays } from './arrange'
+import { arrange, buckets, calendarMonth, detailFor, dueOn, dueWithin, quickDays, showing } from './arrange'
 
 const NOW = new Date(2026, 10, 20, 9, 30) // Friday 20 November 2026, local
 
@@ -102,6 +102,17 @@ describe('dueWithin', () => {
     expect(detailFor('all', 'any', NOW)).toEqual({})
     expect(detailFor('starred', 'week', NOW)).toEqual({ due: day(10, 20), starred: true })
     expect(detailFor('dated', 'any', NOW)).toEqual({ due: day(10, 20) })
+  })
+
+  it('opens the filter that would hide a new to-do, and no other', () => {
+    const open = (due?: string) => ({ due, done: false })
+    expect(showing('open', 'late', open(), NOW)).toEqual({ filter: 'open', when: 'late' })
+    expect(showing('open', 'late', open(day(10, 21)), NOW)).toEqual({ filter: 'open', when: 'any' })
+    expect(showing('starred', 'week', open(day(10, 26)), NOW)).toEqual({ filter: 'starred', when: 'week' })
+    expect(showing('starred', 'week', open(day(10, 27)), NOW)).toEqual({ filter: 'starred', when: 'any' })
+    expect(showing('done', 'week', open(), NOW)).toEqual({ filter: 'all', when: 'week' })
+    expect(showing('open', 'week', { done: true }, NOW)).toEqual({ filter: 'all', when: 'any' })
+    expect(showing('done', 'any', { done: true }, NOW)).toEqual({ filter: 'done', when: 'any' })
   })
 })
 
