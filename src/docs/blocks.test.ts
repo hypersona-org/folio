@@ -115,9 +115,18 @@ describe('opening and closing a toggle', () => {
     expect(toggle().classList.contains('open')).toBe(true)
     expect(arrow.getAttribute('aria-expanded')).toBe('true')
     expect(text()).toBe(`Before.\n\n${TOGGLE}`)
-    // It stays open while the page above it changes.
+    // It stays open while the page above it changes, also when a save from elsewhere writes it anew.
     on(view, 'Before', 'delete')
     expect(toggle().classList.contains('open')).toBe(true)
+    const { schema, doc } = view.state
+    const words = schema.nodes.paragraph!.create(null, schema.text('More.'))
+    const anew = doc.child(0).copy(doc.child(0).content.addToEnd(words))
+    view.dispatch(view.state.tr.replaceWith(0, doc.child(0).nodeSize, [words, anew]))
+    expect(toggle().textContent).toContain('More.')
+    expect(toggle().classList.contains('open')).toBe(true)
+    // Which of two with one name it was, nobody knows.
+    view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, [anew, anew]))
+    expect(openToggles(view.state)).toEqual([])
   })
 
   it('shows what the caret is in, and closing it puts the caret on the name', async () => {
@@ -178,6 +187,43 @@ describe('typing in a toggle', () => {
     key(empty, 'Enter')
     empty.dispatch(empty.state.tr.insertText('C'))
     expect(text()).toBe('<details>\n<summary>A</summary>\n\n</details>\n\nC\n')
+  })
+
+  it.each(['Delete', 'Mod-Delete'])('%s at the end of the name keeps the line inside, with its link and picture', async (name) => {
+    const inside = 'see [the map](https://map.example/rome) and ![roof](https://map.example/roof.png)'
+    const view = await open(`<details>\n<summary>Trip</summary>\n\n${inside}\n\n</details>\n`)
+    const before = text()
+    caret(view, 'Trip', 4)
+    const press = () => key(view, 'Delete', name === 'Mod-Delete')
+    expect(press()).toBe(true)
+    flip(0)(view.state, view.dispatch)
+    expect(press()).toBe(true)
+    expect(text()).toBe(before)
+    caret(view, 'Trip', 3)
+    expect(press()).toBe(false)
+  })
+
+  it('Delete at the end of the name takes out an empty line under it that shows', async () => {
+    const view = await open('<details>\n<summary>Trip</summary>\n\nOne\n\nTwo\n\n</details>\n')
+    caret(view, 'One')
+    view.dispatch(view.state.tr.delete(view.state.selection.from, view.state.selection.from + 3))
+    caret(view, 'Trip', 4)
+    key(view, 'Delete')
+    expect(view.state.doc.child(0).childCount).toBe(3)
+    flip(0)(view.state, view.dispatch)
+    key(view, 'Delete')
+    expect(view.state.doc.child(0).childCount).toBe(2)
+    expect(view.state.selection.$from.parent.type.name).toBe('toggle_title')
+  })
+
+  it('a deletion from the name into the line inside keeps the link and the picture after it', async () => {
+    const view = await open('<details>\n<summary>Trip</summary>\n\nsee [the map](https://map.example/rome) ![roof](https://map.example/roof.png)\n\n</details>\n')
+    caret(view, 'Trip', 2)
+    const { from } = view.state.selection
+    caret(view, 'see', 2)
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, view.state.selection.from)).deleteSelection())
+    expect(text()).toContain('(https://map.example/rome)')
+    expect(text()).toContain('![roof]')
   })
 
   it('Backspace before the name keeps the words as text, and before the first line goes to the name', async () => {
@@ -321,6 +367,7 @@ describe('turn into', () => {
     on(view, 'See', { turn: 'toggle' })
     expect(text()).toContain('<summary></summary>\n\nSee [the plan](https://example.org/plan) today')
     expect(on(view, 'Look', { turn: 'codeblock' })).toBe(false)
+    expect(on(view, 'See', { turn: 'codeblock' })).toBe(false)
     on(view, 'Look', { turn: 'quote' })
     expect(text()).toContain('> Look ![a hill](https://example.org/hill.png) there')
   })

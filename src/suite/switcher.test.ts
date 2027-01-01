@@ -48,6 +48,13 @@ describe('finding by text in the quick switcher', () => {
     expect(excerpt('The onions go in bed 2', '-')).toBeUndefined()
   })
 
+  it('shows the name of a toggle and what is inside, without its tags', () => {
+    const text = '<details open>\n<summary>Bread &amp; butter</summary>\n\nA towel and soap\n\n</details>\n\nAfter.'
+    expect(excerpt(text, 'towel', 40)).toBe('“Bread & butter A towel and soap After.”')
+    expect(excerpt(text, 'bread & butter', 1)).toBe('“Bread &…”')
+    expect(excerpt(text, 'summary')).toBeUndefined()
+  })
+
   it('puts the things with that name first, then those that say it, each in the order they had', () => {
     const things = [['a', 'garlic'], ['b garlic', ''], ['c', ''], ['d', 'the garlic'], ['e garlic', 'garlic']] as const
     expect(matches(things, 'garlic', each => each[0], each => each[1]).map(({ thing, inside }) => [thing[0], inside])).toEqual([['b garlic', undefined], ['e garlic', undefined], ['a', '“garlic”'], ['d', '“the garlic”']])

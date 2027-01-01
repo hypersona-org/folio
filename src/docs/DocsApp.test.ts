@@ -821,6 +821,17 @@ describe('Folio Docs', () => {
       expect(wrapper!.find('.docs-toast').exists()).toBe(false)
     })
 
+    it('takes the note with Undo away when another page opens', async () => {
+      const { key } = await open('Beds')
+      await key('/')
+      await item('Delete').trigger('click')
+      await settle()
+      expect(wrapper!.find('.docs-toast').text()).toContain('Deleted this block')
+      await wrapper!.findAll('.page-link').find(each => !each.text().includes('Garden plan'))!.trigger('click')
+      await settle()
+      expect(wrapper!.find('.docs-toast').exists()).toBe(false)
+    })
+
     it('stays with its block when another device adds a line above it, and closes when the block is gone', async () => {
       const { view, key, caret } = await open('Beds')
       const words = () => view.state.doc.children.map(each => each.textContent)

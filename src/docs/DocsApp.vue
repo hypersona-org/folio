@@ -213,7 +213,7 @@ function onBlock(action: BlockAction, pos?: number) {
   blockMenu.value = undefined
   if (editor.value?.onBlock(action, pos) !== true || action !== 'delete') return
   unblocked = editor.value.text()
-  showToast({ text: 'Deleted this block', action: 'Undo', run: () => editor.value?.undo() })
+  showToast({ text: 'Deleted this block', action: 'Undo', run: undoHere })
 }
 /** The page right after a block was deleted: Undo in the note is for that, not for what is typed later. */
 let unblocked: string | undefined
@@ -307,6 +307,10 @@ let caretNext = false
 
 function show(p: Page) {
   caretNext ||= editor.value?.hasFocus() === true
+  // The menu and the Undo of a block are for the editor that goes now.
+  blockMenu.value = undefined
+  unblocked = undefined
+  if (toast.value?.run === undoHere) endToast()
   const read = library.read(p)
   opened.value = read
   known = read.markdown
@@ -678,6 +682,8 @@ watch(saved, (status) => {
 
 /** A short note at the bottom with one action, as Folio Tasks shows a move (round v56). */
 const toast = shallowRef<{ text: string, action: string, href?: string, run?: () => void }>()
+/** Undo on the open page, which a note about that page offers. */
+const undoHere = () => editor.value?.undo()
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 function showToast(next: { text: string, action: string, href?: string, run?: () => void }) {
   // Undo of a delete stays for its whole time: only another note to undo something takes its place.
@@ -714,7 +720,7 @@ function reconcile(p: Page, markdown: string) {
   const before = reconciled ?? markdown
   lineIds.value = lineTodos(markdown, isTodo)
   for (const line of library.followLines(p, before, markdown, editorOfPage()?.todoNames() ?? new Map())) {
-    showToast({ text: `Removed “${line.text}” from this page. It stays in Folio Tasks.`, action: 'Undo', run: () => editor.value?.undo() })
+    showToast({ text: `Removed “${line.text}” from this page. It stays in Folio Tasks.`, action: 'Undo', run: undoHere })
   }
 }
 

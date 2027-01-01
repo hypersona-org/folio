@@ -129,11 +129,13 @@ function inside(node: Node): Node[] {
   }
 }
 
-/** True when a block holds something that code cannot show, such as a picture. */
+const isLink = (node: Node) => node.marks.some(mark => mark.type.name === 'link')
+
+/** True when a block holds something that code cannot show: a picture, or the address of a link. */
 export function holdsMore(node: Node): boolean {
   let more = false
   node.descendants((child) => {
-    if (child.isLeaf && !child.isText && child.type.name !== 'hardbreak') more = true
+    if (isLink(child) || (child.isLeaf && !child.isText && child.type.name !== 'hardbreak')) more = true
     return !more
   })
   return more
@@ -141,7 +143,7 @@ export function holdsMore(node: Node): boolean {
 
 /** True when a line is only words: a link or a picture does not fit in the name of a toggle. */
 function onlyWords(line: Node): boolean {
-  return line.type.name === 'paragraph' && line.children.every(child => child.isText && !child.marks.some(mark => mark.type.name === 'link'))
+  return line.type.name === 'paragraph' && line.children.every(child => child.isText && !isLink(child))
 }
 
 function made(blocks: Node[], kind: TurnKind, schema: EditorState['schema']): Node[] {

@@ -173,6 +173,16 @@ function shownOpen(state: EditorState, seen: (state: EditorState) => number[]): 
   return open
 }
 
+/** Where the toggles with this name start. */
+function named(doc: Node, name: string): number[] {
+  const found: number[] = []
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'toggle' && node.firstChild!.textContent === name) found.push(pos)
+    return !node.isTextblock
+  })
+  return found
+}
+
 /** Which toggles are open. `seen` names places that must show: a change an agent suggests is never hidden in one. */
 export const toggles = (seen: (state: EditorState) => number[]) => $prose(() => new Plugin<readonly number[]>({
   key: openKey,
@@ -185,12 +195,16 @@ export const toggles = (seen: (state: EditorState) => number[]) => $prose(() => 
       })
       return open
     },
-    apply: (tr, value) => {
+    apply: (tr, value, old) => {
       const meta = tr.getMeta(openKey) as { pos: number, open: boolean } | { all: number[] } | undefined
       if (meta !== undefined && 'all' in meta) return meta.all
       const kept = !tr.docChanged ? value : value.flatMap((pos) => {
         const result = tr.mapping.mapResult(pos)
-        return !result.deleted && tr.doc.nodeAt(result.pos)?.type.name === 'toggle' ? [result.pos] : []
+        if (!result.deleted && tr.doc.nodeAt(result.pos)?.type.name === 'toggle') return [result.pos]
+        // A save from elsewhere that changes the page above it and in it writes it anew: it is the one with that name.
+        const name = old.doc.nodeAt(pos)?.firstChild?.textContent
+        const again = name !== undefined && named(old.doc, name).length === 1 ? named(tr.doc, name) : []
+        return again.length === 1 ? again : []
       })
       if (meta === undefined) return kept
       const others = kept.filter(pos => pos !== meta.pos)
@@ -296,10 +310,31 @@ const backspace: Command = (state, dispatch) => {
   return true
 }
 
+/**
+ * Delete at the end of the name stays there, as Backspace on the other side does: the line inside would join the name,
+ * which holds no link and no picture, and in a closed toggle nobody sees what goes. It takes out an empty line.
+ */
+const remove: Command = (state, dispatch) => {
+  const { $from, empty } = state.selection
+  const toggle = around(state)
+  if (!empty || toggle === undefined || toggle.index !== 0 || $from.parentOffset < $from.parent.content.size) return false
+  const { pos, node } = toggle
+  const line = node.child(1)
+  const inside = pos + 1 + node.firstChild!.nodeSize
+  if (openToggles(state).includes(pos) && node.childCount > 2 && line.type.name === 'paragraph' && line.content.size === 0) dispatch?.(state.tr.delete(inside, inside + line.nodeSize))
+  return true
+}
+
 /** Cmd or Ctrl and Enter opens or closes the toggle the caret is in. */
 const turn: Command = (state, dispatch) => {
   const toggle = around(state)
   return toggle !== undefined && flip(toggle.pos)(state, dispatch)
 }
 
-export const toggleKeys = $prose(() => keymap({ 'Enter': enter, 'Backspace': backspace, 'Mod-Enter': turn }))
+export const toggleKeys = $prose(() => keymap({
+  'Enter': enter,
+  'Mod-Enter': turn,
+  // With every key that joins two lines, as the ones of a Mac do too.
+  ...Object.fromEntries(['Backspace', 'Mod-Backspace', 'Shift-Backspace', 'Alt-Backspace', 'Ctrl-h'].map(key => [key, backspace])),
+  ...Object.fromEntries(['Delete', 'Mod-Delete', 'Alt-Delete', 'Ctrl-d', 'Alt-d'].map(key => [key, remove])),
+}))

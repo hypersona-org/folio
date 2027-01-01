@@ -57,8 +57,15 @@ export function marked(title: string, query: string): { text: string, hit: boole
   return runs
 }
 
-/** A text without the marks of Markdown. */
-const plain = (text: string) => text.replace(/[#*_`>[\]()-]+/g, ' ').replace(/\s+/g, ' ').trim()
+const SIGNS: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' }
+
+/** A text without the marks of Markdown and the tags of a toggle. */
+const plain = (text: string) => text
+  .replace(/<\/?(?:details|summary)(?: open)?>/g, ' ')
+  .replace(/[#*_`>[\]()-]+/g, ' ')
+  .replace(/&(?:amp|lt|gt|quot);/g, sign => SIGNS[sign]!)
+  .replace(/\s+/g, ' ')
+  .trim()
 
 /**
  * The words around what was typed, for a thing found by its text and not by its name: `…onions and garlic go in…`.
