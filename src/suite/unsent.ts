@@ -1,6 +1,8 @@
 import type { FailedWrite, Folder, Row, Synced } from '@hypersona-org/sdk/sync'
 import { shownTitle } from '@/docs/details'
 import { markdownOf, parse } from '@/docs/frontmatter'
+import type { Words as LeftWords } from '@/docs/left'
+import { onlyInNote } from '@/docs/left'
 import { DECK, PAGE } from '@/docs/vocab'
 import type { Status } from '@/generated/status'
 import { statusShape } from '@/generated/status'
@@ -9,6 +11,7 @@ import type { Todo } from '@/generated/todo'
 import { todoShape } from '@/generated/todo'
 import { MEMORY } from '@/memories/memory'
 import { parseDeck } from '@/slides/deck'
+import { rowNamed } from './held'
 import type { FolioPartId } from './parts'
 
 /** One thing with a change that Hypersona does not have, in the words of the question before a disconnect. */
@@ -138,4 +141,18 @@ export function unsentIn(iri: string, persona: string, synced: Synced<unknown>):
   // Never quiet about a change that has no name here.
   if (found.size === 0 && synced.pending() > 0) add(`${iri} ${persona}`, 'A change you made', 'Not sent', false)
   return [...found.values()]
+}
+
+/**
+ * The pages whose last words only a note has: the tab was closed before the device's copy had them. `read`: the copy was
+ * there to look in. A page that is not in it was deleted since, unless it never had an address.
+ */
+export function unsentWords(persona: string, pages: Synced<unknown>, notes: readonly [string, LeftWords][], read: boolean): Unsent[] {
+  return notes.flatMap(([name, left]) => {
+    const row = rowNamed<AnyRow>(pages as never, name)
+    const made = row === undefined && !/^https?:/.test(name) && pages.currentKey(name) === name
+    if (row === undefined ? left.unsaved === true || (read && !made) : !onlyInNote(left, textOf(row.data as Data))) return []
+    const now = { ...row?.data as Data | undefined, body: left.mine }
+    return [{ kind: 'page', part: 'docs', name: row === undefined && !made ? 'A page' : titleOf(now), what: made ? 'New page' : pageChange({ was: { ...now, body: left.from[0] ?? '' }, now }), refused: false, persona, id: row?.key ?? name }]
+  })
 }

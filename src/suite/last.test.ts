@@ -4,8 +4,11 @@ import type { Row } from '@hypersona-org/sdk/sync'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { garden } from '@/docs/test/garden'
 import { BASE, PERSONA } from '@/docs/test/stand-in'
+import { markdownOf } from '@/docs/frontmatter'
 import { documentKind } from '@/docs/pages'
 import { DECK, HOME as DOCS_HOME, PAGE } from '@/docs/vocab'
+import type { Words } from '@/docs/left'
+import { leftKey } from '@/docs/left'
 import { statusShape } from '@/generated/status'
 import { suggestionShape } from '@/generated/suggestion'
 import { todoShape } from '@/generated/todo'
@@ -30,6 +33,7 @@ let device: Device
 let client: Client
 let refuse: boolean
 const kept = new Map<string, string>()
+const remember = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) }
 const clientOf = (persona: string) => createClient({
   base: BASE,
   persona,
@@ -47,7 +51,7 @@ beforeEach(() => {
   refuse = false
   kept.clear()
   options = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery: 0 }
-  device = new Device({ getItem: key => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value), removeItem: key => void kept.delete(key) }, options)
+  device = new Device(remember, options)
   client = clientOf(PERSONA)
   device.opened(PERSONA, 'Personal')
 })
@@ -87,7 +91,7 @@ const rename = (was: string, patch: Data) => (synced: Copy) => {
 
 const alone = { ask: async () => ({ unsent: [], silent: 0 }) } as unknown as Tabs
 const leaving = (over: Partial<Leaving> = {}): Leaving => ({
-  client, device, tabs: alone, finish: async () => undefined, connected: true, fetch: world.server.fetch, sync: options, ...over,
+  client, device, tabs: alone, finish: async () => undefined, connected: true, fetch: world.server.fetch, remember, sync: options, ...over,
 })
 const said = async (over: Partial<Leaving> = {}) => (await sendLast(leaving(over))).unsent.map(({ name, what, refused, part }) => ({ name, what, part, ...(refused ? { refused } : {}) }))
 
@@ -171,6 +175,68 @@ describe('the words', () => {
     await changed(statusShape.iri, synced => synced.insert({ name: 'Waiting', category: 'InProgress' }))
     network.online = false
     expect((await said()).map(each => `${each.name}: ${each.what}`)).toEqual(expect.arrayContaining(['A suggestion: Deleted']))
+  })
+})
+
+describe('the last words of a page that only a note has', () => {
+  const body = () => world.server.body(world.plan)
+  const text = () => markdownOf(body())
+  const note = (words: Partial<Words> = {}, page = world.plan, persona = PERSONA) =>
+    remember.setItem(leftKey(persona), JSON.stringify({ [page]: { from: [text()], mine: `${text()}\nBuy rope.\n`, ...words } }))
+  const named = { name: 'Garden plan for spring', what: '1 line changed', part: 'docs' }
+
+  it('are stored before a disconnect, and the note goes', async () => {
+    await changed(PAGE, () => undefined)
+    note()
+    expect(await said()).toEqual([])
+    expect(body()).toContain('Buy rope.')
+    expect(kept.has(leftKey(PERSONA))).toBe(false)
+  })
+
+  it('are stored when this device has no copy of the page yet', async () => {
+    note()
+    expect(await said({ connected: false })).toEqual([{ ...named, name: 'A page' }])
+    expect(await said()).toEqual([])
+    expect(body()).toContain('Buy rope.')
+  })
+
+  it('tick off the to-do of their line too', async () => {
+    const todo = world.todos[1]!
+    const before = `${text()}\n- [ ] [Plant the garlic](${todo})\n`
+    world.server.change(world.plan, { body: before })
+    await changed(PAGE, () => undefined)
+    note({ from: [before], mine: before.replace('- [ ] [Plant', '- [x] [Plant') })
+    expect(await said()).toEqual([])
+    expect(body()).toContain('- [x] [Plant')
+    expect(world.server.body(todo)).toContain('"CompletedActionStatus"')
+  })
+
+  it('are named without a network, and when the page changed in another app since', async () => {
+    await changed(PAGE, () => undefined)
+    note()
+    expect(await said({ connected: false })).toEqual([named])
+    note({ from: ['What it said long ago.'], mine: 'What it said long ago.\n\nBuy rope.' })
+    expect(await said()).toEqual([named])
+    expect(body()).not.toContain('Buy rope.')
+  })
+
+  it('are named in another persona', async () => {
+    await changed(PAGE, () => undefined)
+    note()
+    const { unsent } = await sendLast(leaving({ client: clientOf('persona-work') }))
+    expect(unsent).toMatchObject([{ persona: PERSONA, name: 'Garden plan for spring', refused: false }])
+  })
+
+  it('are named of a page that was never stored, and not of one that is gone or has them', async () => {
+    await changed(PAGE, () => undefined)
+    note({ from: [''], mine: '# Shopping\n\nRope' }, 'a-key-of-this-device')
+    expect(await said()).toEqual([{ name: 'Shopping', what: 'New page', part: 'docs' }])
+    note({}, `${BASE}/p/${PERSONA}/r/gone`)
+    expect(await said()).toEqual([])
+    note({ mine: text() })
+    expect(await said()).toEqual([])
+    note({ unsaved: true, from: [] })
+    expect(await said()).toEqual([])
   })
 })
 

@@ -504,9 +504,32 @@ const left = shallowRef<Left>()
 const online = useOnline()
 const offline = computed(() => !online.value)
 
+/** Set when the person chose to stay: a disconnect that still sends ends nothing after that. */
+let stays = false
+/** How long Folio waits before it tries again while it asks, in ms. Each time twice as long, up to the last one. */
+const AGAIN = [1000, 30_000] as const
+let wait: number = AGAIN[0]
+let retry: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => clearTimeout(retry))
+
+/** The person presses Disconnect. */
+function pressed() {
+  stays = false
+  wait = AGAIN[0]
+  void disconnect()
+}
+
+/** The person chose to stay connected, here or in the other persona. */
+function stay() {
+  stays = true
+  clearTimeout(retry)
+  left.value = undefined
+}
+
 /** Sends what can still be sent, and asks only when something is left (HYP-442). */
 async function disconnect() {
   const on = client.value
+  clearTimeout(retry)
   if (sending.value || on === undefined || config.value === undefined || session.value === undefined) return
   sending.value = true
   try {
@@ -515,14 +538,18 @@ async function disconnect() {
       fetch: bearerFetch(session.value, config.value.issuer, props.fetch), remember: memory(), sync: props.sync,
     })
     // The connection ended meanwhile, here or in another tab.
-    if (client.value !== on || phase.value === 'welcome') return
-    if (last.unsent.length > 0 || last.silent > 0) left.value = last
-    else end()
+    if (client.value !== on || phase.value === 'welcome' || stays) return
+    if (last.unsent.length === 0 && last.silent === 0) return end()
+    left.value = last
+    // On a slow line it is only late: Folio goes on sending, and disconnects once all is stored.
+    if (offline.value || phase.value !== 'ready' || !last.unsent.some(each => !each.refused && each.persona === on.persona)) return
+    retry = setTimeout(() => void disconnect(), wait)
+    wait = Math.min(wait * 2, AGAIN[1])
   }
   catch (error) {
     // The person can always disconnect, and hears that Folio does not know what is lost.
     console.warn('Folio could not look for what is not sent yet', error)
-    left.value = { unsent: [], silent: 0 }
+    if (!stays) left.value = { unsent: [], silent: 0 }
   }
   finally {
     sending.value = false
@@ -536,12 +563,13 @@ watch(offline, (now) => {
 /** Changes wait in another persona only: Hypersona is asked for that one. */
 function switchToLeft() {
   const there = left.value?.unsent[0]?.persona
-  left.value = undefined
+  stay()
   if (there !== undefined && config.value !== undefined) void connect(undefined, `${config.value.issuer}/p/${there}/storage`)
 }
 
 /** Ends the connection and takes everything of Folio off this device. */
 function end() {
+  clearTimeout(retry)
   left.value = undefined
   finishes.length = 0
   owed?.close()
@@ -574,6 +602,7 @@ async function endedElsewhere(event: StorageEvent) {
   const again = personaOf(since) !== undefined
   const own = forgets.splice(0)
   finishes.length = 0
+  clearTimeout(retry)
   left.value = undefined
   owed?.close()
   if (!again) own.forEach(forget => void forget())
@@ -609,7 +638,7 @@ const suite = reactive({
   allowMemories: () => void allowMemories(),
   another: () => void connect('ask'),
   manage,
-  disconnect: () => void disconnect(),
+  disconnect: pressed,
   onDisconnect: (forget: () => unknown) => { forgets.push(forget) },
   beforeDisconnect: (finish: () => Promise<unknown> | undefined) => { finishes.push(finish) },
 }) as unknown as Suite
@@ -643,7 +672,7 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
       :offline="offline"
       :lost="phase === 'lost'"
       :sending="sending"
-      @keep="left = undefined"
+      @keep="stay"
       @another="switchToLeft"
       @disconnect="end"
     />

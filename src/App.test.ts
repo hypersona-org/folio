@@ -974,6 +974,7 @@ describe('Opening again', () => {
     await until(() => homes().length === 0, 'the addresses gone')
     // What Folio noted to finish the disconnect with goes once every part is cleared.
     await until(() => server.remembered.size === 0, 'nothing remembered')
+    expect(homes()).toEqual([])
   })
 })
 
@@ -1319,6 +1320,7 @@ describe('Losing and ending the connection', () => {
     await until(() => !server.device.values.has(kept), 'the memories gone')
     const again = open()
     await until(() => again.find('.welcome').exists())
+    expect(again.find('button.connect').exists()).toBe(true)
   })
 
   it('finishes the next Connect when a read of the disconnected board is refused after it started (THU-586)', async () => {
@@ -2220,6 +2222,7 @@ describe('The suite', () => {
     for (const part of ['home', 'tasks', 'docs', 'slides', 'memories']) server.remembered.set(`folio.recent.${part}`, '[]')
     await disconnectIn('docs')
     await until(() => server.remembered.size === 0, 'nothing remembered')
+    expect(homes()).toEqual([])
   })
 
   it('clears the personas the person worked in before, too', async () => {
@@ -2356,6 +2359,51 @@ describe('What is not sent yet before a disconnect (HYP-442)', () => {
     await nothingHere()
   })
 
+  /** Holds every write until `release` is called, as a slow line does. */
+  function slow() {
+    let release!: () => void
+    const gate = new Promise<void>(resolve => release = resolve)
+    server.hold = (url, init) => ['POST', 'PUT', 'PATCH'].includes(init?.method ?? 'GET') && url.startsWith(`${BASE}/p/`) ? gate : undefined
+    return release
+  }
+
+  it.each([
+    ['Keep Folio connected', () => button('Keep Folio connected').click()],
+    ['Esc', () => dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))],
+  ])('stays connected when the person chooses so while it still sends: %s', async (_, keep) => {
+    const page = await waiting()
+    await pressDisconnect(page)
+    await asked()
+    const release = slow()
+    network(true)
+    server.network.notifyOnline()
+    await until(() => dialog()!.querySelector('.sending') !== null, 'sending again')
+    keep()
+    await until(() => dialog() === null, 'the question gone')
+    release()
+    await vi.waitFor(() => expect(stored('Buy bread')).toBe(true), { timeout: 5000 })
+    await new Promise(resolve => setTimeout(resolve, 3200))
+    expect(page.find('.welcome').exists()).toBe(false)
+    expect(dialog()).toBeNull()
+    // The next press counts again.
+    await pressDisconnect(page)
+    await until(() => page.find('.welcome').exists(), 'the page before Connect')
+  }, 15_000)
+
+  it('goes on sending on a slow line, and disconnects by itself once all is stored', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    const board = await connected()
+    const release = slow()
+    await add(board, 'Buy bread')
+    await pressDisconnect(board)
+    await vi.waitFor(() => expect(dialog()).not.toBeNull(), { timeout: 5000 })
+    expect(dialog()!.textContent).toContain('Folio could not send it just now.')
+    release()
+    await vi.waitFor(() => expect(board.find('.welcome').exists()).toBe(true), { timeout: 5000 })
+    expect(stored('Buy bread')).toBe(true)
+    expect(dialog()).toBeNull()
+  }, 15_000)
+
   it('sends a change of a closed part without a question', async () => {
     const page = await waiting('memories')
     network(true)
@@ -2375,6 +2423,7 @@ describe('What is not sent yet before a disconnect (HYP-442)', () => {
     button('Disconnect').click()
     await until(() => board.find('.welcome').exists(), 'the page before Connect')
     await nothingHere()
+    expect(dialog()).toBeNull()
   })
 
   it('counts what Hypersona did not take', async () => {

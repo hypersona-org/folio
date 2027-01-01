@@ -5,7 +5,7 @@ import type { SyncOptions, Synced } from '@hypersona-org/sdk/sync'
 import { openFileSync, openSync } from '@hypersona-org/sdk/sync'
 import { DECK, HOME as DOCS_HOME, PAGE } from '@/docs/vocab'
 import { basesKey } from '@/docs/bases'
-import { leftKey } from '@/docs/left'
+import { leftKey, leftWords } from '@/docs/left'
 import { personShape } from '@/generated/person'
 import { statusShape } from '@/generated/status'
 import { suggestionShape } from '@/generated/suggestion'
@@ -19,7 +19,7 @@ import type { FolioPartId } from './parts'
 import { FOLIO_PARTS } from './parts'
 import { recentKey } from './switcher'
 import type { Unsent } from './unsent'
-import { unsentIn } from './unsent'
+import { unsentIn, unsentWords } from './unsent'
 
 /**
  * What the parts of Folio keep on this device, so a disconnect in one of them clears them all. A part is loaded only
@@ -138,7 +138,8 @@ export class Device {
   /**
    * What is not sent yet on this device in copies that no page has open: of any part, of every persona Folio opened
    * here, and what a closed tab left. The SDK gives each open copy an outbox of its own, so this looks through a new
-   * one, also where this page has a copy open: that one hears of a closed tab ten seconds later. Nothing is sent.
+   * one, also where this page has a copy open: that one hears of a closed tab ten seconds later. The last words of a page
+   * that only a note has count too. Nothing is sent.
    */
   async unsent(base: string, persona: string): Promise<Unsent[]> {
     const personas = [...new Set([...this.read().personas, persona])]
@@ -150,8 +151,12 @@ export class Device {
     const synced = copy.open(closedClient(base, persona), { ...this.options, onlineDetector: OFFLINE, live: false, refreshEvery: 0, broadcast: false })
     try {
       // Without a copy on this device it asks Hypersona, which this client does not do. What waits is read by then.
-      await synced.ready.catch(() => undefined)
-      return unsentIn(copy.iri, persona, synced)
+      const read = await synced.ready.then(() => true, () => false)
+      const waiting = unsentIn(copy.iri, persona, synced)
+      const { remember } = this
+      if (copy.iri !== PAGE || remember === undefined) return waiting
+      const named = new Set(waiting.map(each => each.id))
+      return [...waiting, ...unsentWords(persona, synced, leftWords(persona, () => remember).all(), read).filter(each => !named.has(each.id))]
     }
     finally {
       synced.close()

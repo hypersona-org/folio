@@ -52,7 +52,7 @@ async function sendClosed(waiting: readonly Unsent[], client: Client, options: O
     }
     const store = await storeOf(part, client, options)
     // Its copies are among the open ones now.
-    return store.ready.catch(() => undefined).then(() => sendOpen(client.persona)).finally(() => store.close())
+    return store.ready.then(() => store.putBack?.()).catch(() => undefined).then(() => sendOpen(client.persona)).finally(() => store.close())
   }))
 }
 

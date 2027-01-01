@@ -1,3 +1,5 @@
+import { hasWords } from './merge'
+
 /**
  * The words of a page that may be nowhere else once the person leaves it. There are two ways to lose them:
  *
@@ -28,10 +30,16 @@ export interface LeftWords {
   forget: () => void
 }
 
+/** How long the device may need to keep a change, in ms: well over what it took in a browser, some 200. */
+export const DEVICE_TIME = 2000
+
 /** Where the browser keeps the notes of one persona. Folio takes them away on a disconnect, whichever part is open. */
 export const leftKey = (persona: string) => `folio-docs-left:${persona}`
 
-export function leftWords(persona: string, storage: () => Storage = () => globalThis.localStorage): LeftWords {
+/** Whether a page that says `now` misses words that only the note has. Those of an unsaved note are on the device too. */
+export const onlyInNote = (words: Words, now: string) => words.unsaved !== true && !hasWords(now, words.from, words.mine)
+
+export function leftWords(persona: string, storage: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = () => globalThis.localStorage): LeftWords {
   const name = leftKey(persona)
   const read = (): Record<string, Words> => {
     try {

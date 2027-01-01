@@ -1,5 +1,7 @@
 import { createClient } from '@hypersona-org/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { markdownOf } from '@/docs/frontmatter'
+import { leftKey } from '@/docs/left'
 import { garden } from '@/docs/test/garden'
 import { BASE, PERSONA } from '@/docs/test/stand-in'
 import { MemoryStore, Network } from '@/test/server'
@@ -22,7 +24,7 @@ function left(part: FolioPartId, until = Date.now(), network: (call: Parameters<
   const owed = new Owed(createClient({ base: BASE, persona: PERSONA, fetch: request }), PERSONA, part, { fetch: request, sync })
   const there = () => Object.entries(names).filter(([, name]) => server.resources.has(name)).map(([where]) => where)
   const noted = () => Object.keys(names).filter(where => window.localStorage.getItem(heldKey(where as 'tasks', PERSONA)) !== null)
-  return { owed, there, noted, names }
+  return { owed, there, noted, names, server }
 }
 
 let open: Owed | undefined
@@ -70,5 +72,18 @@ describe('deletes that another part of Folio left', () => {
     await new Promise(resolve => setTimeout(resolve, 100))
     expect(there()).toHaveLength(3)
     expect(noted()).toHaveLength(3)
+  })
+})
+
+describe('the last words of a page that only a note has', () => {
+  it.each(['tasks', 'home'] as const)('are stored a little after Folio opens on %s', async (part) => {
+    const { owed, names, server } = left(part)
+    window.localStorage.clear()
+    open = owed
+    const text = markdownOf(server.body(names.docs))
+    window.localStorage.setItem(leftKey(PERSONA), JSON.stringify({ [names.docs]: { from: [text], mine: `${text}\nBuy rope.\n` } }))
+    owed.start()
+    await vi.waitFor(() => expect(server.body(names.docs)).toContain('Buy rope.'), { timeout: 4000 })
+    await vi.waitFor(() => expect(window.localStorage.getItem(leftKey(PERSONA))).toBeNull())
   })
 })

@@ -21,15 +21,14 @@ const emit = defineEmits<{ keep: [], another: [], disconnect: [] }>()
 
 const ROWS = 3
 const all = computed(() => props.left.unsent)
-/** Four rows show as four: "and 1 more" takes the same room. */
-const rows = computed(() => all.value.length <= ROWS + 1 ? all.value : all.value.slice(0, ROWS))
+const rows = computed(() => all.value.slice(0, ROWS))
 const more = computed(() => all.value.length - rows.value.length)
 const one = computed(() => all.value.length === 1)
 
-/** The other persona everything waits in, if there is just one. */
+/** The other persona everything waits in, if there is just one. What Hypersona refused there is not sent by going there. */
 const elsewhere = computed(() => {
   const personas = new Set(all.value.map(each => each.persona))
-  return props.left.silent === 0 && personas.size === 1 && !personas.has(props.persona) ? [...personas][0] : undefined
+  return props.left.silent === 0 && !all.value.some(each => each.refused) && personas.size === 1 && !personas.has(props.persona) ? [...personas][0] : undefined
 })
 const other = computed(() => elsewhere.value === undefined ? undefined : props.nameOf(elsewhere.value))
 

@@ -40,12 +40,12 @@ import { NO_TITLE } from './details'
 import type { Page } from './pages'
 import { blankPage, isBlank, newPageHash, newPageIn } from './pages'
 import type { Words } from './left'
-import { leftWords } from './left'
+import { DEVICE_TIME, leftWords } from './left'
 import type { Merged, Offer } from './merge'
 import { hasWords, joined, merge, unseen, withOthers } from './merge'
 import { HOME, IMAGE } from './vocab'
 import type { Suggestion } from './suggestions'
-import { lineChanges, lineTodos, linkedLine } from './todolines'
+import { lineTodos, linkedLine } from './todolines'
 import './docs.css'
 
 const props = defineProps<{
@@ -137,7 +137,7 @@ const mentioned = computed(() => [
 ])
 /** True for a link to a to-do in the person's Hypersona: an address in the service that is no person they keep. */
 function isTodo(href: string): boolean {
-  return href.startsWith(`${props.client.base}/`) && !state.people.some(p => p.id === href)
+  return library.isTodo(href)
 }
 /** The to-dos that have a line in the open page (round v56). They show there, not again after the page. */
 const lineIds = ref<string[]>([])
@@ -391,8 +391,8 @@ function saveNow() {
   }
 }
 
-/** How long the device may need to keep a change, in ms: well over what it took in a browser, some 200. */
-const KEPT_AFTER = 2000
+/** How long the device may need to keep a change, in ms. */
+const KEPT_AFTER = DEVICE_TIME
 /**
  * The texts of the open page handed over last, oldest first: the first one is surely kept, the ones after it may not be
  * yet. What another app stored meanwhile is not the person's: once it came in (`bringIn`), the next change starts from it.
@@ -490,6 +490,8 @@ async function dropGone() {
 /** The pages whose words were put back, by key, with the name of the note, which stays until they are saved. */
 const putBack = new Map<string, string>()
 let dropping: ReturnType<typeof setTimeout> | undefined
+/** The words of pages that the person does not open are stored a little later. */
+let bringing: ReturnType<typeof setTimeout> | undefined
 
 /**
  * Puts back the words that were typed just before the page was left. Where the page changed since, it stays as it is
@@ -695,14 +697,7 @@ function forgetRemoved() {
 function reconcile(p: Page, markdown: string) {
   const before = reconciled ?? markdown
   lineIds.value = lineTodos(markdown, isTodo)
-  const changes = lineChanges(before, markdown, isTodo)
-  for (const line of changes.changed) {
-    library.renameTodo(line.iri, line.text)
-    library.setTodoDone(line.iri, line.checked)
-  }
-  for (const iri of changes.added) library.linkTodo(p, iri, true)
-  for (const line of changes.removed) {
-    library.linkTodo(p, line.iri, false)
+  for (const line of library.followLines(p, before, markdown)) {
     showToast({ text: `Removed “${line.text}” from this page. It stays in Folio Tasks.`, action: 'Undo', run: () => editor.value?.undo() })
   }
 }
@@ -1249,6 +1244,7 @@ onMounted(async () => {
     void held.resume(opening)
     await opening
     void dropGone().catch(() => undefined)
+    bringing = setTimeout(() => void library.putBack(left, p => p.key === page.value?.key || putBack.has(p.key)).catch(() => undefined), DEVICE_TIME)
     const wanted = decodeURIComponent(window.location.hash.slice(1))
     const linked = pageLeft(wanted)
     const first = linked ?? loose.value[0] ?? state.pages[0]
@@ -1273,6 +1269,7 @@ onBeforeUnmount(() => {
   leaveUnsaved()
   goingTo = undefined
   clearTimeout(dropping)
+  clearTimeout(bringing)
   clearTimeout(toastTimer)
   held.close()
   library.close()

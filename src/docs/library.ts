@@ -14,12 +14,16 @@ import type { ClashBases } from './bases'
 import { clashBases } from './bases'
 import type { LinkedDeck, LinkedTodo, TaskList } from './links'
 import { linkedTodos, toggled, withDeck } from './links'
+import type { LeftWords } from './left'
+import { onlyInNote } from './left'
 import { markdownOf, withFront } from './frontmatter'
 import { openPages, openTodos } from './open'
 import type { Body, DeckBody, Folder, Page, PageFields } from './pages'
 import { HOME_KEY, deckKind, foldersOf, frontOf, linkedDecks, pageOf } from './pages'
 import { wordsOf } from '@/slides/deck'
 import type { Reply, Suggestion } from './suggestions'
+import type { LineChanges } from './todolines'
+import { lineChanges } from './todolines'
 
 /** A person from the people package, as a mention shows them. */
 export interface Person {
@@ -80,6 +84,7 @@ export interface LibraryOptions {
  */
 export class Library {
   readonly state: State = reactive({ home: HOME_KEY, folders: [], pages: [], people: [], suggestions: [], todos: [], lists: [], decks: [], linksRead: false, saves: {}, offline: false, loaded: false })
+  private readonly base: string
   private readonly pages: Synced<Body>
   private readonly suggestions: Synced<StoredSuggestion>
   private readonly people: Synced<StoredPerson>
@@ -107,6 +112,7 @@ export class Library {
 
   constructor(client: Client, options: LibraryOptions = {}) {
     const shared = { onAuthRequired: () => options.onLost?.(), ...options.sync }
+    this.base = client.base
     this.bases = clashBases(client.persona)
     // Notes what both sides started from and leaves the question open: the page merges the two (THU-1434). Of several
     // changes of one page, the first started from the oldest text, which is what the other app had too.
@@ -262,6 +268,45 @@ export class Library {
   save(page: Page, markdown: string): void {
     const row = this.row(page)
     this.write(page, { body: withFront(row?.data.body ?? '', frontOf(row), markdown) })
+  }
+
+  /** True for a link to a to-do in the person's Hypersona: an address in the service that is no person they keep. */
+  isTodo(href: string): boolean {
+    return href.startsWith(`${this.base}/`) && !this.state.people.some(p => p.id === href)
+  }
+
+  /** Brings the ticks and names of the to-do lines in a page's text to the to-dos. Answers the lines that went. */
+  followLines(page: Page, before: string, after: string): LineChanges['removed'] {
+    const changes = lineChanges(before, after, href => this.isTodo(href))
+    for (const line of changes.changed) {
+      this.renameTodo(line.iri, line.text)
+      this.setTodoDone(line.iri, line.checked)
+    }
+    for (const iri of changes.added) this.linkTodo(page, iri, true)
+    for (const line of changes.removed) this.linkTodo(page, line.iri, false)
+    return changes.removed
+  }
+
+  /**
+   * Stores the words that only a note still has, without the page being open. A page that changed since keeps its note:
+   * Docs offers those words when the page is opened. `skip`: the page that is open gets its words from its editor.
+   */
+  async putBack(left: LeftWords, skip: (page: Page) => boolean = () => false): Promise<void> {
+    // Ticks in the words go to the to-dos as well.
+    await optional(this.todos.ready)
+    const put = left.all().flatMap(([name, words]) => {
+      const row = rowNamed(this.pages, name)
+      if (row === undefined || ['failed', 'conflict'].includes(this.pages.status(row.key))) return []
+      const page = this.pageOf(row as Row<Body>)
+      const now = this.read(page).markdown
+      if (skip(page) || !onlyInNote(words, now) || !words.from.includes(now)) return []
+      this.followLines(page, now, words.mine)
+      this.save(page, words.mine)
+      return [{ name, page }]
+    })
+    if (put.length === 0) return
+    await this.flush()
+    for (const { name, page } of put) if (this.status(page) === 'saved') left.drop(name)
   }
 
   /** Changes page fields in the metadata and in the file's front matter at once. */

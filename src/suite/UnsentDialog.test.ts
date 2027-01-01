@@ -20,14 +20,16 @@ async function show(unsent: Unsent[], over: Record<string, unknown> = {}, silent
   return { title: all('.unsent-title')[0], why: all('.unsent-why'), rows: all('li'), buttons: all('button') }
 }
 
-it('names three changes and counts the rest, and four when that takes no more room', async () => {
+it('names three changes and counts the rest', async () => {
   const names = ['One', 'Two', 'Three', 'Four', 'Five'].map(name => change(name))
   const many = await show(names)
   expect(many.title).toBe('5 changes aren’t sent yet')
   expect(many.rows).toEqual(['One1 line changed', 'Two1 line changed', 'Three1 line changed', 'and 2 more'])
   expect(many.buttons).toEqual(['Keep Folio connected', 'Disconnect and lose them'])
   shown!.unmount()
-  expect((await show(names.slice(0, 4))).rows).toHaveLength(4)
+  expect((await show(names.slice(0, 4))).rows.slice(2)).toEqual(['Three1 line changed', 'and 1 more'])
+  shown!.unmount()
+  expect((await show(names.slice(0, 3))).rows).toHaveLength(3)
 })
 
 it.each([
@@ -48,6 +50,14 @@ it('offers a persona without a name that it knows of too', async () => {
   const { why, buttons } = await show([change('One', { persona: 'other' }), change('Two', { persona: 'other' })])
   expect(why[0]).toBe('You made them in another persona. Switch to it and Folio sends them. If you disconnect now, they are gone for good.')
   expect(buttons[0]).toBe('Switch persona')
+})
+
+it('does not promise that a switch sends what Hypersona refused in the other persona', async () => {
+  const { title, why, rows, buttons } = await show([change('One', { persona: 'work', refused: true })])
+  expect(title).toBe('1 change isn’t sent yet')
+  expect(why[0]).toBe('Folio tried to send it, but Hypersona did not take it. If you disconnect now, it is gone for good.')
+  expect(rows).toEqual(['OneIn Work'])
+  expect(buttons[0]).toBe('Keep Folio connected')
 })
 
 it('asks about another tab that does not answer', async () => {
