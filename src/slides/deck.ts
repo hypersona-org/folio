@@ -49,6 +49,12 @@ const FRONT_MATTER = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
 const SEPARATOR = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 const COMMENT = /<!--([\s\S]*?)-->/g
+/** A comment that Marp reads as a block: up to the line that closes it, whatever stands in between. */
+const COMMENT_LINE = /^ {0,3}<!--/
+const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/
+/** A point or a quote. The words right under it belong to it, and no line of `---` makes them a heading. */
+const POINT = /^ {0,3}(?:(?:[-*+]|\d+[.)])[ \t]|>)/
+const UNDERLINE = /^ {0,3}(?:-+|=+)[ \t]*$/
 
 export function parseDeck(markdown: string): Deck {
   const front = FRONT_MATTER.exec(markdown)
@@ -58,22 +64,38 @@ export function parseDeck(markdown: string): Deck {
   let start = frontMatter.length
   let offset = frontMatter.length
   let fence: string | undefined
-  const lines = markdown.slice(frontMatter.length).split('\n')
-  lines.forEach((line, n) => {
+  let comment = false
+  // A `---` right under words makes them a heading, not a new slide, and a comment right under words is part of them.
+  let words: 'plain' | 'point' | undefined
+  for (const line of markdown.slice(frontMatter.length).split('\n')) {
     const plain = line.replace(/\r$/, '')
     const opened = FENCE.exec(plain)?.[1]
-    if (fence !== undefined) {
+    const under = words
+    words = undefined
+    if (comment) {
+      comment = !plain.includes('-->')
+    }
+    else if (fence !== undefined) {
       if (opened !== undefined && opened[0] === fence[0] && opened.length >= fence.length) fence = undefined
     }
     else if (opened !== undefined) {
       fence = opened
     }
-    else if (SEPARATOR.test(plain) && !isSetextUnderline(lines, n)) {
+    else if (under === undefined && COMMENT_LINE.test(plain)) {
+      comment = !plain.includes('-->')
+    }
+    else if (SEPARATOR.test(plain) && !(under === 'plain' && UNDERLINE.test(plain))) {
       slides.push(slide(markdown, slides.length, start, offset))
       start = offset + line.length + 1
     }
+    else if (POINT.test(plain)) {
+      words = 'point'
+    }
+    else if (plain.trim() !== '' && !HEADING.test(plain) && !(under === 'plain' && UNDERLINE.test(plain))) {
+      words = under ?? 'plain'
+    }
     offset += line.length + 1
-  })
+  }
   slides.push(slide(markdown, slides.length, start, markdown.length))
   // Marp makes no slide of an empty deck body before the first separator when the front matter is all there is.
   const kept = slides.length > 1 && slides[0]!.text.trim() === '' && frontMatter !== '' ? slides.slice(1).map((s, i) => ({ ...s, index: i })) : slides
@@ -85,13 +107,6 @@ export function parseDeck(markdown: string): Deck {
     ...(settings.author === undefined ? {} : { author: settings.author }),
     slides: kept,
   }
-}
-
-/** A `---` right under a line of text makes that line a heading, not a new slide. */
-function isSetextUnderline(lines: string[], n: number): boolean {
-  if (!/^ {0,3}-+[ \t]*$/.test(lines[n] ?? '')) return false
-  const above = (lines[n - 1] ?? '').trim()
-  return above !== '' && !SEPARATOR.test(above) && !/^(?:[-*+]|\d+[.)])\s/.test(above) && !above.startsWith('<!--')
 }
 
 function slide(markdown: string, index: number, start: number, end: number): Slide {
@@ -230,6 +245,13 @@ export function commentBody(notes: string): string {
   return notes.replace(/-->/g, '––>').trim()
 }
 
+/** Whether the comment `match` at `at` starts a line, with no words right above it. */
+function ownLine(text: string, at: number, match: string): boolean {
+  if (!match.startsWith('\n')) return at === 0
+  const above = text.slice(0, at).split('\n').at(-1)!.trim()
+  return above === '' || /^#{1,6}\s/.test(above)
+}
+
 /**
  * Replaces the speaker notes of one slide. The first note comment takes the new text and the others go, so a slide
  * keeps one comment for its notes. Empty notes remove the comment.
@@ -239,9 +261,12 @@ export function setNotes(markdown: string, index: number, notes: string): string
   const target = deck.slides[index]
   if (target === undefined) return markdown
   let written = false
-  let text = target.text.replace(/\n?<!--([\s\S]*?)-->[ \t]*/g, (match, body: string) => {
+  const long = notes.trim().includes('\n')
+  let text = target.text.replace(/\n?<!--([\s\S]*?)-->[ \t]*/g, (match, body: string, at: number) => {
     if (isDirective(body.trim()) || body.trim() === '') return match
     if (written || notes.trim() === '') return ''
+    // Notes of more lines stand on their own. Among the words of a slide, an empty line in them would end the comment.
+    if (long && !ownLine(target.text, at, match)) return ''
     written = true
     return `${match.startsWith('\n') ? '\n' : ''}<!-- ${commentBody(notes)} -->`
   })

@@ -207,18 +207,30 @@ describe('presenting with the notes', () => {
     expect(count(w)).toBe('Slide 1 of 3')
   })
 
-  it('makes both screens black, and goes to a slide by its number from either window', async () => {
+  it('makes the room black and keeps the notes here, and goes to a slide by its number from either window', async () => {
     const { w, opened } = await present()
     await press('b', opened[0]!)
-    expect(w.find('.black').exists()).toBe(true)
     expect(shown(opened[0]!.document)).toBe('')
+    expect(w.find('.black').exists()).toBe(false)
+    expect(button(w, 'Black screen').attributes('aria-pressed')).toBe('true')
+    expect(w.findAll('.words p').map(p => p.text())).toEqual(['Say hello.', 'Then wait.'])
     await press('3', opened[0]!)
     await press('Enter', opened[0]!)
     expect(shown(opened[0]!.document)).toBe('three')
     await press('b')
+    expect(shown(opened[0]!.document)).toBe('')
+    await w.trigger('click')
+    expect(shown(opened[0]!.document)).toBe('three')
+    expect(count(w)).toBe('Slide 3 of 3')
+  })
+
+  it('makes this screen black when there is no second window', async () => {
+    const { w } = await present({ alone: true })
+    await press('b')
+    expect(w.find('.black').exists()).toBe(true)
     await w.trigger('click')
     expect(w.find('.black').exists()).toBe(false)
-    expect(count(w)).toBe('Slide 3 of 3')
+    expect(count(w)).toBe('Slide 1 of 3')
   })
 
   it('goes on when the full screen ends because the second window opens', async () => {

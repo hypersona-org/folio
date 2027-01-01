@@ -272,7 +272,8 @@ onBeforeUnmount(() => {
       <p class="where" aria-live="polite">
         {{ label }} · Esc to end
       </p>
-      <div v-if="black" class="black" />
+      <!-- The room sees black in the second window, and the notes stay here. -->
+      <div v-if="black && !(notes && audience !== undefined)" class="black" />
       <div class="controls" :class="{ phone }" role="toolbar" aria-label="Presenting" @click.stop>
         <button type="button" class="control" aria-label="Previous slide" :disabled="at === 0" @click="go(-1)">
           <Icon name="chevron-right" class="back" />
