@@ -18,6 +18,8 @@ interface Colours {
 const PAPER: Colours = { bg: '#fbf8f3', fg: '#37352f', muted: '#a5a29c', line: '#e9e9e7', card: '#fff', accent: '#b23a68', cover: '#1f1b2e', coverFg: '#fff', coverMuted: 'rgba(255, 255, 255, 0.6)', sun: '#f2b84b' }
 const NIGHT: Colours = { bg: '#1e1b2b', fg: '#f4f1ea', muted: 'rgba(244, 241, 234, 0.55)', line: 'rgba(244, 241, 234, 0.2)', card: '#2a2639', accent: '#f2b84b', cover: '#12101b', coverFg: '#fff', coverMuted: 'rgba(255, 255, 255, 0.6)', sun: '#f2b84b' }
 const STUDIO: Colours = { bg: '#fff', fg: '#1d2433', muted: '#8a90a0', line: '#e3e6ec', card: '#fff', accent: '#2e6fd8', cover: '#2e6fd8', coverFg: '#fff', coverMuted: 'rgba(255, 255, 255, 0.75)', sun: '#fff' }
+const GLAZE: Colours = { bg: '#103f3a', fg: '#fbf3e4', muted: 'rgba(251, 243, 228, 0.66)', line: 'rgba(251, 243, 228, 0.22)', card: '#1a4d47', accent: '#f0b64f', cover: '#103f3a', coverFg: '#fbf3e4', coverMuted: 'rgba(251, 243, 228, 0.7)', sun: '#f0b64f' }
+const CLAY: Colours = { bg: '#b04a26', fg: '#fff6ec', muted: 'rgba(255, 246, 236, 0.8)', line: 'rgba(255, 246, 236, 0.28)', card: '#bf5933', accent: '#ffd37a', cover: '#b04a26', coverFg: '#fff6ec', coverMuted: 'rgba(255, 246, 236, 0.85)', sun: '#ffd37a' }
 
 function themeCss(name: string, c: Colours): string {
   return `/* @theme ${name} */
@@ -422,4 +424,6 @@ export const THEMES: readonly string[] = [
   themeCss('paper', PAPER),
   themeCss('night', NIGHT),
   themeCss('studio', STUDIO),
+  themeCss('glaze', GLAZE),
+  themeCss('clay', CLAY),
 ]

@@ -1,0 +1,268 @@
+/* Slides (round v326, 1550:1208, screens 5.1 to 5.4 and 8.2): the buttons of its bars, and what opens outside the app. */
+
+.desk-solid,
+.desk-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--f2-muted);
+  font: 500 14px/20px var(--f2-ui);
+  white-space: nowrap;
+}
+
+.desk-solid {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  background: var(--f2-text);
+  color: var(--f2-bg);
+  font-weight: 600;
+}
+
+.desk-solid:hover {
+  background: color-mix(in srgb, var(--f2-text) 86%, var(--f2-bg));
+}
+
+.desk-tool:hover:not(:disabled),
+.desk-tool[data-state='open'] {
+  background: var(--f2-hover);
+  color: var(--f2-text);
+}
+
+.desk-tool[aria-pressed='true'] {
+  background: var(--f2-agent-bg);
+  color: var(--f2-agent);
+}
+
+.desk-tool:disabled {
+  opacity: 0.35;
+}
+
+.desk-tool.edged {
+  box-shadow: 0 0 0 1px rgb(15 15 15 / 8%), 0 1px 2px rgb(15 15 15 / 4%);
+}
+
+.desk-tool.square {
+  justify-content: center;
+  width: 34px;
+  padding: 0;
+}
+
+.desk-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  container-type: inline-size;
+}
+
+/* The words go first where the bar is too narrow for all of them, then the layout's. A button that is a picture alone
+   keeps its name. The widths hold the longest layout name and every button. */
+@container (max-width: 920px) {
+  .desk-tool:not(.edged) .desk-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container (max-width: 700px) {
+  .desk-tool.edged .desk-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Two rows, as drawn on a phone: the layout, the looks and what is done with the slide; then the rest, and Present. */
+@container (max-width: 580px) {
+  .desk-bar .desk-space {
+    order: 1;
+    flex: 0 0 100%;
+  }
+
+  .desk-bar .extra,
+  .desk-bar .desk-solid {
+    order: 2;
+  }
+
+  .desk-bar .desk-solid {
+    margin-left: auto;
+  }
+}
+
+.desk-space {
+  flex: 1;
+}
+
+.desk-themes {
+  display: flex;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.desk-themes button {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--ground) 60%, var(--spark) 0);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%);
+}
+
+.desk-themes [aria-pressed='true'] {
+  outline: 2px solid var(--f2-agent);
+  outline-offset: 2px;
+}
+
+.look-paper {
+  --ground: #fbf8f3;
+  --spark: #b23a68;
+}
+
+.look-night {
+  --ground: #1e1b2b;
+  --spark: #f2b84b;
+}
+
+.look-studio {
+  --ground: #fff;
+  --spark: #2e6fd8;
+}
+
+.look-glaze {
+  --ground: #103f3a;
+  --spark: #f0b64f;
+}
+
+.look-clay {
+  --ground: #b04a26;
+  --spark: #ffd37a;
+}
+
+.from-page {
+  width: 300px;
+  padding: 6px;
+}
+
+.from-page h2 {
+  margin: 0;
+  padding: 6px 9px;
+  color: #6f6d68;
+  font: 500 13px/18px 'Inter Variable', Inter, system-ui, sans-serif;
+}
+
+.from-page input {
+  width: 100%;
+  height: 34px;
+  margin: 2px 0 6px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: #f8f7f5;
+  font: 400 14px/20px 'Inter Variable', Inter, system-ui, sans-serif;
+}
+
+.from-page ul {
+  max-height: min(320px, 50dvh);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.from-page li button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #37352f;
+  font: 500 14.5px/20px 'Inter Variable', Inter, system-ui, sans-serif;
+  text-align: left;
+}
+
+.from-page li button:hover,
+.from-page li button:focus-visible {
+  background: #efeeea;
+}
+
+.from-page-icon {
+  width: 16px;
+  text-align: center;
+}
+
+.from-page-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 899px) {
+  .desk-bar {
+    gap: 2px;
+  }
+
+  .desk-bar .desk-tool,
+  .desk-bar .desk-solid {
+    height: 40px;
+  }
+
+  .desk-bar .desk-tool:not(.edged) {
+    flex: 0 1 40px;
+    justify-content: center;
+    min-width: 30px;
+    padding: 0;
+  }
+
+  .desk-bar .desk-tool.edged {
+    gap: 3px;
+    padding: 0 9px;
+  }
+
+  .desk-themes {
+    gap: 7px;
+    padding: 0 6px;
+  }
+
+  .from-page li button {
+    min-height: 44px;
+  }
+
+  .from-page input {
+    font-size: 16px;
+  }
+}
+
+/* The first row stays one on the narrowest phone. */
+@container (max-width: 350px) {
+  .desk-bar .desk-themes {
+    gap: 4px;
+    padding: 0 3px;
+  }
+
+  .desk-bar .desk-tool.edged {
+    padding: 0 5px;
+  }
+
+  .desk-bar .desk-tool:not(.edged) {
+    flex-basis: 30px;
+  }
+}

@@ -55,6 +55,20 @@ describe('a deck', () => {
     expect(parseDeck(starterDeck('Garden')).slides).toHaveLength(marpCount(starterDeck('Garden')))
   })
 
+  it('splits slides where Marp does, whatever stands above a line of dashes', () => {
+    const lines = ['', '', 'words', '- a point', '1. one', '> quoted', '# Heading', '---', '***', '===', '--', '<!-- a note -->', '<!-- opened', 'closed -->', 'words <!-- opened', '```', '<!-- _class: cover -->']
+    let seed = 7
+    const any = (below: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648
+      return Math.floor(seed / 65_536) % below
+    }
+    const marp = new Marp({ html: false })
+    for (let i = 0; i < 400; i++) {
+      const text = `# Start\n\n${Array.from({ length: 2 + any(7) }, () => lines[any(lines.length)]).join('\n')}\n`
+      expect(parseDeck(text).slides.length, JSON.stringify(text)).toBe(marp.markdown.parse(text, {}).filter((each: { type: string }) => each.type === 'marpit_slide_open').length)
+    }
+  })
+
   it('reads titles, kickers, notes and media', () => {
     const deck = parseDeck(DECK)
     expect(deck.title).toBe('Allotment season 2027')
@@ -77,6 +91,23 @@ describe('a deck', () => {
     const removed = setNotes(DECK, 1, '')
     expect(parseDeck(removed).slides[1]!.notes).toBe('')
     expect(removed).not.toContain('Start with the garlic')
+  })
+
+  it('keeps every line of the notes in the notes, also one that would part slides', () => {
+    for (const notes of ['Ask Ann first\n---\nthen the price', 'Ask Ann\n\n---\n\nthen', '***', '```\nrun it\n---', '# Not a slide']) {
+      const changed = setNotes(DECK, 1, notes)
+      expect(parseDeck(changed).slides.map(s => s.notes)).toEqual(parseDeck(DECK).slides.map((s, i) => i === 1 ? notes : s.notes))
+      expect(marpCount(changed)).toBe(3)
+      expect(setNotes(changed, 1, 'Short')).toBe(setNotes(DECK, 1, 'Short'))
+    }
+  })
+
+  it('puts notes of more lines on their own when the note stood among the words, where the room would read them', () => {
+    const said = 'Ask Ann\n\nthen the price'
+    expect(setNotes('## Two\n\nWords <!-- old -->\n', 0, said)).toBe(`## Two\n\nWords \n\n<!-- ${said} -->\n`)
+    expect(setNotes('## Two\n\n- a\n<!-- old -->\n\nMore\n', 0, said)).toBe(`## Two\n\n- a\n\nMore\n\n<!-- ${said} -->\n`)
+    expect(setNotes('## Two\n\nWords <!-- old -->\n', 0, 'Ask Ann')).toBe('## Two\n\nWords <!-- Ask Ann -->\n')
+    expect(setNotes('## Two\n<!-- old -->\n\nWords\n', 0, said)).toBe(`## Two\n<!-- ${said} -->\n\nWords\n`)
   })
 
   it('keeps notes inside one comment, whatever the person types', () => {
@@ -122,6 +153,15 @@ describe('reading a slide without backtracking patterns', () => {
     expect(linkAddresses('[a](' + ' '.repeat(50_000))).toEqual([])
     expect(plainText('[' .repeat(50_000))).toBe('['.repeat(50_000))
     expect(performance.now() - started).toBeLessThan(1000)
+  })
+
+  it('reads a title as the slide shows it, with the signs that belong to a word', () => {
+    expect(['max_row_count', '5 * 3 * 2', '_all_ of **it**, `now`', '\\*star\\*', 'a_b and _c_d_'].map(plainText))
+      .toEqual(['max_row_count', '5 * 3 * 2', 'all of it, now', '*star*', 'a_b and c_d'])
+  })
+
+  it('keeps the dashes of a note, and lets nothing in it end the note', () => {
+    expect(parseDeck(setNotes('# A\n', 0, 'run --fast, a -- b --> c')).slides[0]!.notes).toBe('run --fast, a -- b ––> c')
   })
 
   it('takes the closing # run off a heading, and skips a heading of only spaces', () => {

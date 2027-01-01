@@ -363,7 +363,7 @@ function find(query: string): SwitcherGroup[] {
       <component :is="placeAs('tasks')" :type="placeAs('tasks') === 'button' ? 'button' : undefined" class="folio-tab" :class="{ current: suite.config.part === 'tasks' }" :href="hrefOf('tasks')" :aria-current="suite.config.part === 'tasks' ? 'page' : undefined" @click="toStart('tasks')">
         <Icon name="todos" :size="22" />To-dos
       </component>
-      <component :is="hrefOf('slides') === undefined ? 'span' : 'a'" class="folio-tab" :class="{ current: suite.config.part === 'slides' }" :href="hrefOf('slides')" :aria-current="suite.config.part === 'slides' ? 'page' : undefined">
+      <component :is="placeAs('slides')" :type="placeAs('slides') === 'button' ? 'button' : undefined" class="folio-tab" :class="{ current: suite.config.part === 'slides' }" :href="hrefOf('slides')" :aria-current="suite.config.part === 'slides' ? 'page' : undefined" @click="toStart('slides')">
         <Icon name="deck" :size="22" />Slides
       </component>
     </nav>

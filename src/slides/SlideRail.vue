@@ -1,14 +1,15 @@
 <script setup lang="ts">
+import { nextTick, ref, watch } from 'vue'
 import type { Slide } from './deck'
 import type { ShownMedia } from './render'
 import SlideThumb from './SlideThumb.vue'
+import Icon from '@/components/Icon.vue'
 
-// The rail of the Slides view: every slide small, as it is drawn, and a dot on a slide that has suggestions.
-// On a phone it is the strip under the slide (Figma v53, 462:8883): smaller cards in a row that scrolls sideways,
-// and a card at the end that adds a slide after the one shown. The desktop rail ends with the same card, which adds a
-// slide at the end of the deck, where the card sits, so a slide can be added without typing a separator in the Markdown.
-// Either card opens the layout picker (Figma v67); `add` says where the card is, for the picker to sit beside it.
-defineProps<{
+// The slides of the deck, small, as they are drawn (round v326, screen 5.2), with a dot on a slide that has suggestions.
+// On a phone it is the strip under the slide. The last card adds a slide after the open one and says where it is, for the
+// layout picker to stand beside it. A slide is dragged to another place, or moved with Alt and an arrow key; Delete
+// deletes it.
+const props = defineProps<{
   slides: readonly Slide[]
   current: number
   suggested: ReadonlySet<number>
@@ -18,30 +19,77 @@ defineProps<{
   drawn: readonly string[]
   media: ReadonlyMap<string, ShownMedia>
 }>()
-const emit = defineEmits<{ select: [index: number], add: [at: DOMRect] }>()
+const emit = defineEmits<{ select: [index: number], add: [at: DOMRect], move: [from: number, to: number], remove: [index: number] }>()
+
+const list = ref<HTMLElement>()
+const held = ref<number>()
+const over = ref<number>()
+
+function drop(to: number) {
+  const from = held.value
+  held.value = undefined
+  over.value = undefined
+  if (from !== undefined && from !== to) emit('move', from, to)
+}
+
+/** Keeps the open slide in sight in the rail, and moves nothing else of the page. */
+watch(() => props.current, async () => {
+  await nextTick()
+  const rail = list.value?.parentElement
+  const at = list.value?.querySelector('[aria-current]')?.getBoundingClientRect()
+  if (!rail || at === undefined) return
+  const box = rail.getBoundingClientRect()
+  const by = (from: number, to: number, first: number, end: number) => from < first ? from - first - 16 : to > end ? to - end + 16 : 0
+  rail.scrollTop += by(at.top, at.bottom, box.top, box.bottom)
+  rail.scrollLeft += by(at.left, at.right, box.left, box.right)
+})
+
+async function key(event: KeyboardEvent, at: number) {
+  if (event.metaKey || event.ctrlKey) return
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    event.preventDefault()
+    emit('remove', at)
+  }
+  else {
+    const to = at + (/^Arrow(?:Down|Right)$/.test(event.key) ? 1 : /^Arrow(?:Up|Left)$/.test(event.key) ? -1 : 0)
+    if (to === at) return
+    // The page itself listens to the arrows too, for when nothing has the focus.
+    event.preventDefault()
+    event.stopPropagation()
+    if (props.slides[to] === undefined) return
+    if (event.altKey) emit('move', at, to)
+    else emit('select', to)
+  }
+  await nextTick()
+  list.value?.querySelector<HTMLElement>('[aria-current]')?.focus()
+}
 </script>
 
 <template>
   <nav class="rail" :class="{ strip }" aria-label="Slides">
-    <ol>
-      <li v-for="slide in slides" :key="slide.index">
+    <ol ref="list">
+      <li v-for="slide in slides" :key="slide.index" :class="{ over: over === slide.index && held !== slide.index }" @dragover.prevent="over = slide.index" @drop.prevent="drop(slide.index)">
         <span class="number" :class="{ on: slide.index === current }">{{ slide.index + 1 }}</span>
         <button
           type="button"
           class="thumb"
           :class="{ on: slide.index === current }"
+          :draggable="!strip"
           :aria-current="slide.index === current ? 'true' : undefined"
           :aria-label="`Slide ${slide.index + 1}: ${slide.title || 'untitled'}${suggested.has(slide.index) ? ', has suggestions' : ''}`"
+          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Delete"
           @click="emit('select', slide.index)"
+          @keydown="key($event, slide.index)"
+          @dragstart="held = slide.index"
+          @dragend="held = undefined; over = undefined"
         >
           <SlideThumb :css="css" :slide="drawn[slide.index]" :media="media" :title="slide.title" />
           <span v-if="suggested.has(slide.index)" class="rail-dot" />
         </button>
       </li>
       <li class="add-slide">
-        <span v-if="!strip" class="number" />
-        <button type="button" class="add" :aria-label="strip ? 'New slide after this one' : 'New slide at the end'" @click="emit('add', ($event.currentTarget as HTMLElement).getBoundingClientRect())">
-          +<span v-if="!strip" class="add-name">New slide</span>
+        <button type="button" class="add" @click="emit('add', ($event.currentTarget as HTMLElement).getBoundingClientRect())">
+          <Icon name="plus" :size="16" />New slide
         </button>
       </li>
     </ol>
@@ -54,9 +102,8 @@ const emit = defineEmits<{ select: [index: number], add: [at: DOMRect] }>()
   flex: none;
   height: 100%;
   overflow: hidden auto;
-  padding: 20px 16px;
-  background: #fafaf9;
-  border-right: 1px solid #e9e9e7;
+  padding: 16px 16px 40px 10px;
+  background: var(--f2-side);
 }
 
 ol {
@@ -65,47 +112,50 @@ ol {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 li {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 4px;
 }
 
 .number {
-  width: 16px;
-  flex: none;
-  text-align: right;
-  font: 500 11px/13px var(--folio-sans);
-  color: #6f6d68;
+  color: var(--f2-faint);
+  font: 400 13px/18px var(--f2-ui);
+  text-align: center;
 }
 
 .number.on {
-  color: #37352f;
+  color: var(--f2-agent);
+  font-weight: 700;
 }
 
 .thumb {
   position: relative;
-  width: 160px;
-  flex: none;
+  display: block;
+  width: 100%;
   padding: 0;
-  border: 1px solid #e9e9e7;
-  border-radius: 6px;
-  background: #fbf8f3;
-  text-align: left;
   overflow: hidden;
+  border: 0;
+  border-radius: 7px;
+  background: var(--f2-bg);
+  box-shadow: 0 0 0 1px rgb(15 15 15 / 10%);
 }
 
 .thumb.on {
-  border-color: #b23a68;
-  box-shadow: 0 0 0 1px #b23a68;
+  box-shadow: 0 0 0 3px var(--f2-agent);
 }
 
 .thumb:focus-visible {
-  outline: 2px solid #5b4fe0;
-  outline-offset: 2px;
+  outline: 2px solid var(--f2-agent);
+  outline-offset: 4px;
+}
+
+.over .thumb {
+  outline: 3px dashed var(--f2-agent);
+  outline-offset: 3px;
 }
 
 .rail-dot {
@@ -115,60 +165,51 @@ li {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #5b4fe0;
+  background: var(--f2-agent);
   box-shadow: 0 0 0 2px #fff;
 }
 
 .add {
-  width: 60px;
-  height: 60px;
-  border: 1px dashed #d9d8d4;
-  border-radius: 6px;
-  background: none;
-  color: #6f6d68;
-  font: 400 18px/1 var(--folio-sans);
-}
-
-.rail:not(.strip) .add {
-  width: 160px;
-  height: 40px;
-  display: flex;
+  display: inline-flex;
+  grid-column: 1 / -1;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 15px;
-}
-
-.add-name {
-  font: 500 12px/1 var(--folio-sans);
+  justify-self: start;
+  gap: 7px;
+  height: 34px;
+  margin-left: 18px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--f2-muted);
+  font: 500 14px/20px var(--f2-ui);
+  white-space: nowrap;
 }
 
 .add:hover {
-  border-color: #b9b7b1;
-  color: #37352f;
+  background: var(--f2-hover);
+  color: var(--f2-text);
 }
 
-.add:focus-visible {
-  outline: 2px solid #5b4fe0;
-  outline-offset: 2px;
-}
-
-/* The phone strip of the approved v53 frame. */
+/* The strip under the slide on a phone. */
 .rail.strip {
   width: auto;
   height: auto;
   margin: 0 -16px;
-  padding: 2px 16px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  border: 0;
-  background: none;
+  padding: 12px 16px 16px;
+  overflow: auto hidden;
   scrollbar-width: none;
 }
 
 .strip ol {
   flex-direction: row;
-  gap: 8px;
+  align-items: center;
+  gap: 14px;
+}
+
+.strip li {
+  display: block;
+  flex: none;
 }
 
 .strip .number {
@@ -176,29 +217,11 @@ li {
 }
 
 .strip .thumb {
-  width: 104px;
+  width: 122px;
 }
 
-.strip .rail-dot {
-  right: 6px;
-  top: 5px;
-  width: 7px;
-  height: 7px;
-}
-
-@media (max-width: 899px) {
-  .rail:not(.strip) {
-    width: 100%;
-    height: auto;
-    padding: 12px 16px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    border-right: 0;
-    border-bottom: 1px solid #e9e9e7;
-  }
-
-  ol {
-    flex-direction: row;
-  }
+.strip .add {
+  height: 44px;
+  margin: 0;
 }
 </style>

@@ -150,6 +150,15 @@ export class Decks {
     return status === 'synced' ? 'saved' : status
   }
 
+  /**
+   * True while a change turned out to clash with one made elsewhere and the deck still shows this device's text: the SDK
+   * takes that out next.
+   */
+  clashing(key: string): boolean {
+    const mine = this.decks.conflict(key)?.mine.body
+    return mine !== undefined && mine === this.markdown(key)
+  }
+
   /** Keeps what is stored after a change made elsewhere at the same time, and drops this device's copy of it. */
   keepStored(key: string): void {
     this.decks.dismiss(key)

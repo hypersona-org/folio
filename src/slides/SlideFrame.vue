@@ -15,6 +15,8 @@ const props = defineProps<{
   label: string
 }>()
 
+const emit = defineEmits<{ drawn: [] }>()
+
 const frame = ref<HTMLIFrameElement>()
 
 /**
@@ -32,6 +34,7 @@ function draw() {
   styleFrame(doc, props.css)
   mountSlide(doc.body, props.slide ?? '', props.media, props.marks ?? [])
   placeForSafari(doc)
+  emit('drawn')
 }
 
 let resized: ResizeObserver | undefined
@@ -48,6 +51,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => resized?.disconnect())
 watch(() => [props.css, props.slide, props.media, props.marks], draw, { deep: false })
+
+defineExpose({ draw, doc: () => frame.value?.contentDocument ?? undefined, box: () => frame.value?.getBoundingClientRect() })
 </script>
 
 <template>

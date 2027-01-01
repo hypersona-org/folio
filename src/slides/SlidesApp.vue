@@ -17,6 +17,7 @@ import type { MediaKind } from '@/suite/media'
 import { dataUrl } from '@/suite/bytes'
 import { withoutLocation } from '@/suite/exif'
 import { readableSize } from '@/suite/media'
+import { copySlide, moveSlide, removeSlide, setLayout } from './arrange'
 import { addSlideAfter, appendToSlide, mediaMarkdown, parseDeck, setNotes, slideAt, wordsOf } from './deck'
 import type { DecksOptions, DeckSummary } from './decks'
 import { DECK_FOLDER } from './access'
@@ -31,19 +32,23 @@ import { apply, proposed } from './tracked'
 import { printDeck } from './print'
 import SlideRail from './SlideRail.vue'
 import SlideFrame from './SlideFrame.vue'
+import SlideStage from './SlideStage.vue'
+import DeckShelf from './DeckShelf.vue'
+import DeskBar from './DeskBar.vue'
+import type { PageChoice } from './FromPage.vue'
+import { addPage, blankDeck, deckFromPage } from './frompage'
+import { followed } from './follow'
+import { mergeDecks, pairsOf } from './merge'
 import SuggestionBar from './SuggestionBar.vue'
 import DeckPanel from './DeckPanel.vue'
 import type { Attachment } from './DeckPanel.vue'
 import MarkdownEditor from './MarkdownEditor.vue'
 import PresentMode from './PresentMode.vue'
-import PresenterView from './PresenterView.vue'
-import type { Audience } from './audience'
-import { openAudience } from './audience'
 import PhoneSheet from './PhoneSheet.vue'
 import NewDeckDialog from './NewDeckDialog.vue'
 import LayoutPicker from './LayoutPicker.vue'
 import type { LayoutKey, ThemeKey } from './templates'
-import { addLayoutAfter, DECK_THEMES, renameDeck, setTheme, themeOf } from './templates'
+import { addLayoutAfter, DECK_THEMES, layoutOf, renameDeck, setTheme, themeOf } from './templates'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -86,15 +91,20 @@ const store = new Decks(props.client, authorized, {
   ...(props.sync === undefined ? {} : { sync: props.sync }),
 })
 const decks = computed(() => store.state.decks)
-/** The open deck's key. */
+/** The open deck's key. Without one the page with every deck shows (round v326, screen 5.1). */
 const openKey = ref<string>()
+/** A new deck that holds nothing yet. It is stored with the first change, so an empty deck never stays behind. */
+const drafting = ref(false)
+const inDeck = computed(() => drafting.value || openKey.value !== undefined)
 const deck = computed<DeckSummary | undefined>(() => (openKey.value === undefined ? undefined : store.find(openKey.value)))
 /** Where uploads for the open deck go: the deck's own container, once the deck is stored. */
 const container = ref<string>()
 const text = ref('')
 const current = ref(0)
+/** The deck beside its Markdown instead of on its own. The choice stays on this device. */
+const VIEW_KEY = 'folio.slides.view'
 const mode = ref<'slides' | 'markdown'>('slides')
-/** Round v129: on a desktop the Markdown and the live slide sit side by side, and a deck opens that way. */
+/** The Markdown and the live slide side by side (round v129). */
 const split = computed(() => !phone.value && mode.value === 'markdown')
 const pending = computed<Suggestion[]>(() => store.suggestionsOn(deck.value))
 const media = shallowRef(new Map<string, ShownMedia>())
@@ -102,23 +112,25 @@ const sizes = ref(new Map<string, number>())
 const thumbs = ref(new Map<string, string>())
 const adding = ref<MediaKind>()
 const presenting = ref(false)
-/** The presenter view, while it is open: with the window for the audience, or alone on a phone. */
-const presenter = shallowRef<{ audience?: Audience, alone: boolean }>()
-const presenterView = ref<InstanceType<typeof PresenterView>>()
-const status = ref<'loading' | 'ready' | 'empty' | 'failed'>('loading')
+const status = ref<'loading' | 'ready' | 'failed'>('loading')
 const notice = ref<string>()
 const editingNotes = ref(false)
 const menuOpen = ref(false)
 const viewing = ref<Attachment>()
 const viewerScrim = backdrop(() => { viewing.value = undefined })
 const editor = ref<InstanceType<typeof MarkdownEditor>>()
+const stage = ref<InstanceType<typeof SlideStage>>()
 
 let dirty = false
+/** The deck's text as it was last read from the sync or handed to it: what the person types grows from it. */
+let known = ''
+/** The last text of the open deck that Hypersona had. Undefined when that is not known. */
+let settled: string | undefined
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 
 const parsed = computed(() => parseDeck(text.value))
-/** Where the open deck is in the persona's storage, for the top bar (round v59, 497:9228). */
-const trail = computed(() => deck.value === undefined ? [DECK_FOLDER] : [DECK_FOLDER, parsed.value.title || 'Untitled deck'])
+/** Where the open deck is, for the top bar. */
+const trail = computed(() => inDeck.value ? [DECK_FOLDER, deckName.value] : [DECK_FOLDER])
 const stored = computed<StoredDetails | undefined>(() => deck.value === undefined
   ? undefined
   : {
@@ -136,6 +148,8 @@ const plain = computed(() => renderDeck(text.value))
 const proposedDeck = computed(() => parseDeck(preview.value.markdown))
 const slideCount = computed(() => parsed.value.slides.length)
 const marks = computed(() => preview.value.placed.filter(p => p.slide === current.value && !p.inNotes).map(p => p.mark))
+/** The slide shows words that a suggestion adds: they are not in the deck yet, so typing on it waits. */
+const waiting = computed(() => marks.value.length > 0)
 const suggestedSlides = computed(() => new Set(preview.value.placed.map(p => p.slide)))
 /** The suggestions in the order of the slides they are on, the notes last, as the bar under the slide steps through them. */
 const inOrder = computed<PlacedSuggestion[]>(() => [...preview.value.placed].sort((a, b) => a.slide - b.slide || Number(a.inNotes) - Number(b.inNotes)))
@@ -178,16 +192,34 @@ function reviewSuggestions() {
 
 const author = computed(() => parsed.value.author)
 const agentName = computed(() => pending.value.find(s => s.author !== undefined)?.author ?? 'Your assistant')
-/**
- * On a phone the shell shows the deck list or the deck, one at a time. Slides opens on the decks
- * (round v59, 496:9228): the first deck opens behind them, and shows once it is tapped or a link names it.
- */
-const pane = ref<'side' | 'main'>('side')
+/** On a phone: whether the sidebar lies over the deck. */
+const pane = ref<'side' | 'main'>('main')
 
 // The phone layout of the approved v53 frames (462:8883 and after): the slide first, a strip of slides under it, one
 // row of controls at the bottom, and sheets for inserting and for the deck panel.
 const phone = useMediaQuery('(max-width: 899px)')
-if (!phone.value) mode.value = 'markdown'
+if (!phone.value && remembered() === 'markdown') mode.value = 'markdown'
+
+function remembered(): string | null {
+  try {
+    return window.localStorage.getItem(VIEW_KEY)
+  }
+  catch {
+    return null
+  }
+}
+
+function showMarkdown(on: boolean) {
+  stage.value?.finish()
+  mode.value = on ? 'markdown' : 'slides'
+  if (phone.value) return
+  try {
+    window.localStorage.setItem(VIEW_KEY, mode.value)
+  }
+  catch {
+    // Without storage the choice holds for this visit.
+  }
+}
 const sheet = ref<'insert' | 'deck'>()
 const deckTab = ref<'suggestions' | 'attachments' | 'about'>('suggestions')
 const phoneMenu = ref(false)
@@ -281,11 +313,47 @@ watch(() => attachments.value.map(a => a.iri).join(' '), () => void loadMedia())
 
 function openDeck(key: string) {
   flush()
+  drafting.value = false
+  renaming.value = undefined
+  pane.value = 'main'
   openKey.value = key
-  text.value = store.markdown(key)
+  text.value = known = store.markdown(key)
+  settled = store.status(key) === 'saved' ? known : undefined
   current.value = 0
   dirty = false
   status.value = 'ready'
+}
+
+/** Back to the page with every deck. */
+function toPlace() {
+  flush()
+  drafting.value = false
+  renaming.value = undefined
+  openKey.value = undefined
+  text.value = ''
+  current.value = 0
+  dirty = false
+  pane.value = 'main'
+}
+
+/** The address of the tab names the open deck, so a reload shows it again and Folio Docs can link to it. */
+watch(() => [openKey.value, deck.value?.resource], () => {
+  if (status.value === 'loading' && openKey.value === undefined) return
+  const name = deck.value?.resource ?? deck.value?.key
+  const { pathname, search } = window.location
+  window.history.replaceState(null, '', name === undefined ? `${pathname}${search}` : `#${encodeURIComponent(name)}`)
+})
+
+/** The deck the address names, such as in a link from Folio Docs. */
+const asked = ref(askedDeck())
+function askedDeck(): string | undefined {
+  try {
+    return decodeURIComponent(window.location.hash.slice(1)) || undefined
+  }
+  catch {
+    // A hash that is not a valid address: the page with every deck.
+    return undefined
+  }
 }
 
 /** Resolves once the decks are there. */
@@ -295,31 +363,6 @@ async function load() {
     opening = store.open()
     void held.resume(opening)
     await opening
-    // Folio Docs links a page to a deck by the deck's address after the #.
-    let wanted = ''
-    try {
-      wanted = typeof window === 'undefined' ? '' : decodeURIComponent(window.location.hash.slice(1))
-    }
-    catch {
-      // A hash that is not a valid address: open the first deck.
-    }
-    const linked = decks.value.find(d => wanted !== '' && (d.resource === wanted || d.key === wanted))
-    // The decks on this device show before the server answers, and the person may already be in one, or have made one.
-    // Keep them there: opening the first deck again put them back on slide 1 of another deck while they typed.
-    const already = openKey.value === undefined ? undefined : store.find(openKey.value)
-    if (already !== undefined && (linked === undefined || linked.key === already.key)) {
-      if (linked !== undefined) pane.value = 'main'
-      status.value = 'ready'
-      return
-    }
-    const first = linked ?? decks.value[0]
-    if (first === undefined) {
-      status.value = 'empty'
-      return
-    }
-    // A link from Folio Docs names a deck: show it, as a link to a list does in Tasks.
-    if (linked !== undefined) pane.value = 'main'
-    openDeck(first.key)
   }
   catch (error) {
     if (error instanceof LostAccess) {
@@ -327,77 +370,157 @@ async function load() {
       status.value = 'failed'
       return
     }
-    // The first read failed, as when the browser went offline while it ran (THU-675). A deck the person made or opened
-    // in the meantime is on this device: keep it on screen. The sync reads again once the browser is back online.
-    const kept = openKey.value === undefined ? decks.value[0] : store.find(openKey.value)
-    if (kept === undefined) {
+    // The first read failed, as when the browser went offline while it ran (THU-675). The decks on this device stay on
+    // screen, and the sync reads again once the browser is back online.
+    if (!inDeck.value && decks.value.length === 0) {
       status.value = 'failed'
       return
     }
-    if (openKey.value === undefined) openDeck(kept.key)
-    status.value = 'ready'
   }
+  // The decks on this device show before the server answers, and the person may already be in one, or have begun one.
+  const linked = decks.value.find(d => asked.value !== undefined && (d.resource === asked.value || d.key === asked.value))
+  if (linked !== undefined && !inDeck.value) openDeck(linked.key)
+  asked.value = undefined
+  status.value = 'ready'
 }
+/** The decks of this device show at once, unless the address asks for one of them. */
+const shelved = computed(() => !inDeck.value && (status.value === 'ready' || (decks.value.length > 0 && asked.value === undefined)))
 
 // Templates, themes and the deck menu of Figma v67: a new deck starts from a starter in a theme, a new slide from a
 // layout, and the deck can be renamed, given another theme, or deleted.
-/** The New deck dialog, with the name the quick switcher typed, while it is open. */
-const making = ref<{ name?: string }>()
-/** The layout picker, while it is open: after which slide it adds (none: at the end), and the card it sits beside. */
-const picking = ref<{ after?: number, anchor?: DOMRect }>()
+/** The examples to start a deck from, while they show. */
+const making = ref(false)
+/** The layout picker, while it is open: after which slide it adds, and the card it sits beside. */
+const picking = ref<{ after: number, anchor?: DOMRect }>()
+/** The layouts for the open slide, while they show, and the button they stand under. */
+const relaying = ref<{ anchor?: DOMRect }>()
 /** The deck just deleted, while the note at the bottom offers Undo. The delete itself waits as long (THU-1436). */
 const deleted = ref<{ key: string, title: string }>()
 let deletedTimer: ReturnType<typeof setTimeout> | undefined
 const held = new HeldDeletes(heldKey('slides', props.persona.id), store.holder)
 /** The name being typed in the top bar, or on a phone in the rename sheet, while the deck is renamed. */
 const renaming = ref<string>()
+/** The name the field began with. */
+let renamingFrom = ''
 const renameEmpty = ref(false)
 const renameField = ref<HTMLInputElement>()
 const themeSheet = ref(false)
 const theme = computed<ThemeKey>(() => themeOf(text.value))
 const deckName = computed(() => parsed.value.title || 'Untitled deck')
 
-/** The pane to go back to when the new-deck sheet closes without a deck. */
-let paneBeforeMaking: 'side' | 'main' = 'main'
-
+/** Opens a new deck of one slide that waits for its title. With a name, from Find, it is stored at once. */
 function newDeck(name?: string) {
   menuOpen.value = false
   phoneMenu.value = false
-  // The sheet lives with the deck: on a phone, New deck in the deck list shows that pane, or the sheet stays hidden.
-  paneBeforeMaking = pane.value
   pane.value = 'main'
-  making.value = name === undefined ? {} : { name }
+  mode.value = 'slides'
+  if (name !== undefined) {
+    openDeck(store.create(name, blankDeck(name)).key)
+    return
+  }
+  toPlace()
+  drafting.value = true
+  text.value = blankDeck()
+  void nextTick(() => stage.value?.type())
 }
 
-function cancelMaking() {
-  making.value = undefined
-  pane.value = paneBeforeMaking
+/** Stores the new deck. */
+function keepDraft() {
+  drafting.value = false
+  dirty = false
+  openKey.value = store.create(parsed.value.title, text.value).key
+  known = text.value
+  settled = undefined
 }
 
 function makeDeck(name: string, markdown: string) {
-  making.value = undefined
-  pane.value = 'main'
-  flush()
+  making.value = false
   openDeck(store.create(name, markdown).key)
 }
 
-function openPicker(after: number | undefined, anchor?: DOMRect) {
-  picking.value = { ...(after === undefined ? {} : { after }), ...(anchor === undefined ? {} : { anchor }) }
+const pageText = (id: string) => side.things?.text(id) ?? ''
+/** The pages that hold words, to make slides from. */
+const pages = computed<PageChoice[]>(() => (side.state?.pages ?? [])
+  .filter(page => pageText(page.key).trim() !== '')
+  .map(page => ({ id: page.key, title: page.title || 'New page', ...(page.details.icon === undefined ? {} : { icon: page.details.icon }) })))
+
+const FROM_PAGE = 'Every heading became a slide. The rest of the text is in your notes.'
+
+function deckOfPage(id: string) {
+  const page = pages.value.find(each => each.id === id)
+  if (page === undefined) return
+  openDeck(store.create(page.title, deckFromPage(page.title, pageText(id), 'paper')).key)
+  say(FROM_PAGE)
 }
 
-/** Adds the slide picked in the layout picker, and shows it. */
-function addPicked(layout: LayoutKey | 'blank') {
+function slidesOfPage(id: string) {
+  const page = pages.value.find(each => each.id === id)
+  if (page === undefined) return
+  const next = addPage(text.value, page.title, pageText(id))
+  // An empty deck gets the page's slides instead of its one empty slide.
+  const instead = parseDeck(next).slides[0]?.title !== parsed.value.slides[0]?.title
+  change(next, instead ? 0 : slideCount.value, FROM_PAGE)
+}
+
+/** What was just done with whole slides, while the note at the bottom offers Undo. A later change ends the offer. */
+const done = ref<{ said: string, before?: string, after: string, at: number }>()
+let doneTimer: ReturnType<typeof setTimeout> | undefined
+const doneShown = computed(() => done.value !== undefined && done.value.after === text.value ? done.value : undefined)
+
+function say(said: string, before?: string, at = current.value) {
+  clearTimeout(doneTimer)
+  done.value = { said, after: text.value, at, ...(before === undefined ? {} : { before }) }
+  doneTimer = setTimeout(() => { done.value = undefined }, UNDO_FOR)
+}
+
+/** Changes whole slides and shows slide `to`; `said` offers Undo. */
+function change(next: string, to: number, said?: string) {
+  const [before, at] = [text.value, current.value]
+  if (next === before) return
+  stage.value?.finish()
+  edit(next)
+  current.value = Math.max(0, Math.min(to, slideCount.value - 1))
+  if (said !== undefined) say(said, before, at)
+}
+
+function undoChange() {
+  const last = doneShown.value
+  done.value = undefined
+  if (last?.before === undefined) return
+  edit(last.before)
+  current.value = last.at
+}
+
+const copyThis = () => change(copySlide(text.value, current.value), current.value + 1)
+const move = (from: number, to: number) => change(moveSlide(text.value, from, to), to)
+function removeThis(at = current.value) {
+  if (slideCount.value > 1) change(removeSlide(text.value, at), at < current.value ? current.value - 1 : Math.min(current.value, slideCount.value - 2), `Deleted slide ${at + 1}`)
+}
+
+const layout = computed<LayoutKey>(() => layoutOf(parsed.value.slides[current.value]?.text ?? ''))
+function relay(key: LayoutKey | 'blank') {
+  relaying.value = undefined
+  if (key !== 'blank') change(setLayout(text.value, current.value, key), current.value)
+}
+
+function openPicker(after: number, anchor?: DOMRect) {
+  picking.value = { after, ...(anchor === undefined ? {} : { anchor }) }
+}
+
+/** Adds the slide picked in the layout picker, and opens its title to type over. */
+function addPicked(key: LayoutKey | 'blank') {
   const after = picking.value?.after ?? slideCount.value - 1
   picking.value = undefined
-  edit(layout === 'blank' ? addSlideAfter(text.value, after) : addLayoutAfter(text.value, after, layout))
-  current.value = Math.min(after + 1, slideCount.value - 1)
+  change(key === 'blank' ? addSlideAfter(text.value, after) : addLayoutAfter(text.value, after, key), after + 1)
+  // On a phone the keyboard would cover the slide that was just picked: a tap on its words opens it.
+  if (!phone.value) void nextTick(() => stage.value?.type())
 }
 
 function startRename() {
-  if (deck.value === undefined) return
+  if (!inDeck.value) return
   menuOpen.value = false
   phoneMenu.value = false
-  renaming.value = parsed.value.title
+  renaming.value = renamingFrom = parsed.value.title
   renameEmpty.value = false
   void nextTick(() => {
     renameField.value?.focus()
@@ -415,6 +538,8 @@ function saveRename(leaving = false) {
     return
   }
   renaming.value = undefined
+  // Left as it was, the name is not stored: another device may have given the deck a new one meanwhile.
+  if (name === renamingFrom) return
   edit(renameDeck(text.value, name))
   flush()
 }
@@ -431,8 +556,7 @@ function chooseTheme(key: ThemeKey) {
 }
 
 /**
- * Deletes the open deck's file; the pictures and files it links to stay. The list then opens the next deck, or says
- * there are none.
+ * Deletes the open deck's file; the pictures and files it links to stay. The page with every deck shows again.
  */
 function deleteDeck() {
   menuOpen.value = false
@@ -440,6 +564,7 @@ function deleteDeck() {
   const gone = deck.value
   if (gone === undefined) return
   // What was typed last is in the deck that Undo brings back.
+  done.value = undefined
   flush()
   endDelete()
   deleted.value = { key: gone.key, title: deckName.value }
@@ -478,15 +603,11 @@ const finder: Finder = (query) => {
     icon: 'deck' as const,
     address: addressOf(d.resource ?? d.key),
     run: () => {
-      pane.value = 'main'
       recent.touch(d.key)
       openDeck(d.key)
     },
   }))
-  const make = (title?: string) => () => {
-    pane.value = 'main'
-    newDeck(title)
-  }
+  const make = (title?: string) => () => newDeck(title)
   const actions = query === ''
     ? [{ id: 'new-deck', title: 'New deck', icon: 'plus' as const, run: make() }]
     : [{ id: 'new-deck-named', title: `New deck “${query}”`, icon: 'plus' as const, run: make(query) }]
@@ -497,48 +618,85 @@ function edit(next: string) {
   if (next === text.value) return
   text.value = next
   dirty = true
-  clearTimeout(saveTimer)
-  saveTimer = setTimeout(flush, 700)
+  // The first change makes a new deck. After that it is stored while the person types on, not only at a pause.
+  if (drafting.value) flush()
+  else saveTimer ??= setTimeout(flush, 700)
 }
 
 /** Hands what the person changed to the sync now, if anything. The SDK stores it in the background. */
 function flush() {
   clearTimeout(saveTimer)
-  if (!dirty || openKey.value === undefined) return
+  saveTimer = undefined
+  if (!dirty) return
+  if (drafting.value) keepDraft()
+  if (openKey.value === undefined) return
   dirty = false
+  known = text.value
   store.save(openKey.value, text.value)
 }
 
-// A change made elsewhere, such as an agent writing the deck, shows when the person is not typing.
+/** Shows the deck as it is now. The open slide stays open, also when it was moved or slides came or went before it. */
+function become(next: string) {
+  const [before, after] = [parsed.value, parseDeck(next)].map(each => each.slides.map(slide => slide.text.trim())) as [string[], string[]]
+  text.value = next
+  const now = followed(before, after, current.value) ?? pairsOf(before, after)[current.value] ?? -1
+  current.value = now >= 0 ? now : Math.max(0, Math.min(current.value, after.length - 1))
+}
+
+/**
+ * Brings what another app stored into the deck the person is changing, and keeps what the person wrote. `base` is the
+ * text both started from.
+ */
+function bringIn(base: string, stored: string) {
+  const merged = mergeDecks(base, text.value, stored)
+  become(merged.text)
+  known = settled = stored
+  dirty = merged.text !== stored
+  if (dirty) saveTimer ??= setTimeout(flush, 700)
+  if (merged.clashed) notice.value = 'This deck changed in another app while you were writing. Where you both changed the same text, yours is in the deck.'
+}
+
+// A change made elsewhere, such as an agent writing the deck, shows at once, also while the person types.
 watch(() => store.state.changes, () => {
   const key = openKey.value
   if (key === undefined) {
-    // The first read from the server, or another app, brought a deck: open it.
-    const first = decks.value[0]
-    if (first !== undefined && status.value !== 'loading') openDeck(first.key)
+    // The first read failed and a later one brought the decks.
+    if (status.value === 'failed' && decks.value.length > 0) status.value = 'ready'
     return
   }
   if (store.find(key) === undefined) {
-    // The deck was deleted elsewhere: open another one.
-    const first = decks.value[0]
-    if (first === undefined) status.value = 'empty'
-    else openDeck(first.key)
+    // The deck was deleted, here or elsewhere.
+    dirty = false
+    toPlace()
     return
   }
   const state = store.state.saves[key]
   if (state === 'conflict') {
+    if (store.clashing(key)) return
     store.keepStored(key)
+    const stored = store.markdown(key)
+    if (settled !== undefined && text.value !== stored) {
+      bringIn(settled, stored)
+      return
+    }
     notice.value = 'This deck changed somewhere else while you were editing. Folio shows the newest version; your last change was not saved.'
   }
   else if (state === 'failed') {
     notice.value = 'Hypersona did not take your last change to this deck. Folio shows the deck as it is stored.'
     store.keepStored(key)
+    // What was typed since stays, and is handed over again: it did not come from another app.
+    if (dirty) known = store.markdown(key)
   }
   const stored = store.markdown(key)
-  if (!dirty && stored !== text.value) {
-    text.value = stored
-    current.value = Math.max(0, Math.min(current.value, parseDeck(stored).slides.length - 1))
+  if (dirty && stored !== known) {
+    bringIn(known, stored)
+    return
   }
+  if (!dirty && stored !== text.value) {
+    become(stored)
+    known = stored
+  }
+  if (store.status(key) === 'saved') settled = stored
 })
 
 watch(() => deck.value?.resource, async (resource) => {
@@ -589,6 +747,8 @@ function go(step: number) {
 }
 
 function openInsert(kind: MediaKind, tab: 'hypersona' | 'link' = 'hypersona') {
+  // A picture is stored next to its deck, so the deck is stored first.
+  if (drafting.value) keepDraft()
   sheet.value = undefined
   addingTab.value = tab
   adding.value = kind
@@ -682,25 +842,16 @@ function present() {
   presenting.value = true
 }
 
-/** The menu gives the focus back to its button when it closes, where space would open it again over the slides. */
-function keepPresenting(event: Event) {
-  if (!presenting.value && presenter.value === undefined) return
-  event.preventDefault()
-  presenterView.value?.focus()
-}
-
-function openPresenter() {
-  phoneMenu.value = false
-  flush()
-  // The window opens here, in the click itself, or the browser blocks it.
-  presenter.value = phone.value ? { alone: true } : { alone: false, audience: openAudience(deckName.value) }
+function presentFrom(key: string) {
+  openDeck(key)
+  present()
 }
 
 function onKey(event: KeyboardEvent) {
   // The Markdown editor is in a shadow root, so the event's target is its host: look along the whole path.
   const inField = event.composedPath().some(node => node instanceof Element && node.matches('input, textarea, [contenteditable], .cm-editor'))
-  if (presenting.value || presenter.value !== undefined || adding.value !== undefined || sheet.value !== undefined || inField) return
-  if (making.value !== undefined || picking.value !== undefined || renaming.value !== undefined || themeSheet.value) return
+  if (presenting.value || adding.value !== undefined || sheet.value !== undefined || inField) return
+  if (making.value || picking.value !== undefined || relaying.value !== undefined || renaming.value !== undefined || themeSheet.value) return
   if (event.key === 'F2' && !phone.value) {
     event.preventDefault()
     startRename()
@@ -711,12 +862,17 @@ function onKey(event: KeyboardEvent) {
     newDeck()
     return
   }
+  if (!inDeck.value) return
   if (event.key === 'ArrowDown' || event.key === 'ArrowRight') current.value = Math.min(current.value + 1, slideCount.value - 1)
   if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') current.value = Math.max(current.value - 1, 0)
 }
 
 const offline = computed(() => store.state.offline)
 const side = useSideList(props.client, { todos: true, ...(props.sync === undefined ? {} : { sync: props.sync }) })
+// A phone can end an app that is out of sight without saying so.
+useEventListener(document, 'visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flush()
+})
 suite.beforeDisconnect(async () => {
   flush()
   await held.finish(opening)
@@ -744,6 +900,7 @@ onBeforeUnmount(() => {
   window.visualViewport?.removeEventListener('scroll', onViewport)
   flush()
   clearTimeout(deletedTimer)
+  clearTimeout(doneTimer)
   held.close()
   store.close()
   media.value.forEach(m => m.url?.startsWith('blob:') && URL.revokeObjectURL(m.url))
@@ -759,11 +916,11 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 </script>
 
 <template>
-  <FolioShell :trail="trail" :details="stored" :finder="finder" v-model:phone-pane="pane" :offline="offline">
+  <FolioShell :trail="trail" :details="stored" :finder="finder" v-model:phone-pane="pane" :offline="offline" startable @start="toPlace">
     <template #own>
       <ul class="folio-pages" aria-label="Decks">
         <li v-for="d in decks" :key="d.key">
-          <button type="button" class="folio-nav" :class="{ current: d.key === openKey }" :aria-current="d.key === openKey ? 'page' : undefined" @click="pane = 'main'; openDeck(d.key)">
+          <button type="button" class="folio-nav" :class="{ current: d.key === openKey }" :aria-current="d.key === openKey ? 'page' : undefined" @click="openDeck(d.key)">
             <Icon name="deck" :size="16" />
             <span class="folio-nav-name">{{ d.title }}</span>
           </button>
@@ -777,7 +934,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
       </ul>
     </template>
 
-    <template v-if="deck" #crumb>
+    <template v-if="inDeck" #crumb>
       <span v-if="renaming !== undefined && !phone" class="rename-wrap">
         <input
           ref="renameField"
@@ -796,12 +953,12 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
         <span v-if="renameEmpty" class="rename-error" role="alert">A deck needs a name</span>
         <span v-else class="rename-hint">Enter saves · Esc keeps the old name</span>
       </span>
-      <button v-else type="button" class="folio-crumb deck-name" :title="deck ? 'Click the name to rename' : undefined" :disabled="deck === undefined" @click="startRename">
+      <button v-else type="button" class="folio-crumb deck-name" title="Click the name to rename" @click="startRename">
         {{ deckName }}
       </button>
     </template>
 
-    <template #actions>
+    <template v-if="inDeck" #actions>
       <ShareButton :title="deckName" what="the deck" :thing="deck?.resource === undefined ? undefined : { item: deck.resource }" />
       <DropdownMenu v-model:open="menuOpen">
         <DropdownMenuTrigger as-child>
@@ -813,11 +970,11 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
           <DropdownMenuItem :disabled="deck === undefined" @select="togglePanel">
             {{ panelShown ? 'Hide files and suggestions' : 'Files and suggestions' }}
           </DropdownMenuItem>
-          <DropdownMenuItem :disabled="deck === undefined" @select="startRename">
+          <DropdownMenuItem @select="startRename">
             Rename<kbd class="menu-key">F2</kbd>
           </DropdownMenuItem>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger :disabled="deck === undefined" class="theme-trigger">
+            <DropdownMenuSubTrigger class="theme-trigger">
               Theme<span class="menu-key">{{ DECK_THEMES.find(t => t.key === theme)?.name }} ›</span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent class="theme-menu">
@@ -847,13 +1004,14 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     </template>
 
     <div class="slides-root">
-      <div class="slides-main">
-        <header class="slides-phone-bar">
-          <Button variant="ghost" size="sm" class="slides-phone-back" @click="pane = 'side'">
-            ‹ Decks
+      <!-- Leaving a field, such as for another part of Folio, stores what was typed in it. -->
+      <div class="slides-main" @focusout="flush()">
+        <header v-if="inDeck" class="slides-phone-bar">
+          <Button variant="ghost" size="sm" class="slides-phone-back" @click="toPlace">
+            ‹ Slides
           </Button>
           <span class="slides-phone-title">
-            <button v-if="deck" type="button" class="slides-phone-name" :aria-label="`${deckName}, rename`" @click="startRename">{{ deckName }}</button>
+            <button type="button" class="slides-phone-name" :aria-label="`${deckName}, rename`" @click="startRename">{{ deckName }}</button>
             <span v-if="status === 'ready'" class="slides-phone-sub">{{ subtitle }}</span>
           </span>
           <ShareButton ref="phoneShare" sheet-only :title="deckName" what="the deck" :thing="deck?.resource === undefined ? undefined : { item: deck.resource }" />
@@ -862,10 +1020,9 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
               <span /><span /><span />
             </Button>
             <ul v-if="phoneMenu" class="menu" role="menu">
-              <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="status !== 'ready'" @click="openPresenter">Presenter view</Button></li>
               <li><Button variant="ghost" class="w-full justify-start menu-share" role="menuitem" :disabled="deck?.resource === undefined" @click="phoneMenu = false; phoneShare?.openSheet()">Share</Button></li>
-              <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="deck === undefined" @click="startRename">Rename</Button></li>
-              <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="deck === undefined" @click="phoneMenu = false; themeSheet = true">Theme</Button></li>
+              <li><Button variant="ghost" class="w-full justify-start" role="menuitem" @click="startRename">Rename</Button></li>
+              <li><Button variant="ghost" class="w-full justify-start" role="menuitem" @click="phoneMenu = false; themeSheet = true">Theme</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="status !== 'ready'" @click="savePdf">Save as PDF</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" @click="newDeck()">New deck</Button></li>
               <li><Button variant="ghost" class="w-full justify-start" role="menuitem" :disabled="status !== 'ready'" @click="phoneMenu = false; openDeckSheet('about')">About this deck</Button></li>
@@ -879,78 +1036,63 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
           <Button variant="ghost" size="icon-xs" class="slides-notice-close" aria-label="Dismiss" @click="notice = undefined">×</Button>
         </p>
 
-        <div v-if="status === 'loading'" class="state">
-          Opening your decks…
+        <div v-if="!inDeck && !shelved" class="state">
+          {{ status === 'failed' ? 'Folio could not read your decks just now. Check your connection and reload.' : 'Opening your decks…' }}
         </div>
-        <div v-else-if="status === 'failed'" class="state">
-          Folio could not read your decks just now. Check your connection and reload.
-        </div>
-        <div v-else-if="status === 'empty'" class="state">
-          <h2>No decks yet</h2>
-          <p>Start from a ready-made deck, or write your own in Markdown.</p>
-          <Button class="primary" @click="newDeck()">
-            Make a deck
-          </Button>
-        </div>
+        <DeckShelf
+          v-else-if="!inDeck"
+          :decks="decks"
+          :markdown="key => store.markdown(key)"
+          :store="store.media"
+          :base="client.base"
+          :pages="pages"
+          @open="openDeck"
+          @present="presentFrom"
+          @blank="newDeck()"
+          @starter="making = true"
+          @page="deckOfPage"
+        />
 
         <div v-else class="body">
-          <SlideRail v-if="!phone && !split" :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(undefined, $event)" />
-
+          <SlideRail v-if="!phone && !split" :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(current, $event)" @move="move" @remove="removeThis" />
           <section class="stage" :aria-label="phone && mode === 'slides' ? undefined : 'Slide'">
-            <div v-if="!phone" class="toolbar">
-              <Tabs v-model="mode" class="segmented">
-                <TabsList aria-label="View" class="bg-[#e9e8e4]">
-                  <TabsTrigger value="slides" class="px-3 text-xs">
-                    Slides
-                  </TabsTrigger>
-                  <TabsTrigger value="markdown" class="px-3 text-xs">
-                    Markdown
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-              <div class="insert" role="group" aria-label="Insert">
-                <Button variant="outline" size="sm" class="text-xs" @click="adding = 'image'">
-                  <img :src="imageIcon" alt="" width="14" height="14">Image
-                </Button>
-                <Button variant="outline" size="sm" class="text-xs" @click="adding = 'video'">
-                  <img :src="videoIcon" alt="" width="14" height="14">Video
-                </Button>
-                <Button variant="outline" size="sm" class="text-xs" @click="adding = 'file'">
-                  <img :src="fileIcon" alt="" width="14" height="14">File
-                </Button>
-                <Button variant="outline" size="sm" class="text-xs" @click="openInsert('image', 'link')">
-                  <img :src="embedIcon" alt="" width="14" height="14">Embed
-                </Button>
-              </div>
-              <span class="grow" />
-              <div class="present-split">
-                <Button size="sm" class="present text-xs rounded-r-none" @click="present">
-                  Present
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger as-child>
-                    <Button size="sm" class="present-more rounded-l-none px-1.5" aria-label="Choose how to show it">
-                      <Icon name="chevron-down" :size="16" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" class="present-menu" @close-auto-focus="keepPresenting">
-                    <DropdownMenuItem @select="present">
-                      <span class="way"><span class="way-name">Full screen</span><span class="way-note">The slides, on this screen</span></span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem @select="openPresenter">
-                      <span class="way"><span class="way-name">Presenter view</span><span class="way-note">Notes, next slide and a timer here. The slides open in a window for the big screen.</span></span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
+            <DeskBar
+              :phone="phone"
+              :layout="layout"
+              :theme="theme"
+              :markdown="mode === 'markdown'"
+              :pages="pages"
+              :only="slideCount < 2"
+              :busy="photoBusy"
+              @layout="relaying = { anchor: $event }"
+              @theme="chooseTheme"
+              @page="slidesOfPage"
+              @insert="openInsert($event === 'link' ? 'image' : $event, $event === 'link' ? 'link' : 'hypersona')"
+              @markdown="showMarkdown"
+              @copy="copyThis"
+              @remove="removeThis()"
+              @present="present"
+              @sheet="sheet = 'insert'"
+            />
 
             <template v-if="mode === 'slides'">
-              <!-- On a phone the strip stands under the slide with small slides of its own, so the region "Slide" ends before it. -->
+              <!-- On a phone the strip has small slides of its own, so the region "Slide" ends before it. -->
               <div class="shown-slide" :role="phone ? 'region' : undefined" :aria-label="phone ? 'Slide' : undefined">
                 <div class="slide-room">
                   <div class="slide-card" @touchstart.passive="onSlideTouchStart" @touchend.passive="onSlideTouchEnd">
-                    <SlideFrame :css="shown.css" :slide="shown.slides[current]" :media="media" :marks="marks" :label="`Slide ${current + 1}`" />
+                    <SlideStage
+                      ref="stage"
+                      :css="plain.css"
+                      :slide="(waiting ? shown : plain).slides[current]"
+                      :media="media"
+                      :marks="marks"
+                      :label="`Slide ${current + 1}`"
+                      :markdown="text"
+                      :waiting="waiting"
+                      :phone="phone"
+                      @write="edit"
+                      @waiting="notice = 'Accept or reject the suggestion first. Then you can type on this slide.'"
+                    />
                   </div>
                 </div>
                 <SuggestionBar
@@ -965,20 +1107,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                   @step="step"
                   @open="panelOpen = true"
                 />
-                <div v-if="phone" class="pager">
-                  <Button variant="outline" size="icon-lg" class="pager-step" aria-label="Previous slide" :disabled="current === 0" @click="go(-1)">
-                    ‹
-                  </Button>
-                  <p class="pager-where" aria-live="polite">
-                    <span class="pager-main">Slide {{ current + 1 }} of {{ slideCount }}</span>
-                    <span class="pager-sub">Swipe the slide to move</span>
-                  </p>
-                  <Button variant="outline" size="icon-lg" class="pager-step" aria-label="Next slide" :disabled="current >= slideCount - 1" @click="go(1)">
-                    ›
-                  </Button>
-                </div>
               </div>
-              <SlideRail v-if="phone" strip :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(current)" />
               <div class="notes">
                 <label class="notes-label" for="speaker-notes">Speaker notes</label>
                 <textarea
@@ -986,8 +1115,8 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                   id="speaker-notes"
                   class="notes-text"
                   :value="notes"
-                  rows="2"
-                  placeholder="What to say on this slide"
+                  rows="3"
+                  placeholder="What you say. Only you see this."
                   @input="onNotes(($event.target as HTMLTextAreaElement).value)"
                   @focus="editingNotes = true"
                   @blur="editingNotes = false"
@@ -1001,6 +1130,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                   </template>
                 </p>
               </div>
+              <SlideRail v-if="phone" strip :slides="parsed.slides" :current="current" :suggested="suggestedSlides" :css="plain.css" :drawn="plain.slides" :media="media" @select="current = $event" @add="openPicker(current)" @move="move" @remove="removeThis" />
             </template>
             <template v-else>
               <button v-if="phone" type="button" class="preview-strip" :class="{ folded: previewHidden }" :aria-expanded="!previewHidden" @click="previewHidden = !previewHidden">
@@ -1061,25 +1191,6 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
           />
         </div>
 
-        <footer v-if="phone && status === 'ready' && !(mode === 'markdown' && typing)" class="phone-bottom">
-          <Tabs v-model="mode" class="segmented">
-            <TabsList aria-label="View" class="h-11 bg-[#e9e8e4]">
-              <TabsTrigger value="slides" class="px-3 text-[13px]">
-                Slides
-              </TabsTrigger>
-              <TabsTrigger value="markdown" class="px-3 text-[13px]">
-                Markdown
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <Button variant="outline" size="lg" class="phone-insert" :disabled="photoBusy" @click="sheet = 'insert'">
-            {{ photoBusy ? 'Adding…' : '+ Insert' }}
-          </Button>
-          <span class="grow" />
-          <Button size="lg" class="present phone-present" @click="present">
-            ▶ Present
-          </Button>
-        </footer>
       </div>
 
       <!-- `mousedown.prevent` keeps the editor focused, so the keyboard stays up. Not `pointerdown.prevent`: iPhone Safari
@@ -1177,7 +1288,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
       </PhoneSheet>
 
       <AddMediaDialog
-        v-if="adding !== undefined && deck"
+        v-if="adding !== undefined && inDeck"
         :title="`Add to slide ${current + 1}`"
         :insert-label="`Insert on slide ${current + 1}`"
         :store="store.media"
@@ -1188,9 +1299,10 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
         @close="adding = undefined; addingTab = 'hypersona'"
       />
 
-      <NewDeckDialog v-if="making" :phone="phone" :name="making.name" @make="makeDeck" @close="cancelMaking" />
+      <NewDeckDialog v-if="making" :phone="phone" @make="makeDeck" @close="making = false" />
 
       <LayoutPicker v-if="picking" :phone="phone" :theme="theme" :after="picking.after" :anchor="picking.anchor" @pick="addPicked" @close="picking = undefined" />
+      <LayoutPicker v-if="relaying" :phone="phone" :theme="theme" :slide="parsed.slides[current]?.text ?? ''" :current="layout" :anchor="relaying.anchor" @pick="relay" @close="relaying = undefined" />
 
       <PhoneSheet v-if="phone && renaming !== undefined" label="Rename deck" @close="cancelRename">
         <form class="rename-sheet" @submit.prevent="saveRename()">
@@ -1237,24 +1349,13 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
       <PresentMode
         v-if="presenting"
         :css="plain.css"
-        :slides="plain.slides"
-        :media="media"
-        :start="current"
-        @close="presenting = false; current = $event"
-      />
-
-      <PresenterView
-        v-if="presenter"
-        ref="presenterView"
-        :css="plain.css"
         :drawn="plain.slides"
         :slides="parsed.slides"
         :title="deckName"
         :media="media"
         :start="current"
-        :audience="presenter.audience"
-        :alone="presenter.alone"
-        @close="presenter = undefined; current = $event"
+        :phone="phone"
+        @close="presenting = false; current = $event"
       />
 
       <div v-if="viewing" class="viewer-scrim" role="dialog" aria-modal="true" :aria-label="viewing.name" @pointerdown="viewerScrim.onPointerdown" @click="viewerScrim.onClick" @keydown.esc="viewing = undefined">
@@ -1270,9 +1371,15 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     </div>
 
     <template #note>
-      <p v-if="deleted" class="switch-note move-note deck-note" role="status">
+      <p v-if="deleted" class="switch-note move-note" role="status">
         <span>Deleted “{{ deleted.title }}”</span>
         <button type="button" @click="undoDelete">
+          Undo
+        </button>
+      </p>
+      <p v-else-if="doneShown && sheet === undefined" class="switch-note move-note" role="status">
+        <span>{{ doneShown.said }}</span>
+        <button v-if="doneShown.before !== undefined" type="button" @click="undoChange">
           Undo
         </button>
       </p>
@@ -1281,28 +1388,6 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 </template>
 
 <style>
-/* The ways to present, of Figma v290 (1349:3025). Drawn outside the app too. */
-.present-menu {
-  width: 300px;
-  padding: 6px;
-}
-
-.way {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 5px 4px;
-}
-
-.way-name {
-  font: 500 14px/20px var(--f2-ui-font);
-}
-
-.way-note {
-  font: 400 13px/18px var(--f2-ui-font);
-  color: #6f6d68;
-}
-
 /* The deck menu of Figma v67 (525:10103). Its content is drawn outside the app, so these styles are not scoped. */
 .deck-menu {
   min-width: 228px;
@@ -1396,6 +1481,22 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
 .slides-theme-chip.studio > span {
   background: #fff;
+}
+
+.slides-theme-chip.glaze {
+  background: #103f3a;
+}
+
+.slides-theme-chip.glaze > span {
+  background: #f0b64f;
+}
+
+.slides-theme-chip.clay {
+  background: #b04a26;
+}
+
+.slides-theme-chip.clay > span {
+  background: #ffd37a;
 }
 
 .folio-print-frame {
@@ -1591,47 +1692,24 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px 28px;
+  padding: 16px 28px;
   overflow-y: auto;
-  background: #f3f2ef;
+  background: var(--f2-bg);
 }
 
-.present-split {
-  display: flex;
-  gap: 1px;
-}
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.segmented {
-  gap: 0;
-}
-
-
-
-.insert {
-  display: flex;
-  gap: 4px;
-}
-
-
-.present,
 .primary {
   font-weight: 600;
 }
 
 .slide-card {
   width: 100%;
-  max-width: 660px;
-  border-radius: 10px;
-  overflow: hidden;
-  background: #fbf8f3;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.08));
+  border-radius: 14px;
+  background: var(--f2-bg);
+}
+
+.slide-card :deep(.slide-frame) {
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px rgb(15 15 15 / 5%), 0 1px 2px rgb(15 15 15 / 4%), 0 14px 38px rgb(15 15 15 / 11%);
 }
 
 .split {
@@ -1678,35 +1756,32 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 }
 
 .notes {
-  width: 100%;
-  max-width: 660px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 14px;
-  border: 1px solid #e9e9e7;
-  border-radius: 10px;
-  background: #fff;
 }
 
 .notes-label {
-  font: 600 10px/12px var(--folio-sans);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #6f6d68;
+  color: var(--f2-muted);
+  font: 500 13px/18px var(--f2-ui);
 }
 
 .notes-text {
-  margin: 0;
   width: 100%;
-  min-height: 40px;
-  padding: 0;
+  min-height: 76px;
+  margin: 0;
+  padding: 11px 13px;
   border: 0;
-  resize: vertical;
-  background: none;
-  font: 400 13px/20px var(--folio-sans);
-  color: #37352f;
-  outline: none;
+  border-radius: 10px;
+  outline: 0;
+  background: var(--f2-side);
+  color: var(--f2-text);
+  font: 400 15px/22px var(--f2-ui);
+  resize: none;
+}
+
+.notes-text:focus {
+  box-shadow: inset 0 0 0 1.5px var(--f2-agent);
 }
 
 .notes-text.tracked {
@@ -1786,36 +1861,18 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
   color: #5b4fe0;
 }
 
-.phone-bottom {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
-  border-top: 1px solid #e9e9e7;
-  background: #fff;
-}
-
-.phone-insert,
-.phone-present {
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 10px;
-  font: 600 14px/1 var(--folio-sans);
-}
-
 .preview-strip {
   position: sticky;
-  top: -16px;
+  top: 0;
   z-index: 2;
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: -16px -16px 0;
+  margin: 0 -16px;
   padding: 10px 16px;
   border: 0;
   border-bottom: 1px solid #e9e9e7;
-  background: #f3f2ef;
+  background: var(--f2-bg);
   text-align: left;
 }
 
@@ -1983,7 +2040,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 @media (min-width: 900px) {
   .stage {
     gap: 14px;
-    padding: 16px 28px 0;
+    padding: 14px 28px 20px;
   }
 
   .slide-room {
@@ -1996,7 +2053,6 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
   .slide-room .slide-card {
     width: min(100cqw, 100cqh * 16 / 9);
-    max-width: none;
   }
 
   .shown-slide {
@@ -2005,16 +2061,10 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
 
   .stage > .notes {
     flex: none;
-    width: auto;
-    max-width: none;
-    margin: 4px -28px 0;
-    padding: 14px 28px 18px;
-    border-width: 1px 0 0;
-    border-radius: 0;
   }
 
   .split {
-    margin-bottom: 20px;
+    margin-bottom: 0;
   }
 }
 
@@ -2083,10 +2133,6 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     padding: 0 8px;
   }
 
-  .slide-card {
-    max-width: none;
-  }
-
   .body {
     flex-direction: column;
     overflow-y: auto;
@@ -2103,22 +2149,6 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     display: flex;
     flex-direction: column;
     gap: 14px;
-  }
-
-  /* In the Markdown view the slide being edited shows above the editor, not a long scroll below it. */
-  .toolbar {
-    order: -2;
-  }
-
-  /* Above the bar with the views and Present. */
-  .folio .deck-note {
-    bottom: calc(88px + var(--bar));
-  }
-
-  .slide-card.compact {
-    order: -1;
-    align-self: center;
-    max-width: 320px;
   }
 
   /* Safari on iPhone zooms the page into a field whose text is smaller than 16 px, and leaves it zoomed. */
