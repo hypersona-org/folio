@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SlideFrame from './SlideFrame.vue'
 import type { ShownMedia, TrackedMark } from './render'
 import type { Words } from './words'
+import { followed } from './follow'
 import { dropWords, nextItem, setWords, wordsAt } from './words'
 
 /**
@@ -315,13 +316,32 @@ function enter(event: KeyboardEvent) {
   else void type()
 }
 
-watch(() => props.markdown, (now) => {
-  if (open.value === undefined || now === mine) return
-  // The deck was changed elsewhere, or another slide or deck shows: the field would write over it.
+/** Closes the field and leaves the deck as it is. */
+function leave() {
   open.value = undefined
   over.value = undefined
+}
+
+watch(() => [props.markdown, props.phone, props.label] as const, async ([now, phone, label], [, wasPhone, wasLabel]) => {
+  const words = open.value
+  if (words === undefined) return
+  // What is typed here comes back as the deck. Another slide, or another screen, ends the typing.
+  if (now === mine) {
+    if (phone !== wasPhone || label !== wasLabel) finish()
+    return
+  }
+  const [before, after] = [(mine ?? '').split('\n'), now.split('\n')]
+  const from = followed(before, after, words.from)
+  const end = followed(before, after, words.to - 1)
+  // The change is in these very words, or another deck shows: the field would write over it.
+  if (phone !== wasPhone || from === undefined || end !== from + words.to - 1 - words.from) return leave()
+  // The deck was changed elsewhere in another place, such as by an assistant at work on the next slide: the person
+  // types on, also when their slide has another number now.
+  open.value = { ...words, from, to: end + 1 }
+  mine = now
+  await nextTick()
+  if (open.value !== undefined && blockOf(open.value) === undefined) leave()
 })
-watch(() => [props.phone, props.label], finish)
 
 let resized: ResizeObserver | undefined
 onMounted(() => {

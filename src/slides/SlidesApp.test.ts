@@ -312,6 +312,33 @@ describe('Folio Slides', () => {
     expect(app.find('.deck-name').text()).toBe('Allotment season 2028')
   })
 
+  it('leaves a name from another device alone when the name field closes as it was', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    const app = await open(fake)
+    await app.find('.deck-name').trigger('click')
+    fake.update(iri, AGENT_DECK.replaceAll('Allotment season 2027', 'The allotment'), 'text/markdown')
+    await vm(app).refresh()
+    await settle()
+    await app.find('.rename-field').trigger('blur')
+    await vm(app).settle()
+    await settle()
+    expect(app.find('.deck-name').text()).toBe('The allotment')
+    expect(fake.resources.get(iri)!.body).not.toContain('Allotment season 2027')
+  })
+
+  it('stays on the open slide when slides come before it elsewhere', async () => {
+    const fake = new SlidesFake()
+    const iri = fake.agentWrites(fake.root, AGENT_DECK)
+    const app = await open(fake)
+    await app.findAll('.rail .thumb')[1]!.trigger('click')
+    fake.update(iri, AGENT_DECK.replace('## Three beds this season', '## Why we garden\n\n---\n\n## Three beds this season'), 'text/markdown')
+    await vm(app).refresh()
+    await settle()
+    expect(titles(app)).toEqual(['Allotment season 2027', 'Why we garden', 'Three beds this season'])
+    expect(app.findAll('.rail .thumb').findIndex(each => each.attributes('aria-current') !== undefined)).toBe(2)
+  })
+
   describe('deleting a deck', () => {
     /** Deletes the open deck from the deck menu. */
     async function remove(app: VueWrapper) {

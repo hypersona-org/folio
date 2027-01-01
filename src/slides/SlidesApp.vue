@@ -37,6 +37,7 @@ import DeckShelf from './DeckShelf.vue'
 import DeskBar from './DeskBar.vue'
 import type { PageChoice } from './FromPage.vue'
 import { addPage, blankDeck, deckFromPage } from './frompage'
+import { followed } from './follow'
 import SuggestionBar from './SuggestionBar.vue'
 import DeckPanel from './DeckPanel.vue'
 import type { Attachment } from './DeckPanel.vue'
@@ -398,6 +399,8 @@ let deletedTimer: ReturnType<typeof setTimeout> | undefined
 const held = new HeldDeletes(heldKey('slides', props.persona.id), store.holder)
 /** The name being typed in the top bar, or on a phone in the rename sheet, while the deck is renamed. */
 const renaming = ref<string>()
+/** The name the field began with. */
+let renamingFrom = ''
 const renameEmpty = ref(false)
 const renameField = ref<HTMLInputElement>()
 const themeSheet = ref(false)
@@ -514,7 +517,7 @@ function startRename() {
   if (!inDeck.value) return
   menuOpen.value = false
   phoneMenu.value = false
-  renaming.value = parsed.value.title
+  renaming.value = renamingFrom = parsed.value.title
   renameEmpty.value = false
   void nextTick(() => {
     renameField.value?.focus()
@@ -532,6 +535,8 @@ function saveRename(leaving = false) {
     return
   }
   renaming.value = undefined
+  // Left as it was, the name is not stored: another device may have given the deck a new one meanwhile.
+  if (name === renamingFrom) return
   edit(renameDeck(text.value, name))
   flush()
 }
@@ -651,8 +656,10 @@ watch(() => store.state.changes, () => {
   }
   const stored = store.markdown(key)
   if (!dirty && stored !== text.value) {
+    const [before, after] = [parsed.value, parseDeck(stored)].map(each => each.slides.map(slide => slide.text.trim())) as [string[], string[]]
     text.value = stored
-    current.value = Math.max(0, Math.min(current.value, parseDeck(stored).slides.length - 1))
+    // The open slide stays open, also when slides came or went before it.
+    current.value = followed(before, after, current.value) ?? Math.max(0, Math.min(current.value, after.length - 1))
   }
 })
 
