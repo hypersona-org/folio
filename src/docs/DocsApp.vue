@@ -1311,9 +1311,15 @@ const loadImage = pictures.load
 /** The cover or icon picker that is open (round v126), and whether the person is choosing a picture as the cover. */
 const choosing = ref<'cover' | 'icon'>()
 const choosingCoverPicture = ref(false)
-const coverSrc = ref<string>()
+const coverPicture = ref<string>()
+const coverSrc = computed(() => {
+  const cover = page.value?.details.cover
+  return cover === undefined ? undefined : ownCover(cover) ?? coverPicture.value
+})
 watch(() => page.value?.details.cover, async (cover) => {
-  coverSrc.value = cover === undefined ? undefined : (ownCover(cover) ?? await loadImage(cover))
+  const picture = cover === undefined || ownCover(cover) !== undefined ? undefined : await loadImage(cover)
+  // Another page or another cover may have come meanwhile.
+  if (cover === page.value?.details.cover) coverPicture.value = picture
 }, { immediate: true })
 
 function setCover(cover: string | undefined) {

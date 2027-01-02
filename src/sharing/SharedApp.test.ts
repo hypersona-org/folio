@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { shallowRef } from 'vue'
+import { nextTick, shallowRef } from 'vue'
 import type { OAuthSession } from '@hypersona-org/sdk'
 import { createClient } from '@hypersona-org/sdk'
 import { garden } from '@/docs/test/garden'
 import { BASE, PERSONA } from '@/docs/test/stand-in'
 import type { Config, Persona } from '@/session'
+import { turn } from '@/suite/night'
 import { PARTS } from '@/suite/parts'
 import type { Suite } from '@/suite/suite'
 import { SUITE } from '@/suite/suite'
@@ -81,6 +82,11 @@ describe('a thing someone shares', () => {
     await until(() => expect(main().find('.ProseMirror').exists()).toBe(true))
     expect(main().get('h1').text()).toBe('Allotment, who does what')
     expect(main().get('.shared-icon').text()).toBe('🥕')
+    expect(main().get('.cover img').attributes('src')).toBe('/covers/garden.svg')
+    turn()
+    await nextTick()
+    expect(main().get('.cover img').attributes('src')).toBe('/covers/garden-night.svg')
+    turn()
     expect(wrapper.get('header .shared-by').text()).toContain('Shared by @anna · You can look')
     expect(main().get('.ProseMirror').attributes('contenteditable')).toBe('false')
     await until(() => expect(main().get('img.page-image').attributes('src')).toBe('blob:picture'))
@@ -98,6 +104,14 @@ describe('a thing someone shares', () => {
     expect(press('weather for growers')).toBe(true)
     expect(went).toHaveBeenCalledWith('https://weather.example/growers', '_blank', 'noopener,noreferrer')
     went.mockRestore()
+  })
+
+  it('shows a picture of theirs as the cover', async () => {
+    const anna = neighbour()
+    const picture = /!\[[^\]]*\]\((\S+)\)/.exec(anna.server.body(anna.page))![1]!
+    anna.server.resources.get(anna.page)!.body = anna.server.body(anna.page).replace(/^image: .*$/m, `image: ${picture}`)
+    const { main } = open(anna, anna.page)
+    await until(() => expect(main().get('.cover img').attributes('src')).toBe('blob:picture'))
   })
 
   it('shows a list by what is still to do, the soonest first, with nothing to tick', async () => {

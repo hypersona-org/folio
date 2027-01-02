@@ -136,14 +136,15 @@ const cards = computed<Card[]>(() => {
   return lastOpenedFirst<Card>([...pages, ...decks], card => card.id).slice(0, 8)
 })
 
-/** Covers by the address the page stores: Folio's own from this site, the person's own read with the app's token. */
+/** The person's own pictures, by the address the page stores, read with the app's token. Folio's covers come from this site. */
 const covers = reactive<Record<string, string | undefined>>({})
+const coverOf = (cover: string) => ownCover(cover) ?? covers[cover]
 const pictures = pictureLoader(bearerFetch(props.session, props.config.issuer, props.fetch), props.config.issuer)
 watch(cards, (list) => {
   for (const { cover } of list) {
-    if (cover === undefined || cover in covers) continue
-    covers[cover] = ownCover(cover)
-    if (covers[cover] === undefined) void pictures.load(cover).then((url) => { covers[cover] = url })
+    if (cover === undefined || cover in covers || ownCover(cover) !== undefined) continue
+    covers[cover] = undefined
+    void pictures.load(cover).then((url) => { covers[cover] = url })
   }
 }, { immediate: true })
 
@@ -223,7 +224,7 @@ onBeforeUnmount(() => {
       <section v-if="cards.length > 0" class="home-cards" aria-label="Go on with">
         <a v-for="card in cards" :key="card.id" class="home-card" :href="card.href">
           <span class="home-cover" :class="{ 'is-deck': card.kind === 'deck' }">
-            <img v-if="card.cover && covers[card.cover]" :src="covers[card.cover]" alt="">
+            <img v-if="card.cover && coverOf(card.cover)" :src="coverOf(card.cover)" alt="">
             <span v-else-if="card.kind === 'deck'" class="home-slide">{{ card.title }}</span>
             <span v-else class="home-words">{{ card.words }}</span>
           </span>

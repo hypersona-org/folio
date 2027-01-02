@@ -8,6 +8,7 @@ import { basesKey } from './bases'
 import { Library } from './library'
 import { heldKey } from '@/suite/held'
 import { SideList } from '@/suite/side'
+import { turn } from '@/suite/night'
 import { hold } from '@/suite/tabs'
 import { garden } from './test/garden'
 import { linesKey } from './lines'
@@ -616,6 +617,14 @@ describe('Folio Docs', () => {
     expect(stored).toMatch(/^---\ntitle: "Garden plan for spring"\nicon: "\S+"\nimage: "https:\/\/folio\.hypersona\.org\/covers\/sea\.svg"\n---\n/)
     expect(stored.endsWith(body)).toBe(true)
     expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg')
+    // By night the same cover has a drawing of its own, and nothing is stored for it.
+    turn()
+    await settle()
+    expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea-night.svg')
+    turn()
+    await settle()
+    expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg')
+    expect(server.body(plan)).toBe(stored)
     expect(wrapper!.find('.doc-icon').exists()).toBe(true)
   })
 
@@ -890,6 +899,18 @@ describe('Folio Docs', () => {
     await vi.advanceTimersByTimeAsync(1000)
     await settle()
     expect(server.body(plan)).toMatch(/Beds for this year\.\n\n---\n/)
+  })
+
+  it('shows a picture of the person’s as the cover, and a Folio cover in its place once that is chosen', async () => {
+    URL.createObjectURL = () => 'blob:picture'
+    URL.revokeObjectURL = () => undefined
+    await openGarden(0, [], ({ server, plan, shed }) => {
+      server.meta(plan, server.body(`${plan}/meta`).replace(/ \.\s*$/, ` ; <https://schema.org/image> <${shed}> .`))
+    })
+    await vi.waitFor(() => expect(wrapper!.find('.cover img').attributes('src')).toBe('blob:picture'))
+    await wrapper!.find('.change-cover').trigger('click')
+    await wrapper!.findAll('.cover-choice')[1]!.trigger('click')
+    await vi.waitFor(() => expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg'))
   })
 
   it('removes the cover and the icon again', async () => {
