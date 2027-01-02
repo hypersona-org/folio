@@ -331,9 +331,26 @@ describe('the sidebar of the Folio shell', () => {
     field.focus()
     await nextTick()
     expect(wrapper.get('.folio-tabs').isVisible()).toBe(false)
-    field.blur()
-    await nextTick()
-    expect(wrapper.get('.folio-tabs').isVisible()).toBe(true)
+    // A tap on a button takes the focus first: the bar stays away until the tap has landed.
+    vi.useFakeTimers()
+    try {
+      const button = document.createElement('button')
+      document.body.append(button)
+      button.focus()
+      await nextTick()
+      expect(wrapper.get('.folio-tabs').isVisible()).toBe(false)
+      field.focus()
+      vi.advanceTimersByTime(1000)
+      await nextTick()
+      expect(wrapper.get('.folio-tabs').isVisible()).toBe(false)
+      field.blur()
+      vi.advanceTimersByTime(150)
+      await nextTick()
+      expect(wrapper.get('.folio-tabs').isVisible()).toBe(true)
+    }
+    finally {
+      vi.useRealTimers()
+    }
   })
 })
 
