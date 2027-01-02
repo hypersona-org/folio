@@ -8,6 +8,9 @@ import { BASE, PERSONA } from '@/test/sdk/fake-hypersona'
 import { statusShape } from '@/generated/status'
 import { todoShape } from '@/generated/todo'
 
+/** What Hypersona calls a request for kinds of a persona, as its metadata lists it. */
+export const PERSONA_DATA = 'https://hypersona.org/ns/rar#persona-data'
+
 // FIXTURE: the SDK's in-memory stand-in for a Hypersona server, set up for this app. It checks no
 // sign-in and no consent, and it is not evidence about the real server.
 
@@ -73,7 +76,7 @@ export class Network implements OnlineDetector {
 }
 
 export class Server {
-  private readonly opOptions: ConstructorParameters<typeof FakeOp>[0] & object = { par: true, clientId: `${ORIGIN}/client.json`, idClaims: { name: 'Personal' } }
+  private readonly opOptions: ConstructorParameters<typeof FakeOp>[0] & object = { par: true, clientId: `${ORIGIN}/client.json`, idClaims: { name: 'Personal' }, detailsTypes: [PERSONA_DATA], asksShared: true, asksRecipients: true }
   readonly op = new FakeOp(this.opOptions)
   /** What `/config.json` says: by default only the Hypersona service, as an older container wrote it. */
   config: Record<string, unknown> = { issuer: BASE }

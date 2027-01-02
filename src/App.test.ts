@@ -17,7 +17,7 @@ import { openCopies } from './suite/copies'
 import { COPIES, Device } from './suite/device'
 import { UNDO_FOR, heldKey } from './suite/held'
 import { turn } from './suite/night'
-import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
+import { BASE, ORIGIN, PERSONA, PERSONA_DATA, Server, until } from './test/server'
 import { FOLIO_PURPOSE, folioAccess, memoriesAccess } from './suite/parts'
 
 const PARTS = { tasks: ORIGIN, docs: `${ORIGIN}/docs`, slides: `${ORIGIN}/slides`, chronicle: 'https://chronicle.example' }
@@ -174,7 +174,7 @@ describe('Connect', () => {
     expect(welcome.find('.so-note').exists()).toBe(false)
   })
 
-  it('asks Hypersona for the kinds of all of Folio at once, with one purpose, in a pushed request', async () => {
+  it('asks Hypersona for the kinds of all of Folio at once, with one purpose, and for both sharing questions, in a pushed request', async () => {
     let sent = ''
     const welcome = open(0, href => sent = href)
     await until(() => welcome.find('.welcome').exists())
@@ -186,7 +186,7 @@ describe('Connect', () => {
     const pushed = server.op.pushed.get(params.get('request_uri')!)!
     expect(pushed.get('redirect_uri')).toBe(`${ORIGIN}/`)
     const details = JSON.parse(pushed.get('authorization_details')!) as { type: string, datatypes: string[], actions: string[], purpose: string }[]
-    expect(details).toEqual(folioAccess().map(ask => ({ type: 'https://hypersona.app/ns/rar#persona-data', ...ask })))
+    expect(details).toEqual(folioAccess().map(ask => ({ type: PERSONA_DATA, ...ask, shared_with_me: true, share_recipients: true })))
     // Hypersona refuses a request whose details name more than one purpose (AuthorizationDetails).
     expect(new Set(details.map(detail => detail.purpose))).toEqual(new Set([FOLIO_PURPOSE]))
     const kinds = details.flatMap(detail => detail.datatypes)
@@ -271,7 +271,7 @@ describe('Connect', () => {
 
     const first = await ask()
     const pushed = server.op.pushed.get(new URL(first).searchParams.get('request_uri')!)!
-    expect(JSON.parse(pushed.get('authorization_details')!)).toEqual(memoriesAccess().map(each => ({ type: 'https://hypersona.app/ns/rar#persona-data', ...each })))
+    expect(JSON.parse(pushed.get('authorization_details')!)).toEqual(memoriesAccess().map(each => ({ type: PERSONA_DATA, ...each })))
     expect(pushed.get('login_hint')).toBe(`${BASE}/p/${PERSONA}/storage`)
 
     address(`${ORIGIN}/?error=access_denied&state=${pushed.get('state')}`)
@@ -326,7 +326,7 @@ describe('Connect', () => {
     await until(() => sent !== '', 'the second trip to Hypersona')
     const pushed = server.op.pushed.get(new URL(sent).searchParams.get('request_uri')!)!
     expect(pushed.get('login_hint')).toBe(`${BASE}/p/persona-work/storage`)
-    expect(JSON.parse(pushed.get('authorization_details')!)).toEqual(folioAccess().map(each => ({ type: 'https://hypersona.app/ns/rar#persona-data', ...each })))
+    expect(JSON.parse(pushed.get('authorization_details')!)).toEqual(folioAccess().map(each => ({ type: PERSONA_DATA, ...each, shared_with_me: true, share_recipients: true })))
 
     address(server.op.authorize(sent))
     const done = memories()
