@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.8.0](https://github.com/hypersona-org/folio/compare/v1.7.0...v1.8.0) (2027-01-02)
+
+
+### Features
+
+* **docs:** a few lines of text become a drawing (HYP-494) ([#124](https://github.com/hypersona-org/folio/issues/124)) ([af0ba20](https://github.com/hypersona-org/folio/commit/af0ba20a611907d4a72f555c530bb772a558623c))
+* **docs:** a wide table uses the free space beside the text (HYP-494) ([#121](https://github.com/hypersona-org/folio/issues/121)) ([bb1641b](https://github.com/hypersona-org/folio/commit/bb1641bb61493ee73872f43f93695499ae0624d8))
+* **docs:** link a page to another page, and a page menu with icons (HYP-494) ([#122](https://github.com/hypersona-org/folio/issues/122)) ([5b15f73](https://github.com/hypersona-org/folio/commit/5b15f73be7fc1db5f2707a953ee9b6325435ed88))
+* **sharing:** ask to see who you share with from Folio, on SDK 0.22.0 (HYP-471) ([#120](https://github.com/hypersona-org/folio/issues/120)) ([e829d56](https://github.com/hypersona-org/folio/commit/e829d56215c4fcbdf1d95a158c0e2aa4293a251d))
+
+
+### Bug Fixes
+
+* **docs:** a press in a table cell puts the caret there, and Tab adds one row under a lone header (HYP-494) ([#123](https://github.com/hypersona-org/folio/issues/123)) ([cdeeefb](https://github.com/hypersona-org/folio/commit/cdeeefb27391ab9940dd77360fe04f2ad26bd565))
+* **docs:** a typed letter no longer rewrites every table on the page (HYP-493) ([#118](https://github.com/hypersona-org/folio/issues/118)) ([9dac98c](https://github.com/hypersona-org/folio/commit/9dac98c2ac1ac402cc71bdd4c77ce5ff00147f8e))
+
 ## [1.7.0](https://github.com/hypersona-org/folio/compare/v1.6.0...v1.7.0) (2027-01-02)
 
 
