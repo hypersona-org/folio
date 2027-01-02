@@ -11,7 +11,14 @@ export default defineConfig({
     // A font inlined as a data address would need the content security policy of the container to allow one.
     assetsInlineLimit: file => (file.endsWith('.woff2') ? false : undefined),
     // What others made keeps its licence notice in the built file: the icons (src/components/icons.ts) and the packages.
-    rolldownOptions: { output: { comments: { legal: true } } },
+    rolldownOptions: {
+      output: {
+        comments: { legal: true },
+        // The library behind a drawing in Docs is some two hundred small files for thirty kinds of drawing. They stand
+        // apart, so that the service worker does not keep them all ahead: a page fetches the ones it needs, once.
+        chunkFileNames: ({ moduleIds }) => moduleIds.some(id => id.includes('/node_modules/@mermaid-js/')) ? 'assets/drawings/[name]-[hash].js' : 'assets/[name]-[hash].js',
+      },
+    },
   },
   plugins: [
     vue(),

@@ -332,7 +332,7 @@ const turn: Command = (state, dispatch) => {
 }
 
 /** Every key that joins two lines, as in ProseMirror's own keys: the last ones of a list are for a Mac only. */
-const MAC = typeof navigator !== 'undefined' && /Mac|iP(?:hone|[oa]d)/.test(navigator.platform)
+export const MAC = typeof navigator !== 'undefined' && /Mac|iP(?:hone|[oa]d)/.test(navigator.platform)
 const onKeys = (command: Command, keys: string[], onMac: string[]) => Object.fromEntries([...keys, ...(MAC ? onMac : [])].map(key => [key, command]))
 
 export const toggleKeys = $prose(() => keymap({
