@@ -8,6 +8,15 @@ export interface Details {
   icon?: string
 }
 
+/**
+ * The one sign a page shows as its icon. Folio stores one emoji, but another app, or the text of a page that someone
+ * shares, can hold any words there, which would run over the title. What is stored stays as it is.
+ */
+export function shownIcon(stored: string | undefined): { icon?: string } {
+  const [first] = new Intl.Segmenter().segment((stored ?? '').trim())
+  return first === undefined ? {} : { icon: first.segment }
+}
+
 /** What a page is called while nobody gave it a title. */
 export const NO_TITLE = 'New page'
 
