@@ -1071,7 +1071,7 @@ function startInside() {
 
 /** A page was dragged into another one in the sidebar, or out of the one it was in. */
 function put(p: Page, into: Page | undefined) {
-  const [from, place] = [tree.value.above(p), p.position]
+  const [from, position] = [tree.value.above(p), p.position]
   const move = (to: Page | undefined, at?: number) => {
     try {
       library.put(p, to, at)
@@ -1081,7 +1081,8 @@ function put(p: Page, into: Page | undefined) {
     }
   }
   move(into)
-  showToast({ text: `Moved “${p.title}” to ${into === undefined ? 'Pages' : `“${into.title}”`}`, action: 'Undo', run: () => move(from, place) })
+  // Out of a page it stands in its folder again. The words are those of round v342.
+  showToast({ text: `Moved to ${(into ?? folderOf(p))?.title ?? 'Your pages'}`, action: 'Undo', run: () => move(from, position) })
 }
 
 /** Makes the open page when it is still blank, and answers the page there is then. The editor goes on as it is. */

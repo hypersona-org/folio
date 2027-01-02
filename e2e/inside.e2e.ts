@@ -16,7 +16,7 @@ test.describe('with a mouse', () => {
     await expect(page.locator('.folio-crumb-open')).toHaveText('Garden plan for spring')
 
     await row('Shed checklist').dragTo(row('Garden plan for spring'))
-    await expect(page.locator('.docs-toast')).toContainText('Moved “Shed checklist” to “Garden plan for spring”')
+    await expect(page.locator('.docs-toast')).toContainText('Moved to Garden plan for spring')
     await page.locator('.folio-crumb-open').click()
     await expect(page.locator('.inside-pages button')).toHaveText(['Seeds to order', 'Shed checklist'])
     // The name of the row does not stand under its buttons, and the page in it starts further in.

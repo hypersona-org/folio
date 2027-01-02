@@ -188,7 +188,7 @@ describe('pages in pages, in Docs', () => {
     expect(await drag('Beds', 'Seeds')).toBe(true)
     await until(() => meta(server, beds).includes(`<${INSIDE}> <${seeds}>`))
     expect(chips()).toEqual(['Seeds'])
-    expect(wrapper!.get('.docs-toast').text()).toContain('Moved “Beds” to “Seeds”')
+    expect(wrapper!.get('.docs-toast').text()).toContain('Moved to Seeds')
     await wrapper!.get('.docs-toast .toast-action').trigger('click')
     await settle()
     expect(chips()).toEqual(['Seeds', 'Beds'])
@@ -204,7 +204,7 @@ describe('pages in pages, in Docs', () => {
     await until(() => !meta(server, beds).includes(INSIDE))
     expect(meta(server, beds)).not.toContain(POSITION)
     expect(rows()).toContain('· Beds')
-    expect(wrapper!.get('.docs-toast').text()).toContain('Moved “Beds” to Pages')
+    expect(wrapper!.get('.docs-toast').text()).toContain('Moved to Garden')
   })
 
   it('deletes the pages in a page with it, says so, and brings all of them back', async () => {
