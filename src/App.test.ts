@@ -17,8 +17,11 @@ import { openCopies } from './suite/copies'
 import { COPIES, Device } from './suite/device'
 import { UNDO_FOR, heldKey } from './suite/held'
 import { turn } from './suite/night'
-import { BASE, ORIGIN, PERSONA, PERSONA_DATA, Server, until } from './test/server'
+import { BASE, ORIGIN, PERSONA, Server, until } from './test/server'
 import { FOLIO_PURPOSE, folioAccess, memoriesAccess } from './suite/parts'
+
+/** What Hypersona calls a request for kinds of a persona, as its metadata lists it. */
+const PERSONA_DATA = 'https://hypersona.org/ns/rar#persona-data'
 
 const PARTS = { tasks: ORIGIN, docs: `${ORIGIN}/docs`, slides: `${ORIGIN}/slides`, chronicle: 'https://chronicle.example' }
 
