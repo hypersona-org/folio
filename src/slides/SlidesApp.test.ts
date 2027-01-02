@@ -779,6 +779,17 @@ describe('Folio Slides', () => {
       expect(document.querySelector('.share-panel h2')?.textContent).toMatch(/^Share /)
     })
 
+    it.each([['says that the notes go along with the deck', '<!-- Ask Anna first. -->', true], ['says nothing of notes where there are none', '', false]])('%s', async (_, notes, said) => {
+      onPhone()
+      const fake = new SlidesFake()
+      fake.agentWrites(fake.root, `---\nmarp: true\n---\n\n# The garden\n\n${notes}\n`)
+      const app = await open(fake)
+      await app.find('.slides-phone-more').trigger('click')
+      await app.findAll('.menu [role="menuitem"]').find(each => each.text() === 'Share')!.trigger('click')
+      await settle()
+      expect(document.querySelector('.share-panel')!.textContent!.includes('Your speaker notes go along with the deck.')).toBe(said)
+    })
+
     it('shows one row of controls, the slide, its notes and the slides as a strip', async () => {
       onPhone()
       const fake = new SlidesFake()

@@ -9,7 +9,8 @@ import { lookup, placeOf, refusal, startShare, startedOf } from './share'
 // What Share opens in Folio (round v235, desktop 1253:306 to 310, phone 1253:324): the person types a handle and goes to
 // Hypersona to check and confirm. Folio never shares on its own. Hypersona offers looking only for now, so the panel
 // says "Can look" where the drawing has the look or change choice; the choice comes back once changing is on.
-const props = defineProps<{ title: string, what: string, thing: ShareThing, phone?: boolean }>()
+/** `along`: what goes with it that the person might not expect. */
+const props = defineProps<{ title: string, what: string, thing: ShareThing, along?: string, phone?: boolean }>()
 
 const suite = useSuite()
 const typed = ref('')
@@ -107,6 +108,9 @@ async function share() {
     </p>
     <p class="share-note">
       Hypersona asks you to confirm. {{ person ? `${person.handle} accepts` : 'They accept' }} before seeing {{ what }}.
+    </p>
+    <p v-if="along" class="share-note">
+      {{ along }}
     </p>
     <section v-if="started.length > 0" class="share-started" aria-label="Shared from Folio">
       <h3>Shared from Folio</h3>
