@@ -35,19 +35,20 @@ afterEach(() => {
   window.location.hash = ''
 })
 
-function open(anna: Neighbour, key: string) {
+function open(anna: Neighbour, key: string, before: (url: string) => Promise<Response | undefined> | undefined = () => undefined) {
   window.location.hash = key === '' ? '' : `#${encodeURIComponent(key)}`
   const { server } = garden()
-  const answers: typeof fetch = async (input, init) => await anna.answer(input, init) ?? server.fetch(input, init)
+  const answers: typeof fetch = async (input, init) => await before(input instanceof Request ? input.url : String(input)) ?? await anna.answer(input, init) ?? server.fetch(input, init)
   const shared = sharedWithYou(config, session, persona, answers)
   const client = createClient({ base: BASE, persona: PERSONA, fetch: answers })
-  const suite = { config, session, persona, part: PARTS.shared, lost: false, busy: false, lose: () => undefined, fail: () => undefined, onDisconnect: () => undefined, beforeDisconnect: () => undefined } as unknown as Suite
+  const lose = vi.fn()
+  const suite = { config, session, persona, part: PARTS.shared, lost: false, busy: false, lose, fail: () => undefined, onDisconnect: () => undefined, beforeDisconnect: () => undefined } as unknown as Suite
   const wrapper = mount(SharedApp, { props: { config, session, client, persona }, global: { provide: { [SUITE as symbol]: suite, [SHARED as symbol]: shallowRef(shared) } }, attachTo: document.body })
   ending.push(() => {
     wrapper.unmount()
     shared.forget()
   })
-  return { wrapper, shared, main: () => wrapper.get('main') }
+  return { wrapper, shared, lose, main: () => wrapper.get('main') }
 }
 const until = (check: () => void) => vi.waitFor(check, { timeout: 5000 })
 
@@ -147,6 +148,86 @@ describe('a thing someone shares', () => {
     anna.server.offline = false
     await main().get('.shared-again').trigger('click')
     await until(() => expect(main().get('h1').text()).toBe('Allotment, who does what'))
+  })
+})
+
+describe('a thing that cannot be read for a moment', () => {
+  const words = (main: () => { text: () => string }) => main().text()
+
+  it('is not called no longer shared when the folder of a list does not answer, and opens once it does', async () => {
+    const anna = neighbour()
+    const [allotment, , season] = anna.shared.shared[0]!.things
+    // A list is shared as a whole folder, which names no kinds.
+    anna.shared.shared[0]!.things = [allotment!, { scope: 'collection', collection: anna.list, title: 'Garden tasks' }, season!]
+    let busy = true
+    const { main, shared, wrapper } = open(anna, anna.list, url => busy && url.startsWith(anna.list) ? Promise.resolve(new Response(null, { status: 503 })) : undefined)
+    await until(() => expect(words(main)).toContain('Folio could not read this'))
+    expect(wrapper.findAll('.shared-with-you li')).toHaveLength(2)
+    await main().get('.shared-again').trigger('click')
+    await flushPromises()
+    await until(() => expect(words(main)).toContain('Folio could not read this'))
+    busy = false
+    await main().get('.shared-again').trigger('click')
+    await until(() => expect(main().get('h1').text()).toBe('Garden tasks'))
+
+    busy = true
+    await shared.refresh()
+    await flushPromises()
+    expect(main().get('h1').text()).toBe('Garden tasks')
+    anna.shared.shared = []
+    await shared.refresh()
+    await flushPromises()
+    expect(words(main)).toContain('This is no longer shared with you')
+  })
+
+  it.each([['the list', '/shared-with-me'], ['the page', '/p/persona-2/r/']])('asks to connect again once Folio’s own access ended, as %s is read', async (_, part) => {
+    const anna = neighbour()
+    let over = false
+    const { main, lose, shared } = open(anna, anna.page, url => over && (url.includes(part) || url.endsWith('/shared-with-me')) ? Promise.resolve(new Response(null, { status: 401 })) : undefined)
+    await until(() => expect(main().find('.ProseMirror').exists()).toBe(true))
+    over = true
+    if (part === '/shared-with-me') void shared.refresh()
+    else document.dispatchEvent(new Event('visibilitychange'))
+    await until(() => expect(lose).toHaveBeenCalledWith(false))
+    expect(words(main)).not.toContain('no longer shared')
+  })
+
+  it('shows nothing of a page that answers after the person went on to something else', async () => {
+    const anna = neighbour()
+    let answer!: () => void
+    const slow = new Promise<undefined>((resolve) => { answer = () => resolve(undefined) })
+    const { main } = open(anna, anna.page, url => url === anna.page ? slow : undefined)
+    await flushPromises()
+    window.location.hash = `#${encodeURIComponent(anna.deck)}`
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await until(() => expect(main().get('h1').text()).toBe('Allotment season 2027'))
+    answer()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(main().get('h1').text()).toBe('Allotment season 2027')
+    expect(main().find('.shared-deck').exists()).toBe(true)
+  })
+
+  it('says nothing of a page that could not be read after the person went on', async () => {
+    const anna = neighbour()
+    let answer!: () => void
+    const slow = new Promise<Response>((resolve) => { answer = () => resolve(new Response(null, { status: 404 })) })
+    const { main } = open(anna, anna.page, url => url === anna.page ? slow : undefined)
+    await flushPromises()
+    window.location.hash = `#${encodeURIComponent(anna.deck)}`
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await until(() => expect(main().find('.shared-deck').exists()).toBe(true))
+    answer()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(words(main)).not.toContain('no longer shared')
+    expect(main().find('.shared-deck').exists()).toBe(true)
+  })
+
+  it('leaves a quiet space for a picture that is not shared with the page', async () => {
+    const anna = neighbour()
+    const picture = /r\/[^)]+(?=\)\n\n## Who)/.exec(anna.server.body(anna.page))![0]
+    const { main } = open(anna, anna.page, url => url.endsWith(picture) ? Promise.resolve(new Response(null, { status: 404 })) : undefined)
+    await until(() => expect(main().get('img.page-image').classes()).toContain('missing'))
+    expect(main().get('img.page-image').attributes('alt')).toBe('The shed roof in November')
   })
 })
 

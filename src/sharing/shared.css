@@ -1,6 +1,6 @@
 /* What other people share with the person, to look at (rounds v235 and v326). The sidebar part is in folio.css. */
 .shared { display: flex; flex-direction: column; min-width: 0; color: var(--f2-text); font: 400 15px/22px var(--f2-ui); }
-.shared h1:not(.page-title) { margin: 0; font: 800 44px/1.1 var(--f2-display); letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.shared .shared-state > h1, .shared .shared-deck > header > h1, .shared .shared-list > h1 { margin: 0; font: 800 44px/1.1 var(--f2-display); letter-spacing: -0.03em; overflow-wrap: anywhere; }
 .shared-phone { display: none; }
 
 /* Who shares it: in the top bar on a computer, under the title on a phone. */
@@ -9,7 +9,7 @@
 .shared .shared-by { display: none; }
 
 .shared-state { display: grid; justify-items: center; gap: 12px; max-width: 440px; margin: 96px auto; padding: 0 20px; color: var(--f2-muted); text-align: center; }
-.shared .shared-state h1 { color: var(--f2-text); font-size: 28px; line-height: 32px; }
+.shared .shared-state > h1 { color: var(--f2-text); font-size: 28px; line-height: 32px; }
 .shared-state p { margin: 0; }
 .shared-again, .shared-present { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--f2-solid); color: var(--f2-bg); font: 600 14px/20px var(--f2-ui); text-decoration: none; cursor: pointer; }
 .shared-wait { margin: 96px auto; color: var(--f2-faint); }
@@ -46,7 +46,7 @@
   .shared-phone { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; height: 52px; padding: 0 8px; background: var(--f2-bg); }
   .shared-phone button { display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px; border: 0; background: none; color: var(--f2-muted); font: 500 15px/20px var(--f2-ui); }
   .shared-back { transform: scaleX(-1); }
-  .shared h1:not(.page-title) { font-size: 34px; }
+  .shared .shared-deck > header > h1, .shared .shared-list > h1 { font-size: 34px; }
   .shared .shared-by { display: inline-flex; margin: 12px 0 0; }
   .shared .shared-page .shared-by { margin: 0 var(--page-side) 18px; }
   .shared-page .shared-icon { width: 64px; height: 64px; font-size: 52px; line-height: 64px; }

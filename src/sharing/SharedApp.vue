@@ -6,9 +6,10 @@ import type { SyncOverrides } from '@/memories/memory'
 import FolioShell from '@/suite/FolioShell.vue'
 import Icon from '@/components/Icon.vue'
 import { useSideList } from '@/suite/side'
+import { useSuite } from '@/suite/suite'
 import { useShared } from './shared'
 import type { OpenedShared, SharedEntry } from './withme'
-import { NoLongerShared, nameOf } from './withme'
+import { LostAccess, NoLongerShared, nameOf } from './withme'
 import SharedTodos from './SharedTodos.vue'
 import './shared.css'
 
@@ -32,7 +33,12 @@ const side = useSideList(props.client, { todos: true, decks: true, ...(props.syn
 onMounted(() => side.start())
 const phonePane = ref<'side' | 'main'>('main')
 
+const suite = useSuite()
 const shared = useShared()
+// Nothing of someone else's stays on the screen once Folio may not read it: the person connects again first.
+watch(() => shared.value?.state.list.state, (state) => {
+  if (state === 'lost') suite.lose(false)
+}, { immediate: true })
 const address = ref('')
 function read() {
   try {
@@ -48,6 +54,11 @@ onMounted(() => window.addEventListener('hashchange', read))
 onBeforeUnmount(() => window.removeEventListener('hashchange', read))
 
 const entry = computed(() => shared.value?.entries.find(each => each.key === address.value))
+/** It is shared, and Folio could not find out what it is just now. */
+const unread = computed(() => {
+  const list = shared.value?.state.list
+  return list?.state === 'failed' || (list?.state === 'ready' && list.unread?.includes(address.value) === true)
+})
 const opened = shallowRef<OpenedShared>()
 /** `gone`: it is not shared any more. `unread`: it could not be read now, and still may be. */
 const trouble = ref<'gone' | 'unread'>()
@@ -63,7 +74,7 @@ async function open(which: SharedEntry) {
     if (mine === asked && JSON.stringify(read) !== JSON.stringify(opened.value)) opened.value = read
   }
   catch (error) {
-    if (mine !== asked) return
+    if (mine !== asked || error instanceof LostAccess) return
     if (error instanceof NoLongerShared) close('gone')
     // What was read a moment ago stays when a second look fails for want of a network.
     else if (opened.value === undefined) trouble.value = 'unread'
@@ -76,10 +87,10 @@ function close(why?: 'gone') {
 }
 
 watch(address, () => close(), { flush: 'sync' })
-watch(() => [address.value, entry.value?.key, shared.value?.state.list.state] as const, ([key, found, state], before) => {
-  if (key === '' || state === undefined || state === 'loading') return
+watch(() => [address.value, entry.value?.key, shared.value?.state.list.state, unread.value] as const, ([key, found, state, unknown], before) => {
+  if (key === '' || state === undefined || state === 'loading' || state === 'lost') return
   if (found === undefined) {
-    if (state === 'failed') trouble.value = 'unread'
+    if (unknown) trouble.value = 'unread'
     else close('gone')
   }
   else if (found !== before?.[1] || opened.value === undefined) void open(entry.value!)
@@ -96,7 +107,7 @@ async function retry() {
   trouble.value = undefined
   await shared.value?.refresh()
   if (entry.value !== undefined) await open(entry.value)
-  else if (shared.value?.state.list.state === 'failed') trouble.value = 'unread'
+  else if (unread.value) trouble.value = 'unread'
 }
 
 /** Folio may not see what is shared, so it cannot say whether this still is: where the person turns that on. */

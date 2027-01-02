@@ -4,7 +4,7 @@ import { LwsError, OAuthError, createClient } from '@hypersona-org/sdk'
 import { garden } from '@/docs/test/garden'
 import { BASE, PERSONA } from '@/docs/test/stand-in'
 import type { SharedEntry, SharedSources } from './withme'
-import { NoLongerShared, SharedWithYou, entriesOf, nameOf, sharedWithYou } from './withme'
+import { LostAccess, NoLongerShared, SharedWithYou, entriesOf, nameOf, sharedWithYou } from './withme'
 import type { Config, Persona } from '@/session'
 import type { OAuthSession } from '@hypersona-org/sdk'
 
@@ -217,6 +217,8 @@ describe('pictures', () => {
     const asked: string[] = []
     const shared = new SharedWithYou(sources(fixture.server, async () => ({ permission: true, shared: [] }), { visitOf: () => visiting(async (input, init) => {
       asked.push(String(input))
+      // The browser would keep it in its own cache, also after Disconnect.
+      expect(init?.cache).toBe('no-store')
       return fixture.server.fetch(input, init)
     }) }))
     const created = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:shed')
@@ -394,7 +396,7 @@ describe('a collection shared whole', () => {
 })
 
 describe('when Hypersona does not answer', () => {
-  it('keeps the list when the metadata answers 503, and hides it once Folio\'s grant has ended', async () => {
+  it('keeps the list when the metadata answers 503, and says so once Folio\'s own access has ended', async () => {
     const { server } = garden()
     let busy = false
     const one: SharedWithMe = { permission: true, shared: [{ storage: STORAGE, things: [{ scope: 'item', item: 'x', kinds: [`${DOCS}Document`] }] }] }
@@ -418,6 +420,14 @@ describe('when Hypersona does not answer', () => {
     await grant.refresh()
     ended = true
     await grant.refresh()
-    expect(grant.state.list).toEqual({ state: 'hidden' })
+    expect(grant.state.list).toEqual({ state: 'lost' })
+
+    // The same when only the visit of the other storage says it.
+    const visit = new SharedWithYou(sources(server, async () => one, { visitOf: () => visiting(async () => {
+      throw new OAuthError('invalid_grant', 'ended')
+    }) }))
+    await visit.refresh()
+    await expect(visit.open({ key: 'x', storage: STORAGE, kind: 'page' })).rejects.toBeInstanceOf(LostAccess)
+    expect(visit.state.list).toEqual({ state: 'lost' })
   })
 })

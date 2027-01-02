@@ -827,13 +827,17 @@ watch(linkAsked, () => {
   if (v !== undefined) emit('formatting', { ...formattingOf(v), askLink: true })
 })
 
+/** Nothing to see: a picture that could not be read leaves a quiet space, not the browser's sign for a broken one. */
+const NO_PICTURE = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+
 const images = $view(imageSchema.node, () => (node) => {
   const img = document.createElement('img')
   img.alt = String(node.attrs.alt ?? '')
   img.title = String(node.attrs.title ?? '')
   img.className = 'page-image loading'
   void props.loadImage(String(node.attrs.src)).then((url) => {
-    if (url !== undefined) img.src = url
+    img.src = url ?? NO_PICTURE
+    img.classList.toggle('missing', url === undefined)
     img.classList.remove('loading')
   })
   return { dom: img }

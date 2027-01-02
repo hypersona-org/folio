@@ -15,6 +15,8 @@ icon: 🥕
 image: https://folio.hypersona.org/covers/garden.svg
 ---
 
+# What we agreed
+
 We share the allotment from March to October. [Anna Peeters](${person}) holds the key of the shed.
 
 ![The shed roof in November](${picture})

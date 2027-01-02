@@ -16,6 +16,8 @@ test('what someone shares opens to look at, cannot be changed, and leaves nothin
   await list.getByText('Allotment, who does what').click()
   const text = page.locator('.ProseMirror')
   await expect(text.getByText('We share the allotment')).toBeVisible({ timeout: 30_000 })
+  // A heading in the page looks as it does in Docs, not as the title of the page.
+  await expect(text.getByRole('heading', { name: 'What we agreed' })).toHaveCSS('font-size', '26px')
   const before = await text.innerText()
   await text.getByText('We share the allotment').click()
   await page.keyboard.type('mine')
