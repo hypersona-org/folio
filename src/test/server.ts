@@ -73,7 +73,7 @@ export class Network implements OnlineDetector {
 }
 
 export class Server {
-  private readonly opOptions: ConstructorParameters<typeof FakeOp>[0] & object = { par: true, clientId: `${ORIGIN}/client.json`, idClaims: { name: 'Personal' } }
+  private readonly opOptions: ConstructorParameters<typeof FakeOp>[0] & object = { par: true, clientId: `${ORIGIN}/client.json`, idClaims: { name: 'Personal' }, detailsTypes: ['https://hypersona.org/ns/rar#persona-data'], asksShared: true, asksRecipients: true }
   readonly op = new FakeOp(this.opOptions)
   /** What `/config.json` says: by default only the Hypersona service, as an older container wrote it. */
   config: Record<string, unknown> = { issuer: BASE }

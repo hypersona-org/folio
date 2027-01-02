@@ -89,15 +89,19 @@ export function accessPage(config: Config, origin: string, who: Persona): string
  * (`/client.json`), and Hypersona sends the person back to its root. It asks for the kinds of all its parts at once,
  * so one consent covers Tasks, Docs and Slides. The Memories page asks for memories itself, with `access`: a second
  * session over the same store, whose answer the page that comes back finishes as any other.
+ *
+ * With its own kinds Folio also asks for the two things its sharing screens show: what other people share with the
+ * person (the sidebar, `/shared`) and who the person shares with from Folio (the Share panel). Hypersona asks the
+ * person about each only because Folio says so here. The Memories page leaves both out: an answer given stays.
  */
-export function makeSession(config: Config, origin: string, store: SessionStore | undefined, fetchImpl?: typeof fetch, access: AccessRequest[] = folioAccess()): OAuthSession {
+export function makeSession(config: Config, origin: string, store: SessionStore | undefined, fetchImpl?: typeof fetch, access?: AccessRequest[]): OAuthSession {
   return new OAuthSession({
     issuer: config.issuer,
     clientId: clientIdOf(config, origin),
     redirectUri: `${origin}/`,
     store,
     fetch: fetchImpl,
-    access,
+    ...(access === undefined ? { access: folioAccess(), sharedWithMe: true, shareRecipients: true } : { access }),
   })
 }
 

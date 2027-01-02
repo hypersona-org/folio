@@ -47,6 +47,12 @@ export interface FakeOpOptions {
   parAnswer?: { status: number, body: unknown }
   /** Issue a refresh token with each access token, rotated once as on the real server. */
   refresh?: boolean
+  /** The types of `authorization_details` the metadata lists. No list when left out. */
+  detailsTypes?: unknown
+  /** The server asks about what others share only when the app says so (`shared_with_me_supported`). */
+  asksShared?: true
+  /** The server can ask who the person shares with from the app (`share_recipients_supported`). */
+  asksRecipients?: true
 }
 
 export class FakeOp {
@@ -103,6 +109,9 @@ export class FakeOp {
         token_endpoint: `${BASE}/token`,
         ...(this.options.issParameter ? { authorization_response_iss_parameter_supported: true } : {}),
         ...(this.options.par === undefined ? {} : { pushed_authorization_request_endpoint: this.options.par === true ? `${BASE}/par` : this.options.par }),
+        ...(this.options.detailsTypes === undefined ? {} : { authorization_details_types_supported: this.options.detailsTypes }),
+        ...(this.options.asksShared ? { shared_with_me_supported: true } : {}),
+        ...(this.options.asksRecipients ? { share_recipients_supported: true } : {}),
         code_challenge_methods_supported: this.options.withoutS256 ? ['plain'] : ['S256'],
       })
     }
