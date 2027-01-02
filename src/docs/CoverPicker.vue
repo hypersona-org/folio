@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { COVERS, coverIri, ownCover } from './covers'
 import { Button } from '@/components/ui/button'
-import BarIcon from './BarIcon.vue'
+import Icon from '@/components/Icon.vue'
 
 /**
  * Picks a page's cover (round v126): one of Folio's covers, or one of the person's pictures through the add-media
@@ -35,7 +35,7 @@ const emit = defineEmits<{ pick: [iri: string], pictures: [], remove: [], close:
       From your Hypersona
     </p>
     <Button type="button" variant="outline" class="your-pictures w-full justify-start" @click="emit('pictures')">
-      <BarIcon name="image" :size="16" />Choose one of your pictures…
+      <Icon name="picture" :size="16" />Choose one of your pictures…
     </Button>
   </div>
 </template>

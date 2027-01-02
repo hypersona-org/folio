@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Button } from '@/components/ui/button'
 import Icon from '@/components/Icon.vue'
+import AgentMark from '@/suite/AgentMark.vue'
 import type { PlacedSuggestion } from './tracked'
 import { summary } from './tracked'
 
@@ -32,7 +33,7 @@ const words = computed(() => {
 
 <template>
   <section class="suggestion-bar" aria-label="Suggestions">
-    <img src="./icons/agent.svg" alt="" width="22" height="22">
+    <AgentMark :size="22" />
     <p class="suggestion-words" :title="item === undefined ? undefined : summary(item)">
       <strong>{{ item?.suggestion.author ?? agent }}</strong> {{ words }}
     </p>
@@ -49,7 +50,7 @@ const words = computed(() => {
     </Button>
     <span v-if="count > 1 || (count === 1 && !item)" class="suggestion-steps">
       <button type="button" aria-label="Previous suggestion" @click="$emit('step', -1)">
-        <Icon name="chevron-right" :size="16" class="step-back" />
+        <Icon name="back" />
       </button>
       <output>{{ at === undefined ? '' : `${at} of ${count}` }}</output>
       <button type="button" aria-label="Next suggestion" @click="$emit('step', 1)">
@@ -124,9 +125,5 @@ const words = computed(() => {
 
 .suggestion-steps button:focus-visible {
   outline: 2px solid var(--f2-agent);
-}
-
-.step-back {
-  transform: scaleX(-1);
 }
 </style>

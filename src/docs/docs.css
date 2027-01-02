@@ -158,7 +158,6 @@ textarea.page-title::placeholder { color: var(--f-faint); opacity: 1; }
 .mention, .page-editor .mention { display: inline-flex; align-items: center; background: var(--f-orange-bg); color: var(--f2-orange-text); border-radius: 4px; padding: 0 5px; text-decoration: none; font-weight: 500; }
 .page-editor a:has(.mention), .page-editor .mention a { text-decoration: none; }
 
-.agent-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; background: var(--f-agent); color: var(--f2-on); flex: none; }
 
 
 /* Popovers */
@@ -187,7 +186,6 @@ textarea.page-title::placeholder { color: var(--f-faint); opacity: 1; }
 .review-steps button:hover { background: var(--f-hover); }
 .review-steps button:focus-visible { outline: 2px solid var(--f-agent); outline-offset: -2px; }
 .review-bar.stepping .review-at { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
-.review-back { transform: scaleX(-1); }
 .part-docs .review-bar .review-all { flex: none; height: 34px; padding: 0 14px; border-radius: 9px; background: var(--f-agent); color: var(--f2-on); }
 .part-docs .review-bar .review-all:hover { background: color-mix(in srgb, var(--f-agent) 88%, var(--f2-text)); }
 .menu-access { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 6px; color: var(--f-text); font-size: 13px; text-decoration: none; white-space: nowrap; }
@@ -213,7 +211,6 @@ textarea.page-title::placeholder { color: var(--f-faint); opacity: 1; }
 /* Formatting controls, round v54 (THU-535): the bar over a selection, the Text menu, the slash menu. */
 .format-bar { position: fixed; z-index: 22; display: flex; align-items: center; gap: 2px; background: var(--f2-card); border: 1px solid var(--f-line); border-radius: 10px; box-shadow: var(--f2-raise); padding: 4px; font: 400 14px/20px 'Inter Variable', system-ui, sans-serif; color: var(--f-text); }
 .format-rule { width: 1px; height: 18px; margin: 0 3px; background: var(--f-line); flex: none; }
-.bar-icon { flex: none; }
 a.format-key { text-decoration: none; font-size: 13px; }
 .format-bar .format-key.quiet { color: var(--f-muted); }
 .format-bar .format-key.text-menu { padding: 0 8px; }
@@ -302,7 +299,7 @@ a.format-key { text-decoration: none; font-size: 13px; }
 .page-editor .todo-meta .todo-list { display: inline-flex; align-items: center; gap: 6px; }
 /* As wide as the ⋯ button and its gap in the lines of to-dos, so what stands at the right ends on one line. */
 .page-editor li.todo-plain > .todo-meta { padding-right: 34px; }
-.page-editor .todo-menu-button { width: 24px; height: 22px; border-radius: 5px; color: var(--f-muted); opacity: 0; }
+.page-editor .todo-menu-button { display: grid; place-items: center; width: 24px; height: 22px; border-radius: 5px; color: var(--f-muted); opacity: 0; }
 .page-editor li.todo-linked:hover .todo-menu-button, .page-editor .todo-menu-button:focus-visible { opacity: 1; }
 .page-editor .todo-menu-button:hover { background: var(--f2-hover); }
 .page-editor li.todo-linked:hover { background: var(--f2-side); border-radius: 6px; }
@@ -384,12 +381,10 @@ a.format-key { text-decoration: none; font-size: 13px; }
 .block-menu-item:hover, .block-menu-item:focus { background: var(--f-hover); outline: none; }
 .block-menu-item:focus-visible { outline: 2px solid var(--f-agent); outline-offset: -2px; }
 .block-menu-item:disabled { color: var(--f-faint); background: none; cursor: default; opacity: .6; }
-.block-menu-item .bar-icon { flex: none; color: var(--f-muted); }
+.block-menu-item .icon { flex: none; color: var(--f-muted); }
 .block-menu-item span { flex: 1; }
 .block-menu-item kbd { font: 400 12px/1 var(--f2-ui, 'Inter Variable', sans-serif); color: var(--f-faint); }
 .block-menu-item.back { color: var(--f-muted); font-size: 13px; }
-.block-menu-item .to-left { transform: rotate(90deg); }
-.block-menu-item .to-right { transform: rotate(-90deg); }
 
 /* A block that is held by its grip is tinted as a whole, not its words. */
 .page-editor .ProseMirror-hideselection *::selection { background: transparent; }

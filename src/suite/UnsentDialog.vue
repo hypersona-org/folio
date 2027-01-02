@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
+import Icon from '@/components/Icon.vue'
+import type { IconName } from '@/components/icons'
 import type { Left } from './last'
 import type { Unsent } from './unsent'
 
@@ -60,12 +62,7 @@ const why = computed(() => {
 /** A change of another persona says so where the list mixes them. */
 const says = (each: Unsent) => each.persona === props.persona || elsewhere.value !== undefined ? each.what : `In ${props.nameOf(each.persona) ?? 'another persona'}`
 
-const ICONS: Record<Unsent['kind'], string[]> = {
-  page: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5'],
-  todo: ['M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17z'],
-  deck: ['M3 4h18M5 4v11h14V4M9 20l3-5 3 5'],
-  memory: ['M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z'],
-}
+const ICONS = { page: 'page', todo: 'todos', deck: 'deck', memory: 'spark' } as const satisfies Record<Unsent['kind'], IconName>
 </script>
 
 <template>
@@ -82,7 +79,7 @@ const ICONS: Record<Unsent['kind'], string[]> = {
         </DialogDescription>
         <ul v-if="rows.length > 0" class="unsent-list">
           <li v-for="each in rows" :key="`${each.persona} ${each.id}`">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path v-for="d in ICONS[each.kind]" :key="d" :d="d" /></svg>
+            <Icon :name="ICONS[each.kind]" />
             <b>{{ each.name }}</b>
             <span>{{ says(each) }}</span>
           </li>

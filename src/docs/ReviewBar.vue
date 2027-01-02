@@ -23,7 +23,7 @@ defineEmits<{ step: [by: 1 | -1], acceptAll: [] }>()
     </p>
     <span class="review-steps">
       <button type="button" aria-label="Previous suggestion" @click="$emit('step', -1)">
-        <Icon name="chevron-right" :size="18" class="review-back" />
+        <Icon name="back" :size="18" />
       </button>
       <output class="review-at">{{ at === undefined ? '' : `${at} of ${count}` }}</output>
       <button type="button" aria-label="Next suggestion" @click="$emit('step', 1)">

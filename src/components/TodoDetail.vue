@@ -617,7 +617,7 @@ async function copy() {
         :disabled="disabled"
         @click="$emit('change', { starred: !todo.starred })"
       >
-        <Icon name="star-row" :size="18" />
+        <Icon name="star" :size="18" />
       </button>
       <button type="button" class="detail-tool expand" :aria-pressed="wide" aria-label="Large" title="Large" @click="wide = !wide">
         <Icon name="expand" :size="17" />

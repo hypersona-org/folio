@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { iconMarkup } from '@/components/icons'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Editor, defaultValueCtx, editorViewCtx, editorViewOptionsCtx, parserCtx, remarkStringifyOptionsCtx, rootCtx, schemaCtx, serializerCtx } from '@milkdown/kit/core'
 import {
@@ -144,7 +145,7 @@ function blockHandle(ctx: import('@milkdown/kit/ctx').Ctx) {
   add.className = 'block-add'
   add.setAttribute('aria-label', 'Add a block below')
   add.title = 'Add a block below'
-  add.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>'
+  add.innerHTML = iconMarkup('plus')
   const grip = document.createElement('button')
   grip.type = 'button'
   grip.className = 'block-grip'
@@ -153,7 +154,7 @@ function blockHandle(ctx: import('@milkdown/kit/ctx').Ctx) {
   grip.title = 'Drag to move, click for more'
   // Both are for the pointer, which shows them: on the keyboard it is Cmd or Ctrl and /.
   add.tabIndex = grip.tabIndex = -1
-  grip.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>'
+  grip.innerHTML = iconMarkup('grip')
   handle.append(add, grip)
   const provider = new BlockProvider({ ctx, content: handle, getOffset: () => 6, getPlacement: () => 'left-start' })
   add.addEventListener('mousedown', event => event.preventDefault())
@@ -491,7 +492,7 @@ function meta(parts: [string, string][], menuFor?: string): HTMLElement {
     button.className = 'todo-menu-button'
     button.setAttribute('aria-label', 'To-do menu')
     button.setAttribute('data-todo-menu', menuFor)
-    button.textContent = '⋯'
+    button.innerHTML = iconMarkup('more')
     box.append(button)
   }
   return box

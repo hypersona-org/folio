@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TypingBar from '@/components/TypingBar.vue'
-import BarIcon from './BarIcon.vue'
+import Icon from '@/components/Icon.vue'
 import type { TurnKind } from './blocks'
 import type { Format, Formatting } from './format'
 import { BLOCKS, linkAddress } from './format'
-import type { IconName } from './icons'
+import type { IconName } from '@/components/icons'
 
 /**
  * The bar above the keyboard while a page is typed in on a phone (round v336, screens 1 to 6). With only the caret it
@@ -47,13 +47,13 @@ const SIZES: { kind: TurnKind, name: string, look: string }[] = [
   { kind: 'h3', name: 'Small', look: 'small' },
 ]
 const LISTS: { kind: TurnKind, name: string, icon: IconName }[] = [
-  { kind: 'bullet', name: 'List', icon: 'bullet' },
+  { kind: 'bullet', name: 'List', icon: 'list' },
   { kind: 'ordered', name: 'Numbered', icon: 'ordered' },
-  { kind: 'todo', name: 'Checklist', icon: 'todo' },
-  { kind: 'toggle', name: 'Toggle', icon: 'toggle' },
+  { kind: 'todo', name: 'Checklist', icon: 'checklist' },
+  { kind: 'toggle', name: 'Toggle', icon: 'chevron-right' },
 ]
 const BOXES: { kind: TurnKind, name: string, icon: IconName }[] = [
-  { kind: 'callout', name: 'Callout', icon: 'info' },
+  { kind: 'callout', name: 'Callout', icon: 'callout' },
   { kind: 'quote', name: 'Quote', icon: 'quote' },
   { kind: 'codeblock', name: 'Code', icon: 'code' },
 ]
@@ -61,17 +61,17 @@ const MINE = [
   { action: 'copy', icon: 'copy', name: 'Copy' },
   { action: 'up', icon: 'up', name: 'Up' },
   { action: 'down', icon: 'down', name: 'Down' },
-  { action: 'delete', icon: 'trash', name: 'Delete' },
+  { action: 'delete', icon: 'delete', name: 'Delete' },
 ] as const
 const WRITE: { what: TurnKind | 'table' | 'divider', name: string, icon: IconName }[][] = [
   [
     { what: 'h2', name: 'Heading', icon: 'h2' },
-    { what: 'bullet', name: 'List', icon: 'bullet' },
-    { what: 'todo', name: 'Checklist', icon: 'todo' },
-    { what: 'toggle', name: 'Toggle', icon: 'toggle' },
+    { what: 'bullet', name: 'List', icon: 'list' },
+    { what: 'todo', name: 'Checklist', icon: 'checklist' },
+    { what: 'toggle', name: 'Toggle', icon: 'chevron-right' },
   ],
   [
-    { what: 'callout', name: 'Callout', icon: 'info' },
+    { what: 'callout', name: 'Callout', icon: 'callout' },
     { what: 'quote', name: 'Quote', icon: 'quote' },
     { what: 'table', name: 'Table', icon: 'table' },
     { what: 'divider', name: 'Divider', icon: 'divider' },
@@ -195,7 +195,7 @@ onBeforeUnmount(() => {
 
     <form v-if="linking" class="phone-link" @submit.prevent="applyLink">
       <label class="typing-field">
-        <BarIcon name="link" :size="18" />
+        <Icon name="link" :size="18" />
         <input
           ref="field"
           v-model="address"
@@ -209,51 +209,51 @@ onBeforeUnmount(() => {
         >
       </label>
       <button v-if="has('link')" type="button" class="typing-key" aria-label="Remove link" @click="then(() => emit('link', undefined))">
-        <BarIcon name="unlink" :size="20" />
+        <Icon name="unlink" :size="20" />
       </button>
       <button type="submit" class="typing-go">
         {{ has('link') ? 'Save' : 'Link' }}
       </button>
       <button type="button" class="typing-key quiet" aria-label="Back to the page" @click="then(() => emit('back'))">
-        <BarIcon name="x" :size="20" />
+        <Icon name="close" :size="20" />
       </button>
     </form>
 
     <template v-else-if="!state.empty">
       <button type="button" class="typing-chip" :aria-expanded="panel === 'aa'" aria-haspopup="menu" @click="open('aa')">
-        <span>{{ kindName }}</span><BarIcon name="chevron" :size="16" />
+        <span>{{ kindName }}</span><Icon name="chevron-down" :size="16" />
       </button>
       <button v-for="mark in MARKS" :key="mark.what" type="button" class="typing-key" :aria-label="mark.name" :aria-pressed="has(mark.what)" @click="then(() => emit('format', mark.what))">
-        <BarIcon :name="mark.icon" :size="20" />
+        <Icon :name="mark.icon" :size="20" />
       </button>
       <button type="button" class="typing-key" aria-label="Link" :aria-pressed="has('link')" @click="openLink">
-        <BarIcon name="link" :size="20" />
+        <Icon name="link" :size="20" />
       </button>
     </template>
 
     <template v-else>
       <button type="button" class="typing-key main" :aria-label="panel === 'plus' ? 'Back to the keyboard' : 'Add'" @click="open('plus')">
-        <BarIcon :name="panel === 'plus' ? 'x' : 'plus'" :size="20" />
+        <Icon :name="panel === 'plus' ? 'close' : 'plus'" :size="20" />
       </button>
       <button type="button" class="typing-key" aria-label="Text style" :aria-expanded="panel === 'aa'" @click="open('aa')">
-        <BarIcon name="style" :size="22" />
+        <Icon name="style" :size="22" />
       </button>
       <button type="button" class="typing-key" aria-label="Checklist" :aria-pressed="is('todo')" @click="then(() => emit('turn', 'todo'))">
-        <BarIcon name="todo" :size="20" />
+        <Icon name="checklist" :size="20" />
       </button>
       <button type="button" class="typing-key" aria-label="List" :aria-pressed="is('bullet')" @click="then(() => emit('turn', 'bullet'))">
-        <BarIcon name="bullet" :size="20" />
+        <Icon name="list" :size="20" />
       </button>
       <button type="button" class="typing-key" aria-label="Picture" @click="bring(() => emit('picture'))">
-        <BarIcon name="image" :size="20" />
+        <Icon name="picture" :size="20" />
       </button>
       <button type="button" class="typing-key" aria-label="Mention a person" @click="bring(() => emit('mention'))">
-        <BarIcon name="at" :size="20" />
+        <Icon name="at" :size="20" />
       </button>
       <span class="typing-grow" />
       <span class="typing-rule" />
       <button type="button" class="typing-key" aria-label="Undo" :aria-disabled="state.undo !== true" @click="undo">
-        <BarIcon name="undo" :size="20" />
+        <Icon name="undo" :size="20" />
       </button>
     </template>
 
@@ -261,10 +261,10 @@ onBeforeUnmount(() => {
       <template v-if="panel === 'aa'">
         <div class="typing-group">
           <button v-for="mark in MARKS" :key="mark.what" type="button" class="typing-tile" :aria-label="mark.name" :aria-pressed="has(mark.what)" @click="then(() => emit('format', mark.what))">
-            <BarIcon :name="mark.icon" :size="20" />
+            <Icon :name="mark.icon" :size="20" />
           </button>
           <button type="button" class="typing-tile" aria-label="Link" :aria-pressed="has('link')" @click="openLink">
-            <BarIcon name="link" :size="20" />
+            <Icon name="link" :size="20" />
           </button>
         </div>
         <div role="group" aria-label="Turn into">
@@ -275,18 +275,18 @@ onBeforeUnmount(() => {
           </div>
           <div class="typing-row">
             <button v-for="list in LISTS" :key="list.kind" type="button" class="typing-tile up" :aria-pressed="is(list.kind)" :aria-disabled="!can(list.kind)" @click="turn(list.kind)">
-              <BarIcon :name="list.icon" :size="19" />{{ list.name }}
+              <Icon :name="list.icon" :size="19" />{{ list.name }}
             </button>
           </div>
           <div class="typing-row">
             <button v-for="box in BOXES" :key="box.kind" type="button" class="typing-tile" :aria-label="box.kind === 'codeblock' ? 'Code block' : undefined" :aria-pressed="is(box.kind)" :aria-disabled="!can(box.kind)" @click="turn(box.kind)">
-              <BarIcon :name="box.icon" :size="18" />{{ box.name }}
+              <Icon :name="box.icon" :size="18" />{{ box.name }}
             </button>
           </div>
         </div>
         <div class="typing-row" role="group" aria-label="This block">
           <button v-for="each in MINE" :key="each.action" type="button" class="typing-tile quiet" :class="{ red: each.action === 'delete' }" @click="onBlock(each.action)">
-            <BarIcon :name="each.icon" :size="17" />{{ each.name }}
+            <Icon :name="each.icon" :size="17" />{{ each.name }}
           </button>
         </div>
       </template>
@@ -296,13 +296,13 @@ onBeforeUnmount(() => {
         </p>
         <div class="typing-row">
           <button type="button" class="typing-tile own blue" @click="bring(() => emit('todos'))">
-            <BarIcon name="listTodo" :size="22" />To-dos
+            <Icon name="todos" :size="22" />To-dos
           </button>
           <button type="button" class="typing-tile own green" @click="bring(() => emit('picture'))">
-            <BarIcon name="image" :size="22" />Picture
+            <Icon name="picture" :size="22" />Picture
           </button>
           <button type="button" class="typing-tile own orange" @click="bring(() => emit('mention'))">
-            <BarIcon name="at" :size="22" />Person
+            <Icon name="at" :size="22" />Person
           </button>
         </div>
         <p class="typing-label">
@@ -310,7 +310,7 @@ onBeforeUnmount(() => {
         </p>
         <div v-for="(row, at) in WRITE" :key="at" class="typing-row">
           <button v-for="each in row" :key="each.what" type="button" class="typing-tile up" @click="then(() => emit('add', each.what))">
-            <BarIcon :name="each.icon" :size="19" />{{ each.name }}
+            <Icon :name="each.icon" :size="19" />{{ each.name }}
           </button>
         </div>
       </template>

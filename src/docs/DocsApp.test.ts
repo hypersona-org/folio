@@ -1368,7 +1368,8 @@ describe('Folio Docs', () => {
     await openGarden()
     const page = wrapper!
     const bar = page.find('.docs-phone-bar')
-    expect(bar.find('.docs-phone-back').text()).toBe('‹ Garden')
+    expect(bar.find('.docs-phone-back').text()).toBe('Garden')
+    expect(bar.find('.docs-phone-back svg').exists()).toBe(true)
     expect(page.find('.folio').classes()).toContain('phone-main')
     // The page menu lives in the phone bar, since the shell's top bar is hidden.
     await bar.find('.more [aria-label=More]').trigger('click')

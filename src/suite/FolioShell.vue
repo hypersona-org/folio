@@ -25,8 +25,6 @@ import SharedList from '@/sharing/SharedList.vue'
 import { KIND_ICONS, sharedHref, useShared } from '@/sharing/shared'
 import { nameOf } from '@/sharing/withme'
 import '@/sharing/share.css'
-import folder from './icons/folder.svg'
-import info from './icons/info.svg'
 
 // The Folio sidebar of round v326 (1550:1208): Find, the places, the pages, and the persona at the bottom. On a phone the
 // sidebar is a drawer, and a bar at the bottom holds the places a thumb needs most. The top bar is that of round v59
@@ -329,7 +327,7 @@ function find(query: string): SwitcherGroup[] {
         <button v-if="folded" type="button" class="folio-tool folio-unfold" aria-label="Show the sidebar" title="Show the sidebar" @click="fold(false)">
           <Icon name="sidebar" />
         </button>
-        <img v-if="details !== undefined || trail.length > 1" :src="folder" alt="" width="14" height="14">
+        <Icon v-if="details !== undefined || trail.length > 1" class="folio-crumb-icon" name="folder" :size="14" />
         <template v-for="(step, index) in trail" :key="index">
           <span v-if="index > 0" class="folio-crumb" aria-hidden="true">/</span>
           <!-- A part can draw the last entry itself, such as a name to rename in place (Slides, Figma v67); the
@@ -337,11 +335,11 @@ function find(query: string): SwitcherGroup[] {
           <slot v-if="$slots.crumb && index === trail.length - 1" name="crumb" :step="step" />
           <Popover v-if="details !== undefined && index === trail.length - 1" @update:open="copied = false">
             <PopoverTrigger v-if="$slots.crumb" class="folio-crumb folio-stored folio-stored-icon" :aria-label="`${step}, details`">
-              <img :src="info" alt="" width="14" height="14">
+              <Icon name="info" :size="14" />
             </PopoverTrigger>
             <PopoverTrigger v-else class="folio-crumb folio-stored" :aria-label="`${step}, details`">
               {{ step }}
-              <img :src="info" alt="" width="14" height="14">
+              <Icon name="info" :size="14" />
             </PopoverTrigger>
             <PopoverContent class="folio-details" aria-label="Details">
               <h2>Details</h2>
@@ -371,10 +369,10 @@ function find(query: string): SwitcherGroup[] {
     </div>
     <nav v-show="!typing" class="folio-tabs" aria-label="Folio">
       <component :is="hrefOf('home') === undefined ? 'span' : 'a'" class="folio-tab" :class="{ current: suite.config.part === 'home' }" :href="hrefOf('home')" :aria-current="suite.config.part === 'home' ? 'page' : undefined">
-        <Icon name="home" :size="22" />Home
+        <Icon name="home" :size="21" />Home
       </component>
       <button type="button" class="folio-tab" :class="{ current: suite.config.part === 'docs' }" :aria-expanded="phonePane === 'side'" @click="emit('update:phonePane', 'side')">
-        <Icon name="page" :size="22" />Pages
+        <Icon name="page" :size="21" />Pages
       </button>
       <button v-if="suite.config.part === 'docs'" type="button" class="folio-tab folio-tab-new" aria-label="New page" @click="emit('new-page')">
         <Icon name="plus" :size="22" />
@@ -383,10 +381,10 @@ function find(query: string): SwitcherGroup[] {
         <Icon name="plus" :size="22" />
       </a>
       <component :is="placeAs('tasks')" :type="placeAs('tasks') === 'button' ? 'button' : undefined" class="folio-tab" :class="{ current: suite.config.part === 'tasks' }" :href="hrefOf('tasks')" :aria-current="suite.config.part === 'tasks' ? 'page' : undefined" @click="toStart('tasks')">
-        <Icon name="todos" :size="22" />To-dos
+        <Icon name="todos" :size="21" />To-dos
       </component>
       <component :is="placeAs('slides')" :type="placeAs('slides') === 'button' ? 'button' : undefined" class="folio-tab" :class="{ current: suite.config.part === 'slides' }" :href="hrefOf('slides')" :aria-current="suite.config.part === 'slides' ? 'page' : undefined" @click="toStart('slides')">
-        <Icon name="deck" :size="22" />Slides
+        <Icon name="deck" :size="21" />Slides
       </component>
     </nav>
     <!-- A short note at the bottom, such as a delete with Undo. A phone shows one pane at a time: it stands over both. -->

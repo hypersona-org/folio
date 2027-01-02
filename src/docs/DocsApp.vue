@@ -18,7 +18,6 @@ import ReviewBar from './ReviewBar.vue'
 import FormatBar from './FormatBar.vue'
 import PhoneBar from './PhoneBar.vue'
 import SlashMenu from './SlashMenu.vue'
-import BarIcon from './BarIcon.vue'
 import CoverPicker from './CoverPicker.vue'
 import IconPicker from './IconPicker.vue'
 import { ownCover } from './covers'
@@ -1411,7 +1410,7 @@ watch(() => state.suggestions, (list) => {
   <DefineMore>
     <div v-if="page" class="more">
       <Button type="button" variant="ghost" size="icon-sm" class="icon-button text-base text-(--f-muted)" aria-label="More" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
-        ⋯
+        <Icon name="more" :size="18" />
       </Button>
       <div v-if="menuOpen" class="more-menu" role="menu">
         <Button v-if="narrowShell && page.resource !== undefined" type="button" role="menuitem" variant="ghost" size="sm" class="menu-share justify-start font-normal text-foreground" @click="menuOpen = false; phoneShare?.openSheet()">
@@ -1430,7 +1429,7 @@ watch(() => state.suggestions, (list) => {
           Link a deck
         </Button>
         <a role="menuitem" class="menu-access" :href="manage" target="_blank" rel="noopener" @click="menuOpen = false">
-          Who can read and suggest <span aria-hidden="true">↗</span>
+          Who can read and suggest<Icon name="open" :size="14" />
         </a>
         <Button type="button" role="menuitem" variant="ghost" size="sm" class="danger justify-start font-normal text-destructive hover:text-destructive" @click="remove">
           Delete page
@@ -1477,7 +1476,7 @@ watch(() => state.suggestions, (list) => {
       <ShareButton v-if="narrowShell" ref="phoneShare" sheet-only :title="page?.title ?? 'this page'" what="the page" :thing="page?.resource === undefined ? undefined : { item: page.resource }" />
       <header v-if="narrowShell" class="docs-phone-bar">
         <Button type="button" variant="ghost" size="sm" class="docs-phone-back" @click="phonePane = 'side'">
-          ‹ {{ backLabel }}
+          <Icon name="back" /><span class="truncate">{{ backLabel }}</span>
         </Button>
         <p class="save-state" role="status">
           {{ saveText }}
@@ -1513,7 +1512,7 @@ watch(() => state.suggestions, (list) => {
             <img :src="coverSrc" alt="">
             <div class="cover-actions">
               <Button type="button" variant="secondary" size="sm" class="change-cover" @click="choosing = 'cover'">
-                <BarIcon name="image" :size="15" />Change cover
+                <Icon name="picture" :size="15" />Change cover
               </Button>
             </div>
           </div>
@@ -1523,10 +1522,10 @@ watch(() => state.suggestions, (list) => {
             </button>
             <div class="head-actions">
               <Button v-if="!page.details.icon" type="button" variant="ghost" size="sm" class="add-icon text-(--f-muted)" @click="choosing = 'icon'">
-                <BarIcon name="smile" :size="15" />Add icon
+                <Icon name="smile" :size="15" />Add icon
               </Button>
               <Button v-if="!coverSrc" type="button" variant="ghost" size="sm" class="add-cover text-(--f-muted)" @click="choosing = 'cover'">
-                <BarIcon name="image" :size="15" />Add cover
+                <Icon name="picture" :size="15" />Add cover
               </Button>
             </div>
             <CoverPicker
@@ -1722,17 +1721,17 @@ watch(() => state.suggestions, (list) => {
         In Folio Tasks · {{ lineMenuTodo && state.linksRead ? listTitle(lineMenuTodo, listTitles) : 'Inbox' }}
       </p>
       <a class="line-menu-item" role="menuitem" :href="tasksHref(lineMenuTodo?.list)" @click="lineMenu = undefined">
-        <span class="line-menu-glyph" aria-hidden="true"><BarIcon name="open" :size="15" /></span>Open in Folio Tasks
+        <span class="line-menu-glyph" aria-hidden="true"><Icon name="open" :size="15" /></span>Open in Folio Tasks
       </a>
       <button v-if="dueDraft === undefined" type="button" class="line-menu-item" role="menuitem" @click="dueDraft = lineMenuTodo?.due?.slice(0, 10) ?? ''">
-        <span class="line-menu-glyph" aria-hidden="true"><BarIcon name="calendar" :size="15" /></span>Change due date
+        <span class="line-menu-glyph" aria-hidden="true"><Icon name="calendar" :size="15" /></span>Change due date
       </button>
       <label v-else class="line-menu-due">
         <span class="sr-only">Due date</span>
         <input ref="dueField" type="date" :value="dueDraft" @change="e => setDue((e.target as HTMLInputElement).value)">
       </label>
       <button type="button" class="line-menu-item remove-line" role="menuitem" @click="removeLine">
-        <span class="line-menu-glyph" aria-hidden="true"><BarIcon name="x" :size="15" /></span>Remove from page
+        <span class="line-menu-glyph" aria-hidden="true"><Icon name="close" :size="15" /></span>Remove from page
       </button>
       <p class="line-menu-note">
         The to-do stays in Folio Tasks.

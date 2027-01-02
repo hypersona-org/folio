@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import BarIcon from './BarIcon.vue'
+import Icon from '@/components/Icon.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SlashItem } from './format'
 import { slashMatches } from './format'
@@ -105,7 +105,7 @@ const kind = (item: SlashItem) => `slash-${item.id}`
         @mouseenter="current = indexOf(item)"
         @click="emit('pick', item)"
       >
-        <BarIcon class="slash-glyph" :name="item.glyph" :size="18" />
+        <Icon class="slash-glyph" :name="item.glyph" :size="18" />
         <span class="slash-text"><span class="slash-name">{{ item.name }}</span><span class="slash-hint">{{ item.hint }}</span></span>
       </button>
     </template>

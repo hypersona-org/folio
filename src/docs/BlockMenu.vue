@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
-import BarIcon from './BarIcon.vue'
+import Icon from '@/components/Icon.vue'
 import type { BlockAction, TurnKind } from './blocks'
 import { TURNS } from './format'
 
@@ -28,7 +28,7 @@ const items = computed(() => [
   { action: 'copy' as const, name: 'Duplicate', icon: 'copy' as const, off: false },
   { action: 'up' as const, name: 'Move up', icon: 'up' as const, off: !props.block.up, keys: keys('↑') },
   { action: 'down' as const, name: 'Move down', icon: 'down' as const, off: !props.block.down, keys: keys('↓') },
-  { action: 'delete' as const, name: 'Delete', icon: 'trash' as const, off: false },
+  { action: 'delete' as const, name: 'Delete', icon: 'delete' as const, off: false },
 ])
 const turns = computed(() => TURNS.filter(each => props.block.turns.includes(each.kind)))
 const now = computed(() => TURNS.find(each => each.kind === props.block.kind))
@@ -72,7 +72,7 @@ function step(by: number) {
   >
     <template v-if="turning">
       <button type="button" role="menuitem" class="block-menu-item back" @click="turn(false)">
-        <BarIcon class="to-left" name="chevron" /><span>Turn into</span>
+        <Icon name="back" /><span>Turn into</span>
       </button>
       <button
         v-for="each in turns"
@@ -83,15 +83,15 @@ function step(by: number) {
         :aria-checked="each.kind === block.kind"
         @click="emit('act', { turn: each.kind })"
       >
-        <BarIcon :name="each.glyph" /><span>{{ each.name }}</span><BarIcon v-if="each.kind === block.kind" class="end" name="check" />
+        <Icon :name="each.glyph" /><span>{{ each.name }}</span><Icon v-if="each.kind === block.kind" class="end" name="tick" />
       </button>
     </template>
     <template v-else>
       <button v-if="now" type="button" role="menuitem" class="block-menu-item" aria-haspopup="menu" @click="turn(true)" @keydown.right.prevent="turn(true)">
-        <BarIcon :name="now.glyph" /><span>Turn into</span><BarIcon class="end to-right" name="chevron" />
+        <Icon :name="now.glyph" /><span>Turn into</span><Icon class="end" name="chevron-right" />
       </button>
       <button v-for="item in items" :key="item.name" type="button" role="menuitem" class="block-menu-item" :disabled="item.off" @click="emit('act', item.action)">
-        <BarIcon :name="item.icon" /><span>{{ item.name }}</span><kbd v-if="item.keys">{{ item.keys }}</kbd>
+        <Icon :name="item.icon" /><span>{{ item.name }}</span><kbd v-if="item.keys">{{ item.keys }}</kbd>
       </button>
     </template>
   </div>
