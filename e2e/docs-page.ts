@@ -8,7 +8,7 @@ interface Preview {
 }
 
 /** Opens the garden plan. `story` is a switch of src/docs/test/preview.ts. Answers what stands in for the server. */
-export async function openPlan(page: Page, story: 'long' | 'lines') {
+export async function openPlan(page: Page, story: 'long' | 'lines' | 'table') {
   const address = `/docs-test?${story}`
   await page.route(`**${address}`, route => route.fulfill({
     contentType: 'text/html',
