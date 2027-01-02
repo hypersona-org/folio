@@ -1,11 +1,11 @@
-import { Plugin } from '@milkdown/kit/prose/state'
+import { Plugin, TextSelection } from '@milkdown/kit/prose/state'
 import type { Command } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import type { Node } from '@milkdown/kit/prose/model'
 import { commandsCtx } from '@milkdown/kit/core'
-import { addRowAfterCommand, goToNextTableCellCommand } from '@milkdown/kit/preset/gfm'
+import { addRowAfterCommand } from '@milkdown/kit/preset/gfm'
 import { keymap } from '@milkdown/kit/prose/keymap'
-import { goToNextCell, isInTable } from '@milkdown/kit/prose/tables'
+import { findTable, goToNextCell, isInTable } from '@milkdown/kit/prose/tables'
 import { $prose } from '@milkdown/kit/utils'
 import type { Ctx } from '@milkdown/kit/ctx'
 import type { RenderType } from '@milkdown/kit/component/table-block'
@@ -37,13 +37,18 @@ export const plainTables = (ctx: Ctx) => ctx.update(remarkGFMPlugin.options.key,
 
 /**
  * Tab in the last cell of a table adds a row and goes to its first cell. Without it the browser takes the key: it
- * leaves the page, and what is typed next goes nowhere.
+ * leaves the page, and what is typed next goes nowhere. With the last row or column chosen as a whole it does the same.
  */
 export const tableKeys = $prose(ctx => {
-  const tab: Command = state => {
+  const tab: Command = (state, _dispatch, view) => {
     if (!isInTable(state) || goToNextCell(1)(state)) return false
     const commands = ctx.get(commandsCtx)
-    return commands.call(addRowAfterCommand.key) && commands.call(goToNextTableCellCommand.key)
+    if (view === undefined || !commands.call(addRowAfterCommand.key)) return false
+    const { doc, selection, tr } = view.state
+    const table = findTable(selection.$from)!
+    const added = table.start + table.node.content.size - table.node.lastChild!.nodeSize
+    view.dispatch(tr.setSelection(TextSelection.near(doc.resolve(added + 1))).scrollIntoView())
+    return true
   }
   return keymap({ Tab: tab })
 })

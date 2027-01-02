@@ -355,13 +355,14 @@ a.format-key { text-decoration: none; font-size: 13px; }
   .page-editor .ProseMirror > .milkdown-table-block { left: 0; width: auto; max-width: none; margin-left: calc(-1 * var(--page-side)); margin-right: calc(-1 * var(--page-side)); transform: none; }
   .page-editor .ProseMirror > .milkdown-table-block .table-wrapper { margin-left: 0; padding: 14px var(--page-side) 6px; }
 }
-/* A few words stay on one line (`tableCells`), and sentences keep a readable width: two such columns fit a phone. */
-.page-editor .milkdown-table-block .short { white-space: nowrap; }
+/* A few words stay on one line (`tableCells`), and sentences keep a readable width: two such columns fit a
+   phone. `pre` and not `nowrap`: without the editor's own white space a browser writes a typed space as another character. */
+.page-editor .milkdown-table-block .short { white-space: pre; }
 .page-editor .milkdown-table-block :is(th, td):not(.short) > p { min-width: 145px; }
 /* Paper does not scroll: there every column has to fit. */
 @media print {
   .page-editor .milkdown-table-block .table-wrapper { mask-image: none; }
-  .page-editor .milkdown-table-block .short { white-space: normal; }
+  .page-editor .milkdown-table-block .short { white-space: pre-wrap; }
   .page-editor .milkdown-table-block :is(th, td):not(.short) > p { min-width: 0; }
 }
 .page-editor .milkdown-table-block th { background: var(--f-side); font-weight: 600; }
