@@ -18,6 +18,7 @@ import { CellSelection } from '@milkdown/kit/prose/tables'
 import { wrapIn } from '@milkdown/kit/prose/commands'
 import { calloutSchema, remarkCallouts } from './callout'
 import type { CalloutKind } from './callout'
+import { drawingKeys, drawingView, drawings } from './drawing'
 import { TABLE_ICONS, plainTables, tableCells, tableKeys } from './table'
 import { remarkToggles, toggleKeys, toggleSchema, toggleTitleSchema, toggleView, toggles } from './toggle'
 import { act, blockAt, follow, holdsMore, kindAt, lineUnder, move, turnTyped } from './blocks'
@@ -1029,6 +1030,9 @@ onMounted(async () => {
     .use(toggleKeys)
     // A change an agent suggests is seen, also in a toggle that is closed.
     .use(toggles(state => (key.getState(state) ?? []).map(t => t.blockAt ?? t.from)))
+    .use(drawingView)
+    .use(drawingKeys)
+    .use(drawings(state => (key.getState(state) ?? []).map(t => t.from)))
     .use(tableKeys)
     .use(tableCells)
     .use(tableBlock)

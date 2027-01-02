@@ -16,7 +16,7 @@ import { docsHarness } from './mount'
 
 // Development only: shows Folio Docs (with `?home`, Home) on the synthetic garden story, without a server or a sign-in. With `?lines` the
 // beds are to-do lines that are Folio Tasks to-dos, and one line an agent wrote, as round v56 draws them. With `?long`
-// the page goes on for 24 more lines, with `?table` it starts with a wide table, and with `?links` there are more pages to link to.
+// the page goes on for 24 more lines, with `?table` it starts with a wide table, with `?drawing` it holds a drawing, and with `?links` there are more pages to link to.
 const { server, home: docs, plan, todos } = garden()
 if (new URLSearchParams(window.location.search).has('lines')) {
   const names = ['Order seed potatoes', 'Plant the garlic', 'Dig over bed 2']
@@ -35,6 +35,13 @@ if (new URLSearchParams(window.location.search).has('table')) {
     '| 2 | Worktop | Steen Atelier | 14 April | € 1 950 | 18 June | 1 day | Measures again once the cabinets stand. |',
   ]
   server.change(plan, { body: `Three quotes so far.\n\n${rows.join('\n')}\n\nThe bank holds enough.\n` })
+}
+if (new URLSearchParams(window.location.search).has('drawing')) {
+  const code = [
+    'flowchart LR', '  A[Throw] --> B[Dry for a week]', '  B --> C{Cracked?}', '  C -- yes --> D[Back to clay]', '  D --> A',
+    '  C -- no --> E[First firing]', '  E --> F[Glaze]', '  F --> G([Shelf])',
+  ]
+  server.change(plan, { body: `A bowl takes about three weeks.\n\n\`\`\`mermaid\n${code.join('\n')}\n\`\`\`\n\nA bowl that dries too fast cracks.\n` })
 }
 if (new URLSearchParams(window.location.search).has('links')) {
   const pages = [[docs, 'Paint and colours', '🎨'], [server.folder(docs, 'A week in Lisbon'), 'Packing', '🎒'], [docs, 'Seed swap', undefined]] as const
