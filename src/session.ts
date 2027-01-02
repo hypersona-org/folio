@@ -14,8 +14,8 @@ export interface Config {
    */
   clientId?: string
   /**
-   * Which part of Folio this page is: it follows the address (`/tasks`, `/docs`, `/slides`, `/memories`). Any other
-   * address is Home.
+   * Which part of Folio this page is: it follows the address (`/tasks`, `/docs`, `/slides`, `/memories`,
+   * `/shared`). Any other address is Home.
    */
   part: FolioPartId
   /** Where each app of the suite runs, for the app switcher and the links. Only the ones this copy knows. */

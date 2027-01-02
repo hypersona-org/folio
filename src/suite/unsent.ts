@@ -26,7 +26,7 @@ export interface Unsent {
   stays?: true
   persona: string
   /** The part whose store can send it. */
-  part: Exclude<FolioPartId, 'home'>
+  part: Exclude<FolioPartId, 'home' | 'shared'>
   /** Tells the same thing apart from another with its name, when two tabs have it. */
   id: string
 }

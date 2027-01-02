@@ -7,12 +7,13 @@ import { SLIDES_ACCESS } from '@/slides/access'
 
 /**
  * The apps of the suite. Folio is one app at one address with one client and one consent: Home at `/`, Tasks at
- * `/tasks`, Docs at `/docs`, Slides at `/slides` and Memories at `/memories`. Chronicle is an app of its own at its own address
- * (hypersona-org/chronicle); it is listed here so the pages can link to it.
+ * `/tasks`, Docs at `/docs`, Slides at `/slides`, Memories at `/memories`, and what other people share with the person at
+ * `/shared`. Chronicle is an app of its own at its own address (hypersona-org/chronicle); it is listed here so the pages
+ * can link to it.
  */
-export type PartId = 'home' | 'tasks' | 'docs' | 'slides' | 'memories' | 'chronicle'
+export type PartId = 'home' | 'tasks' | 'docs' | 'slides' | 'memories' | 'shared' | 'chronicle'
 
-export const PART_IDS: readonly PartId[] = ['home', 'tasks', 'docs', 'slides', 'memories', 'chronicle']
+export const PART_IDS: readonly PartId[] = ['home', 'tasks', 'docs', 'slides', 'memories', 'shared', 'chronicle']
 
 export interface Part {
   /** The name the person sees, also the client's name on the consent screen. */
@@ -65,6 +66,13 @@ export const PARTS: Record<PartId, Part> = {
     // Memories page asks for them alone (memoriesAccess). Nobody has to give them to use the rest of Folio.
     access: [{ datatypes: [MEMORY], actions: ['read', 'create', 'modify', 'delete'] }],
   },
+  shared: {
+    name: 'Folio',
+    folio: true,
+    background: '#ffffff',
+    // What people share is read as a visitor of their storage. The person lets Folio see it on Hypersona's own page.
+    access: [],
+  },
   chronicle: {
     name: 'Chronicle',
     folio: false,
@@ -79,14 +87,14 @@ export function isPartId(value: unknown): value is PartId {
 }
 
 /** The parts this app serves, and the path each opens at. */
-export const FOLIO_PARTS = ['home', 'tasks', 'docs', 'slides', 'memories'] as const satisfies readonly PartId[]
+export const FOLIO_PARTS = ['home', 'tasks', 'docs', 'slides', 'memories', 'shared'] as const satisfies readonly PartId[]
 export type FolioPartId = typeof FOLIO_PARTS[number]
 
-export const PATHS: Record<FolioPartId, string> = { home: '/', tasks: '/tasks', docs: '/docs', slides: '/slides', memories: '/memories' }
+export const PATHS: Record<FolioPartId, string> = { home: '/', tasks: '/tasks', docs: '/docs', slides: '/slides', memories: '/memories', shared: '/shared' }
 
 /**
- * What an address opens: `/tasks`, `/docs`, `/slides` and `/memories` and below are those parts. Every other address is
- * Home, which shows the landing page before Connect.
+ * What an address opens: `/tasks`, `/docs`, `/slides`, `/memories` and `/shared` and below are those parts. Every other
+ * address is Home, which shows the landing page before Connect.
  */
 export function partOf(pathname: string): FolioPartId {
   return FOLIO_PARTS.find(id => id !== 'home' && new RegExp(`^${PATHS[id]}(/|$)`).test(pathname)) ?? 'home'

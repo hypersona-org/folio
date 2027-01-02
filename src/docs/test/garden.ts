@@ -8,6 +8,8 @@ import { StandIn } from './stand-in'
 /** A small synthetic picture of a shed on a hill, drawn for the fixture. */
 const SHED_PNG = 'iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAIAAADbtmxLAAAAV0lEQVR4nGPYd/31oEIMA+6CUQeNOmjUQaMOGmgXjDpo1EEg9KI9ExcaddCog+juoIpVeZQgPE5BRgFN3kSiUQeNOAfhQcQ7YtRBow4addCog0YdhAcBAHWUEckdZiG9AAAAAElFTkSuQmCC'
 
+export const shedPicture = () => new Blob([Uint8Array.from(atob(SHED_PNG), c => c.charCodeAt(0))], { type: 'image/png' })
+
 export const PLAN = `This year the allotment gets three beds instead of two, and the shed finally gets a new roof before March.
 
 Plan the beds with [Anna Peeters](ANNA) on Saturday, then order the seed potatoes.
@@ -55,7 +57,7 @@ export function garden(): { server: StandIn, plan: string, anna: string, shed: s
   server.meta(plan, `<${plan}> <http://purl.org/dc/terms/conformsTo> <${DOCUMENT}> ; <http://purl.org/dc/terms/title> "Garden plan for spring" ; <https://schema.org/mentions> ${[anna, ...todos, deck].map(iri => `<${iri}>`).join(', ')} .`)
   const tasks = server.file(gardenFolder, '# Shed checklist\n\n- [ ] Measure the roof\n', 'text/markdown', [DOCUMENT])
   server.meta(tasks, `<${tasks}> <http://purl.org/dc/terms/conformsTo> <${DOCUMENT}> ; <http://purl.org/dc/terms/title> "Shed checklist" .`)
-  const shed = server.file(server.root, new Blob([Uint8Array.from(atob(SHED_PNG), c => c.charCodeAt(0))], { type: 'image/png' }), 'image/png', [IMAGE])
+  const shed = server.file(server.root, shedPicture(), 'image/png', [IMAGE])
   server.meta(shed, `<${shed}> <http://purl.org/dc/terms/conformsTo> <${IMAGE}> ; <http://purl.org/dc/terms/title> "shed-roof.png" ; <http://purl.org/dc/terms/description> "The shed roof in November" .`)
   const now = Date.now()
   const doc = 'https://hypersona.org/ns/docs#'

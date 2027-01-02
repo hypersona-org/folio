@@ -16,8 +16,6 @@ const LWS_JSON = 'application/ld+json; profile="https://www.w3.org/ns/lws/v1"'
 export const BASE = 'http://hypersona.test'
 export const PERSONA = 'persona-1'
 const CONFORMS_TO = 'http://purl.org/dc/terms/conformsTo'
-const SEARCH = `${BASE}/p/${PERSONA}/types/search`
-const HOMES = `${BASE}/p/${PERSONA}/types/homes`
 
 /** The shapes Docs reads through the SDK, as the catalog serves them, with the contexts and schemas in `shape/`. */
 const SHAPES: Record<string, { slug: string, version?: string, iri: string, name: string, targetClass: string, context: string, schema: string }> = {
@@ -51,12 +49,20 @@ export class StandIn {
   private next = 0
   private clock = 0
 
-  constructor() {
+  private readonly search: string
+  private readonly homesAt: string
+  /** Whose storage this is: another persona than the connected one for what someone else shares. */
+  readonly persona: string
+
+  constructor(persona = PERSONA) {
+    this.persona = persona
+    this.search = `${BASE}/p/${persona}/types/search`
+    this.homesAt = `${BASE}/p/${persona}/types/homes`
     this.root = this.add({ kind: 'container', body: '', mediaType: '' })
   }
 
   add(resource: Omit<Stored, 'version' | 'modified' | 'conformsTo'> & { conformsTo?: string[] }): string {
-    const iri = `${BASE}/p/${PERSONA}/r/${++this.next}`
+    const iri = `${BASE}/p/${this.persona}/r/${++this.next}`
     this.resources.set(iri, { conformsTo: [], ...resource, version: 1, modified: ++this.clock })
     // As the server does: the metadata says which kinds the resource declares, about it by its full IRI.
     const kinds = (resource.conformsTo ?? []).map(kind => `<${iri}> <${CONFORMS_TO}> <${kind}> .`).join('\n')
@@ -114,15 +120,15 @@ export class StandIn {
       if (url === shapeFile(shape.slug, shape.name, 'context.jsonld', shape.version)) return new Response(shape.context, { headers: { 'Content-Type': 'application/ld+json' } })
       if (url === shapeFile(shape.slug, shape.name, 'schema.json', shape.version)) return new Response(shape.schema, { headers: { 'Content-Type': 'application/json' } })
     }
-    if (url === `${BASE}/p/${PERSONA}/storage`) {
-      return json({ service: [{ type: 'StorageRoot', serviceEndpoint: this.root }, { type: 'TypeSearchService', serviceEndpoint: SEARCH }] })
+    if (url === `${BASE}/p/${this.persona}/storage`) {
+      return json({ service: [{ type: 'StorageRoot', serviceEndpoint: this.root }, { type: 'TypeSearchService', serviceEndpoint: this.search }] })
     }
-    if (url.split('?')[0] === HOMES && method === 'GET') {
+    if (url.split('?')[0] === this.homesAt && method === 'GET') {
       const shape = new URL(url).searchParams.get('shape') ?? ''
       const home = [...this.homes].find(([kind]) => compatibleWith(shape, kind))?.[1]
       return home === undefined ? problem(404) : json({ shape, container: home })
     }
-    if (url === SEARCH && method === 'POST') {
+    if (url === this.search && method === 'POST') {
       // As on the server: the groups are ANDed, and an inner array is a group whose kinds are ORed.
       const wanted = (JSON.parse(text ?? '{}') as Record<string, (string | string[])[]>)[CONFORMS_TO] ?? []
       if (wanted.flat().some(kind => this.refused.has(kind))) return problem(404)

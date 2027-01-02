@@ -12,6 +12,9 @@ import { clientFor, finish, isCallback, loadConfig, makeSession, persona as pers
 import type { FolioPartId } from '@/suite/parts'
 import { PARTS, PATHS, isFolioPart, memoriesAccess, partOf } from '@/suite/parts'
 import { backTo } from '@/sharing/share'
+import { SHARED } from '@/sharing/shared'
+import type { SharedWithYou } from '@/sharing/withme'
+import { sharedWithYou } from '@/sharing/withme'
 import type { Suite } from '@/suite/suite'
 import { SUITE } from '@/suite/suite'
 import { moveToNewVersion } from '@/suite/version'
@@ -56,6 +59,7 @@ const ROOTS: Record<FolioPartId, Component> = {
   // Marp and CodeMirror load only on the slides host.
   slides: chunk(() => import('@/slides/SlidesApp.vue')),
   memories: chunk(() => import('@/memories/MemoriesApp.vue')),
+  shared: chunk(() => import('@/sharing/SharedApp.vue')),
 }
 
 const props = withDefaults(defineProps<{
@@ -118,6 +122,20 @@ watch([night, phase, partInfo], () => show(night.value && legal === undefined &&
 const client = computed(() => config.value && session.value && who.value
   ? clientFor(config.value, session.value, who.value, props.fetch)
   : undefined)
+
+/**
+ * What other people share with the person, for the sidebar and the page that opens it. It lives as long as the connection
+ * in this persona does, in memory only: a disconnect, a lost connection or another persona drops it.
+ */
+const shared = shallowRef<SharedWithYou>()
+provide(SHARED, shared)
+watch(() => phase.value === 'ready' ? who.value?.id : undefined, (on) => {
+  shared.value?.forget()
+  shared.value = on === undefined || config.value === undefined || session.value === undefined || who.value === undefined
+    ? undefined
+    : sharedWithYou(config.value, session.value, who.value, props.fetch)
+}, { flush: 'sync' })
+onBeforeUnmount(() => shared.value?.forget())
 
 function storage(): SessionStore | undefined {
   if (props.store !== undefined) return props.store
@@ -653,7 +671,7 @@ const tasksOptions = computed(() => ({ remember: memory(), refreshMs: props.refr
 <template>
   <div class="app" :class="[`part-${here}`, { 'folio-part': phase !== 'welcome' && (config === undefined ? connecting : partInfo.folio) }]">
     <LegalPage v-if="phase === 'legal'" :name="legal ?? ''" :part="config?.part ?? 'home'" :config="config" />
-    <SignedOut v-else-if="phase === 'welcome'" :config="config" :part="config === undefined || config.part === 'memories' ? 'home' : config.part" :note="note" :busy="busy" @connect="connect()" />
+    <SignedOut v-else-if="phase === 'welcome'" :config="config" :part="config === undefined || config.part === 'memories' || config.part === 'shared' ? 'home' : config.part" :note="note" :busy="busy" @connect="connect()" />
     <component
       :is="root"
       v-else-if="(phase === 'ready' || phase === 'lost') && config && session && who && client"

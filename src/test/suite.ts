@@ -13,17 +13,22 @@ import { createApp } from 'vue'
 import App from '@/App.vue'
 import { garden } from '@/docs/test/garden'
 import { BASE, PERSONA } from '@/docs/test/stand-in'
+import { neighbour } from './neighbour'
 
 // Development only: the whole of Folio, already connected, on the synthetic garden story, for the browser tests with
 // more than one tab (e2e/disconnect.e2e.ts). Each tab has a stand-in server of its own, with the same story on it. What
 // Folio keeps on the device, its tabs and its locks are the browser's own.
 const origin = window.location.origin
 const { server } = garden()
-Object.assign(window, { server })
+/** With `?shared` in the page's first address, Anna shares a page, a deck and a list, and `?shared=off` has it turned off. */
+const sharing = new URLSearchParams(window.location.search).get('shared') ?? window.sessionStorage.getItem('suite-test.shared') ?? undefined
+if (sharing !== undefined) window.sessionStorage.setItem('suite-test.shared', sharing)
+const anna = sharing === undefined ? undefined : neighbour(sharing !== 'off')
+Object.assign(window, { server, anna })
 
 const answer: typeof fetch = async (input, init) => {
   server.offline = !navigator.onLine
-  if (String(input) !== '/config.json') return server.fetch(input, init)
+  if (String(input) !== '/config.json') return (navigator.onLine ? await anna?.answer(input, init) : undefined) ?? server.fetch(input, init)
   return new Response(JSON.stringify({ issuer: BASE, parts: Object.fromEntries(['tasks', 'docs', 'slides', 'memories'].map(part => [part, `${origin}/${part}`])) }), { headers: { 'Content-Type': 'application/json' } })
 }
 

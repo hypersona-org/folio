@@ -71,6 +71,8 @@ const props = defineProps<{
   lists?: Map<string, string>
   /** True once the to-dos were read, or could not be: until then a linked line says nothing about where it is. */
   todosRead?: boolean
+  /** Someone else's page, to read: nothing in it can be changed, and a link of theirs opens beside Folio. */
+  readOnly?: boolean
   /** The service's address: a to-do line is a link to a to-do stored there. */
   base?: string
   /** The block whose menu is open, which the editor follows while the page changes. */
@@ -300,7 +302,38 @@ function decorations(state: EditorState): DecorationSet {
     return false
   })
   found.push(...todoDecorations(state))
+  if (props.readOnly) found.push(...closedLinks(state.doc))
   return DecorationSet.create(state.doc, found)
+}
+
+/**
+ * No key reaches the editor of a page to read. `editable` alone does not do it: on Android a plugin of Milkdown hands Enter
+ * to the keymap itself, which would split a line on the screen.
+ */
+const READ_ONLY = { editable: () => false, handleDOMEvents: { keydown: () => true } }
+
+/** Links to things in the other person's Hypersona, which this person cannot open: they read as plain words. */
+function closedLinks(doc: Node): Decoration[] {
+  const found: Decoration[] = []
+  doc.descendants((node, pos) => {
+    const link = node.isText ? node.marks.find(mark => mark.type.name === 'link') : undefined
+    if (link !== undefined && !opensOutside(String(link.attrs.href))) found.push(Decoration.inline(pos, pos + node.nodeSize, { class: 'closed-link' }))
+  })
+  return found
+}
+
+/** A link of someone else's page that may open: a web page or a mail address, and nothing in their Hypersona. */
+function opensOutside(href: string): boolean {
+  return /^(?:https?:\/\/|mailto:)/i.test(href) && (props.base === undefined || !href.toLowerCase().startsWith(`${props.base.toLowerCase()}/p/`))
+}
+
+/** A press on a link in someone else's page. The browser never follows it by itself: the address is theirs. */
+function followOutside(event: Event): boolean {
+  const href = (event.target as Element | null)?.closest?.('a[href]')?.getAttribute('href')
+  if (href === null || href === undefined) return false
+  event.preventDefault()
+  if (opensOutside(href)) window.open(href, '_blank', 'noopener,noreferrer')
+  return true
 }
 
 /**
@@ -410,7 +443,7 @@ function todoDecorations(state: EditorState): Decoration[] {
     const iri = linkedTodo(node)
     if (iri === undefined) {
       found.push(Decoration.node(pos, pos + node.nodeSize, { class: 'todo-line todo-plain' }))
-      if (pos !== here && paragraph.textContent.trim() !== '') {
+      if (!props.readOnly && pos !== here && paragraph.textContent.trim() !== '') {
         found.push(Decoration.widget(after, () => meta([['todo-not-yet', 'Not in Tasks yet']]), { side: -1, key: 'not-yet', ignoreSelection: true }))
       }
       continue
@@ -578,7 +611,9 @@ const tracking = $prose(() => new Plugin<Tracked[]>({
   props: {
     decorations,
     handleDOMEvents: {
+      auxclick: (_, event) => props.readOnly === true && followOutside(event),
       click(v, event) {
+        if (props.readOnly) return followOutside(event)
         const target = (event.target as HTMLElement | null)?.closest('[data-suggestion]')
         if (target) {
           const id = target.getAttribute('data-suggestion')
@@ -617,6 +652,7 @@ const tracking = $prose(() => new Plugin<Tracked[]>({
       },
     },
     handleKeyDown(v, event) {
+      if (props.readOnly) return false
       if (props.slashOpen && ['ArrowUp', 'ArrowDown', 'Enter', 'Escape'].includes(event.key)) {
         emit('slashKey', event.key as 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape')
         event.preventDefault()
@@ -808,11 +844,11 @@ onMounted(async () => {
     .config((ctx) => {
       ctx.set(rootCtx, root.value!)
       ctx.set(defaultValueCtx, props.markdown)
-      ctx.update(editorViewOptionsCtx, options => ({ ...options, scrollThreshold: ROOM, scrollMargin: ROOM }))
+      ctx.update(editorViewOptionsCtx, options => ({ ...options, scrollThreshold: ROOM, scrollMargin: ROOM, ...(props.readOnly ? READ_ONLY : {}) }))
       // A divider is written `---`, as people type it.
       ctx.update(remarkStringifyOptionsCtx, options => ({ ...options, rule: '-' as const }))
       ctx.update(tableBlockConfig.key, config => ({ ...config, renderButton: type => TABLE_ICONS[type] }))
-      ctx.set(blockSpec.key, { view: () => blockHandle(ctx) })
+      ctx.set(blockSpec.key, props.readOnly ? {} : { view: () => blockHandle(ctx) })
       ctx.get(listenerCtx).markdownUpdated((_, markdown, previous) => {
         if (markdown !== previous) emit('change', markdown)
         reportIfChanged()
