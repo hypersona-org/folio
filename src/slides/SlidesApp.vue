@@ -95,6 +95,11 @@ const store = new Decks(props.client, authorized, {
 const decks = computed(() => store.state.decks)
 /** The open deck's key. Without one the page with every deck shows (round v326, screen 5.1). */
 const openKey = ref<string>()
+/**
+ * Counts the decks that were opened: each has an editor and a slide to type on of its own, so that an Undo never brings the
+ * words of one deck into another. Not the key, which a new deck gets while the person types.
+ */
+const sitting = ref(0)
 /** A new deck that holds nothing yet. It is stored with the first change, so an empty deck never stays behind. */
 const drafting = ref(false)
 const inDeck = computed(() => drafting.value || openKey.value !== undefined)
@@ -321,6 +326,8 @@ function openDeck(key: string) {
   drafting.value = false
   renaming.value = undefined
   pane.value = 'main'
+  added.value = undefined
+  sitting.value++
   openKey.value = key
   text.value = known = store.markdown(key)
   settled = store.status(key) === 'saved' ? known : undefined
@@ -334,6 +341,8 @@ function toPlace() {
   flush()
   drafting.value = false
   renaming.value = undefined
+  added.value = undefined
+  sitting.value++
   openKey.value = undefined
   text.value = ''
   current.value = 0
@@ -1124,6 +1133,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                   <div class="slide-card" @touchstart.passive="onSlideTouchStart" @touchend.passive="onSlideTouchEnd">
                     <SlideStage
                       ref="stage"
+                      :key="sitting"
                       :css="plain.css"
                       :slide="(waiting ? shown : plain).slides[current]"
                       :media="media"
@@ -1185,7 +1195,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                 </p>
               </div>
               <div :class="{ split }">
-                <MarkdownEditor ref="editor" :model-value="text" @update:model-value="edit" :covered="phone ? covered : undefined" @cursor="onCursor" @focus="typing = $event" @undoable="undoable = $event" />
+                <MarkdownEditor ref="editor" :key="sitting" :model-value="text" @update:model-value="edit" :covered="phone ? covered : undefined" @cursor="onCursor" @focus="typing = $event" @undoable="undoable = $event" />
                 <div v-if="!phone" class="split-preview">
                   <div class="slide-card">
                     <SlideFrame :css="shown.css" :slide="shown.slides[current]" :media="media" :marks="marks" :label="`Slide ${current + 1}`" />

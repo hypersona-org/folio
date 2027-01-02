@@ -130,4 +130,10 @@ defineExpose({ take })
 .typing-bar.typing-bar .typing-group > .typing-tile { flex: 1; background: none; box-shadow: none; }
 .typing-bar.typing-bar .typing-group > .typing-tile[aria-pressed='true'] { box-shadow: none; }
 .typing-bar.typing-bar .typing-label { margin: 2px 2px 9px; color: var(--f2-muted); font: 600 13px/18px var(--f2-ui-font); }
+
+/* The narrowest phones: seven keys in one row. */
+@media (max-width: 359px) {
+  .typing-bar.typing-bar .typing-key { min-width: 37px; }
+  .typing-bar.typing-bar .typing-rule { margin: 0 2px; }
+}
 </style>

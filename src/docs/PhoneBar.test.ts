@@ -58,7 +58,7 @@ describe('the bar of a page on a phone', () => {
     await press(w, 'Text style')
     expect(document.activeElement).toBe(w.element)
     expect(log).toEqual([['hold', true]])
-    expect(names(w, '.typing-panel')).toEqual(['Bold', 'Italic', 'Strikethrough', 'Code', 'Link', 'Text', 'Large', 'Heading', 'Small', 'List', 'Numbered', 'Checklist', 'Toggle', 'Callout', 'Quote', 'Code', 'Copy', 'Up', 'Down', 'Delete'])
+    expect(names(w, '.typing-panel')).toEqual(['Bold', 'Italic', 'Strikethrough', 'Code', 'Link', 'Text', 'Large', 'Heading', 'Small', 'List', 'Numbered', 'Checklist', 'Toggle', 'Callout', 'Quote', 'Code block', 'Copy', 'Up', 'Down', 'Delete'])
     expect(w.findAll('.typing-panel [aria-pressed=true]').map(each => each.text())).toEqual(['Heading'])
     // Moving a block and taking a change back can be done again and again.
     await press(w, 'Up')
@@ -113,7 +113,7 @@ describe('the bar of a page on a phone', () => {
     await press(w, 'Text style')
     const off = w.findAll('[aria-label="Turn into"] button').filter(each => each.attributes('aria-disabled') === 'true')
     expect(off.map(each => each.text())).toEqual(['Code'])
-    await press(w, 'Code', '[aria-label="Turn into"]')
+    await press(w, 'Code block', '[aria-label="Turn into"]')
     expect(w.emitted('turn')).toBeUndefined()
     expect(w.find('.typing-panel').exists()).toBe(true)
   })

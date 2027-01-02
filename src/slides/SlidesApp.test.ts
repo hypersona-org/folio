@@ -897,6 +897,27 @@ describe('Folio Slides', () => {
       expect(document.querySelector('[role="dialog"]')).not.toBeNull()
     })
 
+    it('never brings the words of one deck into another with Undo, in the deck as text', async () => {
+      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => undefined)
+      const fake = new SlidesFake()
+      const app = await openText(fake)
+      await barKey(app, 'List').trigger('click')
+      await settle()
+      expect(barKey(app, 'Undo').attributes('aria-disabled')).toBe('false')
+      const other = fake.agentWrites(fake.root, '# Another deck\n')
+      await vm(app).refresh()
+      await settle()
+      await app.findAll('.folio-pages button').find(each => each.text().includes('Another deck'))!.trigger('click')
+      await settle()
+      expect(textOf(app)).toBe('# Another deck\n')
+      expect(app.find('.typing-pill').exists()).toBe(false)
+      const editor = app.findComponent({ name: 'MarkdownEditor' })
+      ;(editor.vm as unknown as { undo: () => void }).undo()
+      await settle()
+      expect(textOf(app)).toBe('# Another deck\n')
+      expect(fake.resources.get(other)!.body).toBe('# Another deck\n')
+    })
+
     it('has the tools step aside while typing on a slide, and a new slide in one tap, which Undo takes away', async () => {
       // The slide is drawn in the page itself: the test DOM has no document inside a frame.
       const drawn = new Map<HTMLElement, string>()

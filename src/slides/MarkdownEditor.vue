@@ -171,7 +171,12 @@ function blur() {
 
 defineExpose({ insert, wrap, insertLine, list, undo: takeBack, reveal, blur })
 
-onBeforeUnmount(() => view?.destroy())
+onBeforeUnmount(() => {
+  view?.destroy()
+  // The next editor has nothing to take back yet, and not the focus.
+  emit('undoable', false)
+  emit('focus', false)
+})
 </script>
 
 <template>

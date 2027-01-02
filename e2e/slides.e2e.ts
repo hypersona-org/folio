@@ -83,3 +83,33 @@ test('every button of the bar over the slide is on the screen, wide or narrow', 
     }).toPass({ timeout: 5_000 })
   }
 })
+
+test('Undo in a deck as text brings nothing of another deck into it', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.route('**/slides', route => route.fulfill({ contentType: 'text/html', body: HTML }))
+  await page.goto('/slides', { waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'networkidle' })
+  for (const name of ['Glazes', 'Kilns']) {
+    await page.getByRole('button', { name: 'New deck' }).click()
+    await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused()
+    await page.keyboard.type(name)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('list', { name: 'Decks' }).getByRole('button', { name })).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Markdown', exact: true }).click()
+  const words = page.locator('.cm-content')
+  await words.getByText('Kilns').click()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace')
+  await expect(words).not.toContainText('Kilns')
+  await page.getByRole('list', { name: 'Decks' }).getByRole('button', { name: 'Glazes' }).click()
+  await expect(words).toContainText('Glazes')
+  const was = await words.innerText()
+  await words.getByText('Glazes').click()
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Control+z')
+  expect(await words.innerText()).toBe(was)
+  await page.keyboard.type('!')
+  await page.keyboard.press('Control+z')
+  expect(await words.innerText()).toBe(was)
+})

@@ -279,7 +279,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <div class="typing-row">
-            <button v-for="box in BOXES" :key="box.kind" type="button" class="typing-tile" :aria-pressed="is(box.kind)" :aria-disabled="!can(box.kind)" @click="turn(box.kind)">
+            <button v-for="box in BOXES" :key="box.kind" type="button" class="typing-tile" :aria-label="box.kind === 'codeblock' ? 'Code block' : undefined" :aria-pressed="is(box.kind)" :aria-disabled="!can(box.kind)" @click="turn(box.kind)">
               <BarIcon :name="box.icon" :size="18" />{{ box.name }}
             </button>
           </div>

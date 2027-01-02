@@ -402,13 +402,20 @@ watch(() => [props.markdown, props.phone, props.label] as const, async ([now, ph
   if (open.value !== undefined && blockOf(open.value) === undefined) leave()
 })
 
+// The way back is for the slide it was made on: on another one it would change words that the person does not see.
+watch(() => props.label, () => { past.value = [] }, { flush: 'sync' })
+
 let resized: ResizeObserver | undefined
 onMounted(() => {
   if (typeof ResizeObserver !== 'function') return
   resized = new ResizeObserver(place)
   if (root.value !== undefined) resized.observe(root.value)
 })
-onBeforeUnmount(() => resized?.disconnect())
+onBeforeUnmount(() => {
+  resized?.disconnect()
+  // A field that goes with its deck loses the focus, and must not write into the deck that is open by then.
+  leave()
+})
 
 const at = (box: Box) => ({ left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` })
 

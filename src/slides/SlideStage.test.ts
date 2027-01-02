@@ -261,6 +261,24 @@ describe('typing on a slide', () => {
       expect(s.field().element.selectionStart).toBe('What we '.length)
     })
 
+    it('takes nothing back on another slide, and nothing later on the slide itself', async () => {
+      const s = stage(`${DECK}\n\n---\n\n## Second\n`, { phone: true })
+      await s.press('What we finished')
+      await s.type('What we did')
+      await s.key('Escape')
+      const now = s.text.value
+      s.at.value = 1
+      await flushPromises()
+      await s.w.find('.stage-press').trigger('click')
+      await flushPromises()
+      expect(s.stage().typing?.undo).toBe(false)
+      await s.stage().undo()
+      expect(s.text.value).toBe(now)
+      await s.type('Another title')
+      await s.stage().undo()
+      expect(s.text.value).toBe(now)
+    })
+
     it('does not take back over a change from elsewhere', async () => {
       const s = stage(DECK, { phone: true })
       await s.press('What we finished')

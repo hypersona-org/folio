@@ -42,6 +42,12 @@ test('the bar stands on the keyboard, and Aa takes the place of the keyboard wit
   await page.keyboard.type('X')
   await expect.poll(stored).toMatch(/## [^\n]*X[^\n]*\n\nLine 3 of/)
   expect(await top(page)).toBe(height - 336 - 8)
+
+  // Every key is in the bar on the narrowest phones too.
+  for (const width of [344, 320]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => page.locator('.typing-pill').evaluate(el => el.getBoundingClientRect().right - el.lastElementChild!.getBoundingClientRect().right), `at ${width} wide`).toBeGreaterThanOrEqual(0)
+  }
 })
 
 test('Plus puts a block under the line, and a deleted block comes back from the note above the bar', async ({ page }) => {
@@ -88,6 +94,11 @@ test('the chosen words get a link typed in the bar, and a tap in the text closes
   await page.keyboard.type('openstudio.example')
   await page.keyboard.press('Enter')
   await expect.poll(stored).toContain('[Line 2](https://openstudio.example/) of')
+  // The bar knows the link at once, with its address.
+  await expect(key(page, 'Link')).toHaveAttribute('aria-pressed', 'true')
+  await key(page, 'Link').tap()
+  await expect(page.getByRole('textbox', { name: 'Link address' })).toHaveValue('https://openstudio.example/')
+  await key(page, 'Back to the page').tap()
   await expect(page.locator('.held-words')).toHaveCount(0)
   await page.locator('.typing-chip').tap()
   await expect(page.locator('.typing-panel')).toBeVisible()
@@ -154,6 +165,22 @@ test('a slide is typed on itself above the keyboard, with a new slide, a list an
   await expect(page.locator('.typing-pill')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Present' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Slide \d: / })).toHaveCount(1)
+})
+
+test('Undo on a slide takes back nothing of another slide', async ({ page }) => {
+  test.setTimeout(60_000)
+  await withKeyboard(page)
+  await newDeck(page)
+  await key(page, 'New slide').tap()
+  await expect(page.locator('.stage-field')).toHaveValue('New slide')
+  await page.keyboard.type('What is ready')
+  await page.getByRole('button', { name: 'Done' }).tap()
+  await page.getByRole('button', { name: /^Slide 1: / }).tap()
+  const drawn = page.locator('.stage-box iframe').contentFrame()
+  await expect(drawn.locator('h1')).toContainText('Open studio day')
+  await drawn.locator('h1').tap({ force: true })
+  await expect(page.locator('.stage-field')).toHaveValue('Open studio day')
+  await expect(key(page, 'Undo')).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('a deck as text keeps its slide in sight, and the line typed on between the slide and the bar', async ({ page }) => {

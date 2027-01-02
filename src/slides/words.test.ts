@@ -172,6 +172,11 @@ describe('a paragraph as a point, and back', () => {
     expect(turn('1. One\r\n2. Two\r\n', 'Two')).toBe('1. One\r\n\r\nTwo\r\n')
   })
 
+  it('parts the point from a table or a title right under the words', () => {
+    expect(turn('Two\n| A | B |\n| - | - |\n| 1 | 2 |\n', 'Two')).toBe('- Two\n\n| A | B |\n| - | - |\n| 1 | 2 |\n')
+    expect(turn('> Two\n> ## Three\n', 'Two')).toBe('> - Two\n>\n> ## Three\n')
+  })
+
   it('stays in a quote', () => {
     expect(turn('> One\n>\n> Two\n', 'Two')).toBe('> One\n>\n> - Two\n')
     expect(turn('> - One\n> - Two\n', 'Two')).toBe('> - One\n>\n> Two\n')

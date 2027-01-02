@@ -93,12 +93,12 @@ function placed(top: number) {
       {{ each.name }}
     </button>
     <!-- The date field lies over the chip and takes the tap itself: Safari on iOS opens its picker only for that. -->
-    <span class="typing-chip whole new-todo-day" :class="{ on: other }">
+    <span class="typing-chip new-todo-day" :class="{ on: other }">
       <Icon name="calendar" :size="18" />
       <span v-if="other" aria-hidden="true">{{ dueLabel(dueOn(other)) }}</span>
       <input type="date" aria-label="Another day" :value="day" @change="pickDay">
     </span>
-    <button v-if="lists" type="button" class="typing-chip" :aria-label="`List: ${chosen?.title ?? 'Inbox'}`" :aria-expanded="picking" @click="toLists">
+    <button v-if="lists" type="button" class="typing-chip new-todo-to" :aria-label="`List: ${chosen?.title ?? 'Inbox'}`" :aria-expanded="picking" @click="toLists">
       <Icon v-if="chosen === undefined" name="inbox" :size="16" />
       <span v-else class="new-todo-icon" aria-hidden="true">{{ lookOf(chosen.title).icon }}</span>
       <span>{{ chosen?.title ?? 'Inbox' }}</span>
@@ -123,7 +123,8 @@ function placed(top: number) {
 .new-todo-keys.new-todo-keys .typing-chip { height: 38px; margin: 0; }
 .new-todo-keys.new-todo-keys .typing-chip.whole { flex: none; }
 .new-todo-keys.new-todo-keys .typing-chip:is([aria-pressed='true'], .on) { background: var(--f2-agent-bg); color: var(--f2-agent); }
-.new-todo-keys.new-todo-keys .new-todo-day { position: relative; padding: 0 10px; }
+.new-todo-keys.new-todo-keys .new-todo-day { position: relative; flex: 0 1 auto; min-width: 38px; padding: 0 10px; }
+.new-todo-keys.new-todo-keys .new-todo-to { min-width: 66px; }
 .new-todo-keys.new-todo-keys .new-todo-day input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
 .new-todo-keys.new-todo-keys .new-todo-day:focus-within { outline: 2px solid var(--f2-agent); outline-offset: -2px; }
 .new-todo-keys.new-todo-keys .new-todo-icon { flex: none; }

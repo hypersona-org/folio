@@ -961,7 +961,10 @@ function format(what: Format | BlockKind, href?: string): void {
     case 'quote': run(wrapInBlockquoteCommand); break
     case 'codeblock': run(createCodeBlockCommand); break
   }
-  view()?.focus()
+  const v = view()
+  v?.focus()
+  // The address was typed in the bar, so the page had no focus and said nothing of the link that it has now.
+  if (what === 'link' && v !== undefined) emit('formatting', formattingOf(v))
 }
 
 /**

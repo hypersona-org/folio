@@ -426,6 +426,14 @@ describe('the keys above the keyboard of a phone', () => {
     return $from.parent.textBetween(0, $from.parentOffset)
   }
 
+  it.each<TurnKind>(['text', 'bullet', 'callout'])('keeps the caret in its line when a block of code becomes another kind (%s)', async (kind) => {
+    const view = await open('Before\n\n```\nsow the beans\n\nwater the beans\nweed\n```\n\nAfter')
+    caret(view, 'water the beans', 7)
+    expect(before(view)).toBe('sow the beans\n\nwater t')
+    expect(turn(view, kind)).toBe(true)
+    expect(before(view)).toBe('water t')
+  })
+
   it.each<[TurnKind, string]>([
     ['h2', '## Water the beans'],
     ['todo', '* [ ] Water the beans'],

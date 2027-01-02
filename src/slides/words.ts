@@ -176,6 +176,8 @@ export function listed(markdown: string, words: Words): { markdown: string, word
     const [above, below] = [empty(all[from - 1]) ? BULLET.exec(all[from - 2] ?? '') : null, empty(all[to]) ? BULLET.exec(all[to + 1] ?? '') : null]
     lead = quotes + ((above ?? below)?.[1] ?? '- ')
     if (below !== null && to < all.length) all.splice(to, 1)
+    // A table or a title right under the words would become a part of the point.
+    else if (to < all.length && !empty(all[to])) all.splice(to, 0, quotes.trimEnd() + end)
     if (above !== null) {
       all.splice(from - 1, 1)
       from--

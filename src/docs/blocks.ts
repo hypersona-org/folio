@@ -228,26 +228,42 @@ export function turnInto(state: EditorState, pos: number, kind: TurnKind): Trans
   return tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(start + 1, tr.doc.content.size)))).scrollIntoView()
 }
 
+/** The words of a block, line by line, with where each line starts: a block of code has several, and so has a broken line. */
+function linesIn(block: Node): { start: number, size: number }[] {
+  let start = 0
+  return block.textBetween(0, block.content.size, undefined, leaf => leaf.type.name === 'hardbreak' ? '\n' : ' ').split('\n').map(({ length: size }) => {
+    const line = { start, size }
+    start += size + 1
+    return line
+  })
+}
+
 /** The line of a place in the page, as the how-manieth line with words it is, and how far in it the place is. */
 function lineOf(doc: Node, pos: number): { line: number, into: number } | undefined {
-  let line = -1
+  let before = 0
   let found: { line: number, into: number } | undefined
   doc.descendants((node, at) => {
     if (!node.isTextblock) return found === undefined
-    line += 1
-    if (pos > at && pos < at + node.nodeSize) found = { line, into: pos - at - 1 }
+    const lines = linesIn(node)
+    if (pos > at && pos < at + node.nodeSize) {
+      const line = lines.filter(each => each.start <= pos - at - 1).length - 1
+      found = { line: before + line, into: pos - at - 1 - lines[line]!.start }
+    }
+    before += lines.length
     return false
   })
   return found
 }
 
 function placeOf(doc: Node, { line, into }: { line: number, into: number }): number | undefined {
-  let at = -1
+  let before = 0
   let found: number | undefined
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return found === undefined
-    at += 1
-    if (at === line) found = pos + 1 + Math.min(into, node.content.size)
+    const lines = linesIn(node)
+    const here = lines[line - before]
+    if (here !== undefined) found = pos + 1 + here.start + Math.min(into, here.size)
+    before += lines.length
     return false
   })
   return found

@@ -39,6 +39,17 @@ test('a new to-do gets its day and its list in the bar, which stands on the keyb
   await expect(name).toHaveValue('')
   await expect(page.getByText('Call the printer').first()).toBeVisible()
 
+  // A day far away leaves room for the list, also on the narrowest phones.
+  await pill.getByLabel('Another day').fill('2028-09-29')
+  await expect(pill).toContainText('2028')
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: page.viewportSize()!.height })
+    await expect.poll(() => pill.evaluate((el) => {
+      const [bar, list] = [el, el.lastElementChild!].map(each => each.getBoundingClientRect())
+      return bar!.right - list!.right >= 0 && list!.width >= 60
+    }), `at ${width} wide`).toBe(true)
+  }
+
   // A tap beside the field ends it, and the bar goes with the keyboard.
   await page.getByRole('heading', { name: 'To-dos' }).first().tap()
   await expect(pill).toHaveCount(0)
