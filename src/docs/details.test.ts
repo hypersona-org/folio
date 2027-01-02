@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { shownTitle } from './details'
+import { shownIcon, shownTitle } from './details'
 
 describe('page details', () => {
   it('shows the title, else the first heading, else New page', () => {
     expect(shownTitle({ title: 'Stored', mentions: [] }, '# Heading')).toBe('Stored')
     expect(shownTitle({ mentions: [] }, 'Intro\n\n# Heading\n')).toBe('Heading')
     expect(shownTitle({ mentions: [] }, '')).toBe('New page')
+  })
+})
+
+describe('the icon a page shows', () => {
+  it('is one sign, whatever is stored', () => {
+    for (const [stored, icon] of [['🌱', '🌱'], [' 🌱🌻🌳 ', '🌱'], ['👩‍🌾🥕', '👩‍🌾'], ['🗺️', '🗺️'], ['🇧🇪🇵🇹', '🇧🇪'], ['Garden', 'G']])
+      expect(shownIcon(stored), stored).toEqual({ icon })
+    for (const none of [undefined, '', '  ']) expect(shownIcon(none)).toEqual({})
   })
 })
 

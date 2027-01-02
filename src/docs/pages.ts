@@ -1,7 +1,7 @@
 import type { FileData, FileKind } from '@hypersona-org/sdk'
 import type { Folder as SyncedFolder, Row } from '@hypersona-org/sdk/sync'
 import type { Details } from './details'
-import { NO_TITLE, shownTitle } from './details'
+import { NO_TITLE, shownIcon, shownTitle } from './details'
 import type { PageFront } from './frontmatter'
 import { markdownOf, parse } from './frontmatter'
 import type { LinkedDeck } from './links'
@@ -72,7 +72,7 @@ export function pageOf(row: Row<Body>, shown: (key: string) => string = key => k
     ...(front.title === undefined ? {} : { title: front.title }),
     mentions: row.data.mentions ?? [],
     ...(front.image === undefined ? {} : { cover: front.image }),
-    ...(front.icon === undefined ? {} : { icon: front.icon }),
+    ...shownIcon(front.icon),
   }
   const folder = row.elsewhere ? undefined : row.folder === undefined ? HOME_KEY : shown(row.folder)
   return {

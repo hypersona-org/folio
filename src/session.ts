@@ -79,6 +79,11 @@ export function clientIdOf(config: Config, origin: string): string {
   return config.clientId ?? `${origin}/client.json`
 }
 
+/** Folio's own page in Hypersona, where the person sees and changes what it may do in this persona. */
+export function accessPage(config: Config, origin: string, who: Persona): string {
+  return `${config.issuer}/admin/apps/details?${new URLSearchParams({ client: clientIdOf(config, origin), persona: who.id })}`
+}
+
 /**
  * Folio is one client: unless told otherwise its id is the address of the client metadata document it serves
  * (`/client.json`), and Hypersona sends the person back to its root. It asks for the kinds of all its parts at once,

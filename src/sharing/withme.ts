@@ -3,13 +3,13 @@ import type { Client, Member, OAuthSession, SharedThing, SharedWithMe } from '@h
 import { LwsError, OAuthError, bearerFetch, createClient } from '@hypersona-org/sdk'
 import type { Page } from '@/docs/pages'
 import type { LinkedTodo } from '@/docs/links'
-import { shownTitle } from '@/docs/details'
+import { shownIcon, shownTitle } from '@/docs/details'
 import { parse } from '@/docs/frontmatter'
 import { parseDeck } from '@/slides/deck'
 import type { Todo } from '@/generated/todo'
 import { todoShape } from '@/generated/todo'
 import type { Config, Persona } from '@/session'
-import { clientFor } from '@/session'
+import { accessPage, clientFor } from '@/session'
 
 // What other people share with the person, for Folio's "Shared with you" (THU-1179, rounds v235 and v326): the list,
 // and a shared page, deck or list opened to look at. The screens are another part of Folio; this is their data.
@@ -363,7 +363,7 @@ export class SharedWithYou {
     const details = {
       mentions: [],
       ...(fields.title === undefined ? {} : { title: fields.title }),
-      ...(fields.icon === undefined ? {} : { icon: fields.icon }),
+      ...shownIcon(fields.icon),
       ...(fields.image === undefined ? {} : { cover: fields.image }),
     }
     const title = fields.title ?? entry.title ?? shownTitle(details, markdown)
@@ -458,6 +458,6 @@ export function sharedWithYou(config: Config, session: OAuthSession, who: Person
       const visit = session.visit(storage)
       return { client: createClient({ storage, auth: visit, fetch: fetchImpl }), fetch: bearerFetch(visit, new URL(storage).origin, fetchImpl) }
     },
-    turnOn: `${config.issuer}/admin/apps`,
+    turnOn: accessPage(config, window.location.origin, who),
   })
 }

@@ -63,7 +63,7 @@ describe('Shared with you in the sidebar', () => {
 
   it('says where to turn it on while Folio may not see it, and is not there when nothing is shared', async () => {
     const off = open(neighbour(false), '')
-    await until(() => expect(off.wrapper.get('.shared-off a').attributes('href')).toBe(`${BASE}/admin/apps`))
+    await until(() => expect(off.wrapper.get('.shared-off a').attributes('href')).toBe(`${BASE}/admin/apps/details?client=${encodeURIComponent(`${window.location.origin}/client.json`)}&persona=${PERSONA}`))
     expect(off.wrapper.find('.shared-with-you li').exists()).toBe(false)
     ending.pop()!()
 
@@ -150,7 +150,7 @@ describe('a thing someone shares', () => {
   it('does not say a share stopped while Folio may not see it, and says where to turn that on', async () => {
     const anna = neighbour(false)
     const { main } = open(anna, anna.page)
-    await until(() => expect(main().get('a.shared-again').attributes('href')).toBe(`${BASE}/admin/apps`))
+    await until(() => expect(main().get('a.shared-again').attributes('href')).toBe(`${BASE}/admin/apps/details?client=${encodeURIComponent(`${window.location.origin}/client.json`)}&persona=${PERSONA}`))
     expect(main().text()).not.toContain('no longer shared')
   })
 
