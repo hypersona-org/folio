@@ -1659,6 +1659,23 @@ describe('Folio Docs', () => {
       expect(server.body(`${page}/meta`)).toContain(added()!)
     })
 
+    it('leaves every row of a table as it is when the person types elsewhere on the page', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { server } = await openGarden()
+      const page = [...server.resources.keys()].find(iri => server.body(`${iri}/meta`).includes('"Shed checklist"'))!
+      const table = '| Bed | What grows there |\n| - | - |\n| 1 | Garlic |\n| 2 | Beans and peas |\n'
+      server.change(page, { body: `${server.body(page).trimEnd()}\n\n${table}` })
+      await openPage('Shed checklist')
+      caretAfter('Measure the roof')
+      type(' first')
+      for (let i = 0; i < 20 && !server.body(page).includes('first'); i++) {
+        await vi.advanceTimersByTimeAsync(400)
+        await settle()
+      }
+      expect(server.body(page)).toContain('Measure the roof first')
+      expect(server.body(page)).toContain(table)
+    })
+
     // HYP-472: the to-do has no address before there is a connection, and the line waited only as long as a flush takes.
     describe('a line typed without a connection', () => {
       const offline = async (words: string, tabs?: 'two') => {

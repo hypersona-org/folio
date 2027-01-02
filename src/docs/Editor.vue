@@ -18,7 +18,7 @@ import { CellSelection } from '@milkdown/kit/prose/tables'
 import { wrapIn } from '@milkdown/kit/prose/commands'
 import { calloutSchema, remarkCallouts } from './callout'
 import type { CalloutKind } from './callout'
-import { TABLE_ICONS } from './table'
+import { TABLE_ICONS, plainTables } from './table'
 import { remarkToggles, toggleKeys, toggleSchema, toggleTitleSchema, toggleView, toggles } from './toggle'
 import { act, blockAt, follow, holdsMore, kindAt, lineUnder, move, turnTyped } from './blocks'
 import type { BlockAction, TurnKind } from './blocks'
@@ -852,6 +852,7 @@ onMounted(async () => {
       ctx.update(editorViewOptionsCtx, options => ({ ...options, scrollThreshold: ROOM, scrollMargin: ROOM, ...(props.readOnly ? READ_ONLY : {}) }))
       // A divider is written `---`, as people type it.
       ctx.update(remarkStringifyOptionsCtx, options => ({ ...options, rule: '-' as const }))
+      plainTables(ctx)
       ctx.update(tableBlockConfig.key, config => ({ ...config, renderButton: type => TABLE_ICONS[type] }))
       ctx.set(blockSpec.key, props.readOnly ? {} : { view: () => blockHandle(ctx) })
       ctx.get(listenerCtx).markdownUpdated((_, markdown, previous) => {
