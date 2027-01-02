@@ -62,6 +62,13 @@ describe('A table in a page', () => {
     expect(editor!.action(getMarkdown())).toBe(`XBeds\n\n${table}| 2 | |\n\nLast line\n`)
   })
 
+  it('gets one new row when Tab is pressed in a table with only a header', async () => {
+    const table = '| Bed | What grows there |\n| - | -: |\n'
+    await typed(`Beds\n\n${table}\nLast line\n`)
+    expect(tabAfter('What grows there', '1')).toBe(true)
+    expect(editor!.action(getMarkdown())).toBe(`XBeds\n\n${table}| 1 | |\n\nLast line\n`)
+  })
+
   it('gets no row from Tab in another cell, or outside it', async () => {
     const table = '| Bed | What grows there |\n| - | - |\n| 1 | Garlic |\n'
     await typed(`Beds\n\n${table}\nLast line\n`)

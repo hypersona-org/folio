@@ -1010,7 +1010,8 @@ onMounted(async () => {
       // A divider is written `---`, as people type it.
       ctx.update(remarkStringifyOptionsCtx, options => ({ ...options, rule: '-' as const }))
       plainTables(ctx)
-      ctx.update(tableBlockConfig.key, config => ({ ...config, renderButton: type => TABLE_ICONS[type] }))
+      // A press in a cell puts the caret there, as everywhere on the page, and does not choose all of its words.
+      ctx.update(tableBlockConfig.key, config => ({ ...config, renderButton: type => TABLE_ICONS[type], selectCellOnClick: false }))
       ctx.set(blockSpec.key, props.readOnly ? {} : { view: () => blockHandle(ctx) })
       ctx.get(listenerCtx).markdownUpdated((_, markdown, previous) => {
         if (markdown !== previous) emit('change', markdown)

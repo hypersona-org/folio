@@ -5,7 +5,7 @@ import type { Node } from '@milkdown/kit/prose/model'
 import { commandsCtx } from '@milkdown/kit/core'
 import { addRowAfterCommand } from '@milkdown/kit/preset/gfm'
 import { keymap } from '@milkdown/kit/prose/keymap'
-import { findTable, goToNextCell, isInTable } from '@milkdown/kit/prose/tables'
+import { findTable, fixTables, goToNextCell, isInTable } from '@milkdown/kit/prose/tables'
 import { $prose } from '@milkdown/kit/utils'
 import type { Ctx } from '@milkdown/kit/ctx'
 import type { RenderType } from '@milkdown/kit/component/table-block'
@@ -42,8 +42,11 @@ export const plainTables = (ctx: Ctx) => ctx.update(remarkGFMPlugin.options.key,
 export const tableKeys = $prose(ctx => {
   const tab: Command = (state, _dispatch, view) => {
     if (!isInTable(state) || goToNextCell(1)(state)) return false
-    const commands = ctx.get(commandsCtx)
-    if (view === undefined || !commands.call(addRowAfterCommand.key)) return false
+    if (view === undefined) return false
+    // A table with only a header holds a row without cells, which is the new one once it gets them.
+    const only = findTable(state.selection.$from)!.node.lastChild!.childCount === 0 ? fixTables(state) : undefined
+    if (only !== undefined) view.dispatch(only)
+    else if (!ctx.get(commandsCtx).call(addRowAfterCommand.key)) return false
     const { doc, selection, tr } = view.state
     const table = findTable(selection.$from)!
     const added = table.start + table.node.content.size - table.node.lastChild!.nodeSize

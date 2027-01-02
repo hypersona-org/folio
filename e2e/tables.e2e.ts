@@ -67,3 +67,18 @@ test('on a phone a wide table scrolls from edge to edge, and the page does not',
   expect(rest).toEqual({ left: 20, right: 20, table: 390, lines: 1, page: 390 })
   expect(hidden).toBeGreaterThan(200)
 })
+
+test('the first press in a cell puts the caret there, and a drag over cells still chooses them', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { stored } = await openPlan(page, 'table')
+  const cell = (text: string) => page.locator('.milkdown-table-block td', { hasText: text })
+  await cell('Steen Atelier').click()
+  await page.keyboard.type('!')
+  await expect.poll(async () => /\| ([^|]*![^|]*) \|/.exec(await stored())?.[1]?.replace('!', '')).toBe('Steen Atelier')
+  const [from, to] = [(await cell('Kitchen cabinets').boundingBox())!, (await cell('14 April').boundingBox())!]
+  await page.mouse.move(from.x + 20, from.y + 14)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 20, to.y + 14, { steps: 6 })
+  await page.mouse.up()
+  await expect(page.locator('.milkdown-table-block .selectedCell')).toHaveCount(6)
+})
