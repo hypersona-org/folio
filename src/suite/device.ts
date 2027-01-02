@@ -53,12 +53,12 @@ const files = (iri: string, name: string, container?: string): Omit<Copy, 'parts
  * every part, looks which copies there are, and wants all of them gone after a disconnect.
  */
 export const COPIES: readonly Copy[] = [
-  { parts: ['home', 'tasks', 'docs', 'slides', 'memories'], ...things(todoShape, TASKS_HOME) },
+  { parts: ['home', 'tasks', 'docs', 'slides', 'memories', 'shared'], ...things(todoShape, TASKS_HOME) },
   { parts: ['tasks'], ...things(statusShape, STATUSES) },
-  { parts: ['home', 'tasks', 'docs', 'slides', 'memories'], ...files(PAGE, 'Document', DOCS_HOME) },
+  { parts: ['home', 'tasks', 'docs', 'slides', 'memories', 'shared'], ...files(PAGE, 'Document', DOCS_HOME) },
   { parts: ['home', 'docs', 'slides'], ...things(suggestionShape) },
   { parts: ['home', 'docs'], ...things(personShape) },
-  { parts: ['home', 'tasks', 'docs', 'memories'], ...files(DECK, 'Deck') },
+  { parts: ['home', 'tasks', 'docs', 'memories', 'shared'], ...files(DECK, 'Deck') },
   { parts: ['slides'], ...files(DECK, 'Deck', DECK_FOLDER) },
   { parts: ['memories'], ...files(memoryFile.iri, memoryFile.name, MEMORIES_HOME) },
 ]
