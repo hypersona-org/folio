@@ -12,7 +12,13 @@ import { KIND_OF, MediaStore } from '@/suite/media'
 import SuggestionPopover from '@/suite/SuggestionPopover.vue'
 import type { Config, Persona } from '@/session'
 import Editor from './Editor.vue'
+import PageMenu from './PageMenu.vue'
+import type { PageAction } from './PageMenu.vue'
 import PeoplePicker from './PeoplePicker.vue'
+import AtMenu from './AtMenu.vue'
+import type { MenuKey } from './linemenu'
+import type { AtChoice } from './pagelinks'
+import { addressIn, atChoices, linkTo, linkable, namedIn, ofSomeoneElse } from './pagelinks'
 import LinkDialog from './LinkDialog.vue'
 import ReviewBar from './ReviewBar.vue'
 import FormatBar from './FormatBar.vue'
@@ -22,7 +28,7 @@ import CoverPicker from './CoverPicker.vue'
 import IconPicker from './IconPicker.vue'
 import { pageCover } from './covers'
 import type { Formatting, SlashItem } from './format'
-import { slashMatches } from './format'
+import { SLASH_ITEMS, slashMatches } from './format'
 import BlockMenu from './BlockMenu.vue'
 import type { BlockMenuFor } from './BlockMenu.vue'
 import type { BlockAction } from './blocks'
@@ -39,6 +45,7 @@ import type { StoredDetails } from '@/suite/stored'
 import type { Finder } from '@/suite/switcher'
 import { DO, MOST, addressOf, matches, recents } from '@/suite/switcher'
 import Icon from '@/components/Icon.vue'
+import { PATHS } from '@/suite/parts'
 import { partHref, useSuite } from '@/suite/suite'
 import { held as heldLocks, hold } from '@/suite/tabs'
 import type { LibraryOptions, Opened, Person } from './library'
@@ -150,7 +157,7 @@ const mentioned = computed(() => [
   // Until the to-dos and decks are read, a mention Docs does not know yet may be one of them: it waits.
   ...(state.linksRead ? sorted.value.unknown : []).map(id => ({ id, resource: id, name: 'Not shared with Folio' })),
 ])
-/** True for a link to a to-do in the person's Hypersona: an address in the service that is no person they keep. */
+/** True for a link to a to-do in the person's Hypersona: and not to a person or a page, deleted or not. */
 function isTodo(href: string): boolean {
   return library.isTodo(href)
 }
@@ -181,17 +188,31 @@ const slashClosed = ref(false)
 /** The block whose menu is open, and the headings of the page. */
 const blockMenu = shallowRef<BlockMenuFor>()
 const outline = shallowRef<Part[]>([])
-const slashPressed = shallowRef<{ key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape', n: number }>()
-const slashOpen = computed(() => slash.value !== undefined && !slashClosed.value && slashMatches(slash.value.query).length > 0)
+const menuPressed = shallowRef<{ key: MenuKey, n: number }>()
+/** What the slash menu offers: a link to a page once there is another page. */
+const slashItems = computed(() => others.value.length > 0 ? SLASH_ITEMS : SLASH_ITEMS.filter(item => item.id !== 'page-link'))
+const slashOpen = computed(() => slash.value !== undefined && !slashClosed.value && slashMatches(slash.value.query, slashItems.value).length > 0)
+/** The `@` the person types after, and the pages the open one can link to, the ones opened last first. */
+const typedAt = shallowRef<{ rect: DOMRect, query: string }>()
+const latestFirst = () => recent.sort(state.pages, p => p.key)
+const links = computed(() => linkable(latestFirst(), state.folders))
+const others = computed(() => links.value.filter(link => link.id !== page.value?.resource))
+const atOpen = computed(() => {
+  if (typedAt.value === undefined || picker.value !== undefined) return false
+  const found = atChoices(typedAt.value.query, others.value, state.people)
+  return found.pages.length + found.people.length > 0
+})
+/** Folio Docs itself: a link to a page starts with it. */
+const docsAddress = typeof window === 'undefined' ? '' : `${window.location.origin}${window.location.pathname}`
 /** Phones get a bar above the keyboard instead of one over the selection (round v336). */
 const phone = ref(false)
 /** The caret stands in a link to a web or email address, not in a mention or a to-do line: its card shows (v66). */
 const linkCard = computed(() => {
   const f = formatting.value
   return f !== undefined && f.empty && !phone.value && f.href !== undefined && /^(https?:|mailto:)/i.test(f.href)
-    && !isTodo(f.href) && !state.people.some(p => p.id === f.href)
+    && !f.href.startsWith(`${props.client.base}/`) && pageLeft(addressIn(f.href, docsAddress)) === undefined
 })
-const showBar = computed(() => formatting.value !== undefined && !slashOpen.value && picker.value === undefined
+const showBar = computed(() => formatting.value !== undefined && !slashOpen.value && !atOpen.value && picker.value === undefined
   && (phone.value || !formatting.value.empty || formatting.value.askLink === true || linkCard.value))
 
 /** The link field that Cmd or Ctrl and K opened is done: the bar goes back to following the selection. */
@@ -204,8 +225,53 @@ function onSlash(at: { rect: DOMRect, query: string } | undefined) {
   slash.value = at
 }
 
-function onSlashKey(key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape') {
-  slashPressed.value = { key, n: (slashPressed.value?.n ?? 0) + 1 }
+function onMenuKey(key: MenuKey) {
+  menuPressed.value = { key, n: (menuPressed.value?.n ?? 0) + 1 }
+}
+
+/** A page of the list becomes a link to it, and a person a mention, in place of the `@`. */
+function pickAt(choice: AtChoice) {
+  typedAt.value = undefined
+  if ('person' in choice) mention(choice.person)
+  else editor.value?.insertPage(choice.page)
+}
+
+/** A link to another page opens it here. Back comes back to this one, so it gets a place of its own in the history. */
+function openLinked(address: string, aside: boolean) {
+  const to = pageLeft(address)
+  if (to === undefined) return
+  if (aside) {
+    window.open(linkTo(docsAddress, address), '_blank', 'noopener')
+    return
+  }
+  window.history.pushState(null, '', window.location.href)
+  open(to)
+}
+
+/** Copies the address of the open page, to paste in an email or in another page. */
+async function copyLink() {
+  menuOpen.value = false
+  const address = page.value?.resource
+  if (address === undefined) return
+  try {
+    await navigator.clipboard.writeText(linkTo(docsAddress, address))
+    showToast({ text: 'Link copied' })
+  }
+  catch {
+    // The browser refused the clipboard: say nothing was copied by saying nothing.
+  }
+}
+
+/** Does what the person picked in the page's menu. */
+function onPage(action: PageAction) {
+  if (action === 'delete') return remove()
+  menuOpen.value = false
+  if (action === 'share') phoneShare.value?.openSheet()
+  else if (action === 'link') void copyLink()
+  else if (action === 'rename') startRename()
+  else if (action === 'picture') addingPicture.value = true
+  else if (action === 'todos') linkTodos()
+  else linking.value = 'deck'
 }
 
 /** Does what the menu of a block says. A block that is deleted can come back from the note, where a person looks for it. */
@@ -232,7 +298,8 @@ function pickSlash(item: SlashItem) {
     editor.value?.insertBlock(action.insert)
     return
   }
-  if (action.hypersona === 'mention') picker.value = at
+  if (action.hypersona === 'page') editor.value?.typeAt()
+  else if (action.hypersona === 'mention') picker.value = at
   else if (action.hypersona === 'picture') addingPicture.value = true
   else linkTodos()
 }
@@ -695,11 +762,11 @@ watch(saved, (status) => {
 })
 
 /** A short note at the bottom with one action, as Folio Tasks shows a move (round v56). */
-const toast = shallowRef<{ text: string, action: string, href?: string, run?: () => void }>()
+const toast = shallowRef<{ text: string, action?: string, href?: string, run?: () => void }>()
 /** Undo on the open page, which a note about that page offers. */
 const undoHere = () => editor.value?.undo()
 let toastTimer: ReturnType<typeof setTimeout> | undefined
-function showToast(next: { text: string, action: string, href?: string, run?: () => void }) {
+function showToast(next: { text: string, action?: string, href?: string, run?: () => void }) {
   // Undo of a delete stays for its whole time: only another note to undo something takes its place.
   if (held.waiting && next.run === undefined) return
   endToast()
@@ -852,7 +919,7 @@ function drop(line: string) {
 
 /** Links the line of a page that is not open, and answers what it says. Undefined when it is not there any more. */
 function linkLeft(on: Page, says: WaitingLine, iri: string): { text: string, checked: boolean } | undefined {
-  const linked = linkedLine(library.read(on).markdown, says, iri, isTodo)
+  const linked = linkedLine(library.read(on).markdown, says, iri, isTodo, href => library.isPage(addressIn(href, docsAddress)))
   if (linked === undefined) return undefined
   library.save(on, linked.markdown)
   library.linkTodo(on, iri, true)
@@ -1335,9 +1402,29 @@ function closeMenus() {
 }
 // The page menu and the cover and icon pickers close with Esc and with a press outside them.
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'c' && page.value?.resource !== undefined) {
+    event.preventDefault()
+    void copyLink()
+    return
+  }
   if (event.key !== 'Escape') return
   closeMenus()
   popover.value = undefined
+})
+/** A link to a page of someone else opens where Folio shows what others share, which also says when it is not shared any more. */
+function sentOn(wanted: string): boolean {
+  if (!ofSomeoneElse(wanted, props.client.base, props.persona.id)) return false
+  window.location.replace(`${PATHS.shared}#${encodeURIComponent(wanted)}`)
+  return true
+}
+// Back and Forward after a link to another page was followed, and an address pasted in this tab.
+useEventListener(window, 'popstate', () => {
+  const wanted = namedIn(window.location.hash)
+  if (sentOn(wanted)) return
+  const to = pageLeft(wanted)
+  if (to !== undefined && to.key !== page.value?.key) open(to)
+  // That page is gone: the address goes on naming the one that shows.
+  else if (page.value !== undefined) named(page.value)
 })
 useEventListener(window, 'pointerdown', (event: PointerEvent) => {
   if ((event.target as Element | null)?.closest?.('.more, .cover-picker, .icon-picker') == null) closeMenus()
@@ -1352,6 +1439,8 @@ onMounted(async () => {
   narrow = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : undefined
   follow()
   narrow?.addEventListener('change', follow)
+  const wanted = namedIn(window.location.hash)
+  if (sentOn(wanted)) return
   // Home and the other parts send the person here for a new page, with its title when it was typed in Find.
   const asked = newPageIn(window.location.hash)
   if (asked !== undefined) {
@@ -1363,7 +1452,6 @@ onMounted(async () => {
     await opening
     void dropGone().catch(() => undefined)
     bringing = setTimeout(() => void library.putBack(left, p => p.key === page.value?.key || putBack.has(p.key)).catch(() => undefined), DEVICE_TIME)
-    const wanted = decodeURIComponent(window.location.hash.slice(1))
     const linked = pageLeft(wanted)
     const first = linked ?? loose.value[0] ?? state.pages[0]
     // What the person opened while the pages were read stays: a new page, or a page of the list.
@@ -1409,29 +1497,7 @@ watch(() => state.suggestions, (list) => {
       <Button type="button" variant="ghost" size="icon-sm" class="icon-button text-base text-(--f-muted)" aria-label="More" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
         <Icon name="more" :size="18" />
       </Button>
-      <div v-if="menuOpen" class="more-menu" role="menu">
-        <Button v-if="narrowShell && page.resource !== undefined" type="button" role="menuitem" variant="ghost" size="sm" class="menu-share justify-start font-normal text-foreground" @click="menuOpen = false; phoneShare?.openSheet()">
-          Share
-        </Button>
-        <Button type="button" role="menuitem" variant="ghost" size="sm" class="justify-start font-normal text-foreground" @click="menuOpen = false; startRename()">
-          Rename
-        </Button>
-        <Button type="button" role="menuitem" variant="ghost" size="sm" class="add-picture justify-start font-normal text-foreground" @click="menuOpen = false; addingPicture = true">
-          Add picture
-        </Button>
-        <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-todos justify-start font-normal text-foreground" @click="menuOpen = false; linkTodos()">
-          Link to-dos
-        </Button>
-        <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-deck justify-start font-normal text-foreground" @click="menuOpen = false; linking = 'deck'">
-          Link a deck
-        </Button>
-        <a role="menuitem" class="menu-access" :href="manage" target="_blank" rel="noopener" @click="menuOpen = false">
-          Who can read and suggest<Icon name="open" :size="14" />
-        </a>
-        <Button type="button" role="menuitem" variant="ghost" size="sm" class="danger justify-start font-normal text-destructive hover:text-destructive" @click="remove">
-          Delete page
-        </Button>
-      </div>
+      <PageMenu v-if="menuOpen" :stored="page.resource !== undefined" :access="manage" :phone="narrowShell" @act="onPage" @close="menuOpen = false" />
     </div>
   </DefineMore>
 
@@ -1580,8 +1646,11 @@ watch(() => state.suggestions, (list) => {
             :people="state.people"
             :active="popover ? keyOf(popover.suggestion) : undefined"
             :load-image="loadImage"
-            :slash-open="slashOpen"
+            :menu-open="slashOpen || atOpen"
+            :pages="links"
+            :docs="docsAddress"
             :todos="state.todos"
+            :is-todo="isTodo"
             :lists="state.linksRead ? listTitles : undefined"
             :todos-read="state.linksRead"
             :base="client.base"
@@ -1594,10 +1663,11 @@ watch(() => state.suggestions, (list) => {
             @todo-menu="openLineMenu"
             @formatting="f => (formatting = f)"
             @slash="onSlash"
-            @slash-key="onSlashKey"
+            @menu-key="onMenuKey"
             @select="review"
             @stale="list => { stale.clear(); list.forEach(s => stale.add(keyOf(s))) }"
-            @mention="at => (picker = at)"
+            @at="at => (typedAt = at)"
+            @open-page="openLinked"
             @block-menu="block => (blockMenu = block)"
             @outline="parts => (outline = parts)"
           />
@@ -1700,9 +1770,20 @@ watch(() => state.suggestions, (list) => {
       v-if="slashOpen && slash"
       :at="slash.rect"
       :query="slash.query"
-      :pressed="slashPressed"
+      :items="slashItems"
+      :pressed="menuPressed"
       @pick="pickSlash"
       @close="slashClosed = true; editor?.focus()"
+    />
+    <AtMenu
+      v-else-if="atOpen && typedAt"
+      :at="typedAt.rect"
+      :query="typedAt.query"
+      :pages="others"
+      :people="state.people"
+      :pressed="menuPressed"
+      @pick="pickAt"
+      @close="editor?.closeAt(); editor?.focus()"
     />
     <BlockMenu v-if="blockMenu" :block="blockMenu" @act="action => onBlock(action, blockMenu?.pos)" @close="blockMenu = undefined; editor?.focus()" />
     <PageOutline v-if="page && !narrowShell" :parts="outline" @go="pos => editor?.goTo(pos)" />
@@ -1742,7 +1823,7 @@ watch(() => state.suggestions, (list) => {
       <p v-if="toast" class="switch-note move-note docs-toast" :class="{ raised: showReview, typed: phone && formatting !== undefined }" role="status">
         <span>{{ toast.text }}</span>
         <a v-if="toast.href" :href="toast.href" class="toast-action" @click="toast = undefined">{{ toast.action }}</a>
-        <button v-else type="button" class="toast-action" @mousedown.prevent @click="toast.run?.(); toast = undefined">
+        <button v-else-if="toast.action" type="button" class="toast-action" @mousedown.prevent @click="toast.run?.(); toast = undefined">
           {{ toast.action }}
         </button>
       </p>

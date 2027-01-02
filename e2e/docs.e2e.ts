@@ -126,7 +126,7 @@ for (const [what, size] of [['desktop', { width: 1440, height: 900 }], ['phone',
     const address = page.url()
     const remove = async () => {
       await page.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).click()
-      await page.getByRole('menuitem', { name: 'Delete page' }).click()
+      await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
       await expect(page.locator('.docs-toast')).toContainText('Deleted “Garden plan for spring”')
     }
     const listed = page.locator('.page-link', { hasText: 'Garden plan for spring' })

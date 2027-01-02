@@ -53,6 +53,12 @@ describe('linking a line on a page that is not open', () => {
     expect(linkedLine(page, { text: 'Buy string' }, potatoes, isTodo)).toEqual({ markdown: page.replace('  * [x] Buy string  ', `  * [x] [Buy string](${potatoes})`), checked: true })
     expect(linkedLine('- [ ] Buy \\[two] barrels', { text: 'Buy [two] barrels' }, garlic, isTodo)?.markdown).toBe(`- [ ] [Buy \\[two\\] barrels](${garlic})`)
     expect(linkedLine('Buy string', { text: 'Buy string' }, garlic, isTodo)).toBeUndefined()
+    // A link to another page stays; the words around it go to the to-do. With bold over both, the to-do takes all of it.
+    const budget = `${BASE}/p/1/r/page`
+    const isPage = (href: string) => href === budget
+    const says = (markdown: string) => linkedLine(`- [ ] ${markdown}`, { text: '', markdown }, garlic, href => isTodo(href) && !isPage(href), isPage)?.markdown
+    expect(says(`Read [Budget](${budget}) first`)).toBe(`- [ ] [Read](${garlic}) [Budget](${budget}) [first](${garlic})`)
+    expect(says(`**Read [Budget](${budget})** first`)).toBe(`- [ ] [**Read Budget** first](${garlic})`)
     // A line break in the line: its backslash stays out of the link, and one that is a word of the line stays in it.
     expect(linkedLine('- [ ] Milk\\\n  and eggs', { text: 'Milk', markdown: 'Milk\\' }, garlic, isTodo)?.markdown).toBe(`- [ ] [Milk](${garlic})\\\n  and eggs`)
     // With nothing before the break, the words below it are the line's.

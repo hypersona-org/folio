@@ -38,7 +38,7 @@ const groups = computed(() => {
   return [...byList.values()].sort((a, b) => a.title === INBOX ? -1 : b.title === INBOX ? 1 : a.title.localeCompare(b.title))
 })
 const decks = computed(() => props.decks.filter(d => match(d.title)))
-const title = computed(() => props.what === 'todos' ? 'Link to-dos' : 'Link a deck')
+const title = computed(() => props.what === 'todos' ? 'Link to-dos' : 'Link slides')
 onMounted(() => (input.value?.$el as HTMLInputElement | undefined)?.focus())
 </script>
 

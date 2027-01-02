@@ -10,13 +10,14 @@ import '@/tasks/card.css'
 import '@/tasks/dnd.css'
 import '@/suite/ui.css'
 import { createApp } from 'vue'
+import { DOCUMENT, ICON, TITLE } from '../vocab'
 import { garden } from './garden'
 import { docsHarness } from './mount'
 
 // Development only: shows Folio Docs (with `?home`, Home) on the synthetic garden story, without a server or a sign-in. With `?lines` the
 // beds are to-do lines that are Folio Tasks to-dos, and one line an agent wrote, as round v56 draws them. With `?long`
-// the page goes on for 24 more lines, and with `?table` it starts with a wide table.
-const { server, plan, todos } = garden()
+// the page goes on for 24 more lines, with `?table` it starts with a wide table, and with `?links` there are more pages to link to.
+const { server, home: docs, plan, todos } = garden()
 if (new URLSearchParams(window.location.search).has('lines')) {
   const names = ['Order seed potatoes', 'Plant the garlic', 'Dig over bed 2']
   const lines = names.map((name, i) => `- [${i === 2 ? 'x' : ' '}] [${name}](${todos[i]})`).join('\n')
@@ -34,6 +35,13 @@ if (new URLSearchParams(window.location.search).has('table')) {
     '| 2 | Worktop | Steen Atelier | 14 April | € 1 950 | 18 June | 1 day | Measures again once the cabinets stand. |',
   ]
   server.change(plan, { body: `Three quotes so far.\n\n${rows.join('\n')}\n\nThe bank holds enough.\n` })
+}
+if (new URLSearchParams(window.location.search).has('links')) {
+  const pages = [[docs, 'Paint and colours', '🎨'], [server.folder(docs, 'A week in Lisbon'), 'Packing', '🎒'], [docs, 'Seed swap', undefined]] as const
+  for (const [folder, title, icon] of pages) {
+    const page = server.file(folder, `What to know about ${title.toLowerCase()}.\n`, 'text/markdown', [DOCUMENT])
+    server.meta(page, `<${page}> <http://purl.org/dc/terms/conformsTo> <${DOCUMENT}> ; <${TITLE}> "${title}"${icon === undefined ? '' : ` ; <${ICON}> "${icon}"`} .`)
+  }
 }
 // The browser tests (e2e/docs.e2e.ts) play another app that writes in the page.
 Object.assign(window, { server, plan })

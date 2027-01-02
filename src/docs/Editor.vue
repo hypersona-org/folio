@@ -47,6 +47,9 @@ import type { TypedOn } from './todolines'
 import { todoSource } from './todolines'
 import type { BlockKind, Format, Formatting } from './format'
 import { TURNS, slashQuery } from './format'
+import type { MenuKey } from './linemenu'
+import type { PageLink } from './pagelinks'
+import { addressIn, atQuery } from './pagelinks'
 
 /**
  * The free room the line with the caret keeps when the page scrolls along with the typing: over the review bar and the
@@ -64,10 +67,16 @@ const props = defineProps<{
   active?: string
   /** Loads a picture stored in Hypersona and answers an address the page may show, or undefined. */
   loadImage: (src: string) => Promise<string | undefined>
-  /** True while the slash menu is open: the arrow keys, Enter and Esc go to it. */
-  slashOpen?: boolean
+  /** True while the slash menu or the list under an `@` is open: the arrow keys, Enter and Esc go to it. */
+  menuOpen?: boolean
+  /** The pages that this one can link to: such a link shows as the page it opens (round v342). */
+  pages?: readonly PageLink[]
+  /** The address of Folio Docs, which a copied link to a page starts with. */
+  docs?: string
   /** The to-dos of Folio Tasks, read live: a to-do line that links to one shows and ticks as it is there (round v56). */
   todos?: LinkedTodo[]
+  /** Tells the address of a to-do from that of a page or a person. Without it, as in someone else's page, any address in the service is one. */
+  isTodo?: (address: string) => boolean
   /** The titles of the Folio Tasks lists, by container, once they were read. */
   lists?: Map<string, string>
   /** True once the to-dos were read, or could not be: until then a linked line says nothing about where it is. */
@@ -89,16 +98,18 @@ const emit = defineEmits<{
   words: []
   /** The person clicked a tracked change. */
   select: [suggestion: Suggestion]
-  /** The person typed @: the caret's place, for the people picker. */
-  mention: [at: DOMRect]
+  /** An `@` was typed: where it is and the letters after it. Undefined once the caret is no longer behind it. */
+  at: [at: { rect: DOMRect, query: string } | undefined]
+  /** The person pressed a link to another page; `aside` when they asked for a new tab. */
+  openPage: [page: string, aside: boolean]
   /** Every suggestion whose text is no longer in the page, each time the page or the suggestions change. */
   stale: [suggestions: Suggestion[]]
   /** What the selection is now, for the formatting controls: undefined when the editor has no focus. */
   formatting: [state: Formatting | undefined]
   /** A paragraph that holds only `/` and a filter: where it is and the filter. Undefined once it is not. */
   slash: [at: { rect: DOMRect, query: string } | undefined]
-  /** A key for the open slash menu. */
-  slashKey: [key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape']
+  /** A key for the open menu. */
+  menuKey: [key: MenuKey]
   /**
    * The person typed or changed a to-do line that is no to-do yet, and left it: its text, to add it to Folio Tasks, and
    * a key that finds the line again for `linkLine`, whatever its text is by then.
@@ -302,6 +313,7 @@ function decorations(state: EditorState): DecorationSet {
     }
     return false
   })
+  found.push(...pageLinks(state.doc))
   found.push(...todoDecorations(state))
   if (props.readOnly) found.push(...closedLinks(state.doc))
   return DecorationSet.create(state.doc, found)
@@ -312,6 +324,44 @@ function decorations(state: EditorState): DecorationSet {
  * to the keymap itself, which would split a line on the screen.
  */
 const READ_ONLY = { editable: () => false, handleDOMEvents: { keydown: () => true } }
+
+/** The page a link opens in Folio, when it is one this page can link to. */
+function pageIn(href: string): PageLink | undefined {
+  const address = addressIn(href, props.docs)
+  return props.pages?.find(page => page.id === address)
+}
+
+/** True for a link to a page, also to one that is gone by now: an address in the service that is no person and no to-do. */
+function isPage(href: string): boolean {
+  if (pageIn(href) !== undefined) return true
+  return props.isTodo !== undefined && href.startsWith(`${props.base}/`) && !props.people.some(p => p.id === href) && !props.isTodo(href)
+}
+
+/**
+ * A link to another page shows with that page's icon. A link can be cut in parts, where some of its words are bold: the
+ * icon stands before the first one.
+ */
+function pageLinks(doc: Node): Decoration[] {
+  const found: Decoration[] = []
+  doc.descendants((node, pos, parent, index) => {
+    const href = linkOf(node)
+    const page = href === undefined ? undefined : pageIn(href)
+    if (page === undefined) return
+    const before = index > 0 ? parent?.child(index - 1) : undefined
+    const after = parent?.maybeChild(index + 1)
+    const first = before == null || linkOf(before) !== href
+    const last = after == null || linkOf(after) !== href
+    const icon = first ? page.icon === undefined ? { 'data-page': '' } : { 'data-page': page.icon } : {}
+    found.push(Decoration.inline(pos, pos + node.nodeSize, { class: `page-chip${first ? ' first' : ''}${last ? ' last' : ''}`, ...icon }))
+  })
+  return found
+}
+
+/** Where a piece of text links to. */
+function linkOf(node: Node): string | undefined {
+  const link = node.isText ? node.marks.find(mark => mark.type.name === 'link') : undefined
+  return link === undefined ? undefined : String(link.attrs.href)
+}
 
 /** Links to things in the other person's Hypersona, which this person cannot open: they read as plain words. */
 function closedLinks(doc: Node): Decoration[] {
@@ -338,18 +388,18 @@ function followOutside(event: Event): boolean {
 }
 
 /**
- * The to-do a task list item belongs to: its text links to exactly one address in the service that is not a person.
+ * The to-do a task list item belongs to: its text links to exactly one address that is a to-do's.
  * The link covers the whole text once the person leaves the line; while they change it, part of it is enough.
  */
 function linkedTodo(item: Node): string | undefined {
   const paragraph = item.firstChild
   if (paragraph === null || paragraph.type.name !== 'paragraph' || props.base === undefined) return undefined
-  const people = new Set(props.people.map(p => p.id))
+  const isTodo = props.isTodo ?? (address => address.startsWith(`${props.base}/`))
   const found = new Set<string>()
   paragraph.descendants((child) => {
     const link = child.isText ? child.marks.find(mark => mark.type.name === 'link') : undefined
     const href = link === undefined ? undefined : String(link.attrs.href)
-    if (href !== undefined && href.startsWith(`${props.base}/`) && !people.has(href)) found.add(href)
+    if (href !== undefined && isTodo(href)) found.add(href)
     return true
   })
   return found.size === 1 ? [...found][0] : undefined
@@ -383,26 +433,53 @@ function firstLine(item: Node): FirstLine {
   return { text, start, size }
 }
 
-/** True when the link to the to-do covers all of the line's text up to a line break, and nothing after that. */
+/**
+ * The parts of a line that the link to its to-do goes around, by where they start and end in the paragraph: all of it up
+ * to a line break, without the links to other pages in between, which stay what they are.
+ */
+function ownWords(item: Node): { from: number, to: number }[] {
+  const { start, size } = firstLine(item)
+  const parts: { from: number, to: number, text: string }[] = []
+  let open = false
+  item.firstChild?.forEach((child, offset) => {
+    if (offset < start || offset >= start + size) return
+    const href = linkOf(child)
+    if (href !== undefined && isPage(href)) {
+      open = false
+      return
+    }
+    if (!open) parts.push({ from: offset, to: offset, text: '' })
+    open = true
+    const part = parts.at(-1)!
+    part.to = offset + child.nodeSize
+    part.text += child.textContent
+  })
+  return parts.filter(part => part.text.trim() !== '')
+}
+
+/** True when the link to the to-do covers all of the line's words up to a line break, and nothing after that. */
 function wholeLine(item: Node, todo: string): boolean {
   const { text, start, size } = firstLine(item)
+  const own = ownWords(item)
   // Only spaces before the break: without the link after it the line would lose its to-do.
   if (text.trim() === '') return true
   let whole = true
   item.firstChild?.forEach((child, offset) => {
     const linked = child.marks.some(mark => mark.type.name === 'link' && String(mark.attrs.href) === todo)
-    if (offset < start + size ? child.isText && !linked : linked) whole = false
+    const words = own.some(part => offset >= part.from && offset < part.to)
+    if (offset < start + size ? words && child.isText && !linked : linked) whole = false
   })
   return whole
 }
 
-/** Puts the link to the to-do around the line at `pos`, up to a line break, in place of the links there. */
+/** Puts the link to the to-do around the words of the line at `pos`, up to a line break, in place of the links there. */
 function linkWhole(state: EditorState, pos: number, todo: string): import('@milkdown/kit/prose/state').Transaction {
   const node = state.doc.nodeAt(pos)!
-  const { start, size } = firstLine(node)
-  const from = pos + 2 + start
+  const from = pos + 2
   const link = state.schema.marks.link!.create({ href: todo })
-  return state.tr.removeMark(from, pos + 2 + node.firstChild!.content.size, link).removeMark(from, from + size, link.type).addMark(from, from + size, link)
+  const tr = state.tr.removeMark(from + firstLine(node).start, from + node.firstChild!.content.size, link)
+  for (const part of ownWords(node)) tr.removeMark(from + part.from, from + part.to, link.type).addMark(from + part.from, from + part.to, link)
+  return tr
 }
 
 /** Every task list item in the page, with where it starts. */
@@ -524,8 +601,8 @@ const stillKey = new PluginKey('folio-todo-still')
 function typedAt(state: EditorState, pos: number): string | undefined {
   const node = state.doc.nodeAt(pos)
   if (node === null || node.type.name !== 'list_item' || node.attrs.checked == null || linkedTodo(node) !== undefined) return undefined
-  const text = firstLine(node).text.trim()
-  return text === '' ? undefined : text
+  // A line that is only a link to a page is no to-do: there are no words to tie to one.
+  return ownWords(node).length === 0 ? undefined : firstLine(node).text.trim()
 }
 
 /**
@@ -622,6 +699,15 @@ const tracking = $prose(() => new Plugin<Tracked[]>({
           if (found) emit('select', found)
           return false
         }
+        const link = (event.target as HTMLElement | null)?.closest('a[href]')
+        const linked = link == null ? undefined : pageIn(link.getAttribute('href')!)
+        // A press with Ctrl or Cmd chose the whole paragraph before the click came, which asks for a new tab all the same.
+        const aside = event.metaKey || event.ctrlKey
+        if (linked !== undefined && (aside || v.state.selection.empty)) {
+          emit('openPage', linked.id, aside)
+          event.preventDefault()
+          return true
+        }
         const menu = (event.target as HTMLElement | null)?.closest('[data-todo-menu]')
         if (menu) {
           emit('todoMenu', menu.getAttribute('data-todo-menu')!, menu.getBoundingClientRect())
@@ -654,8 +740,8 @@ const tracking = $prose(() => new Plugin<Tracked[]>({
     },
     handleKeyDown(v, event) {
       if (props.readOnly) return false
-      if (props.slashOpen && ['ArrowUp', 'ArrowDown', 'Enter', 'Escape'].includes(event.key)) {
-        emit('slashKey', event.key as 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape')
+      if (props.menuOpen && ['ArrowUp', 'ArrowDown', 'Enter', 'Escape'].includes(event.key)) {
+        emit('menuKey', event.key as MenuKey)
         event.preventDefault()
         return true
       }
@@ -675,13 +761,6 @@ const tracking = $prose(() => new Plugin<Tracked[]>({
         linkAsked.value++
         event.preventDefault()
         return true
-      }
-      // After the @ is in the page, the people picker opens at the caret.
-      if (event.key === '@') {
-        setTimeout(() => {
-          const at = v.coordsAtPos(v.state.selection.from)
-          emit('mention', new DOMRect(at.left, at.top, 1, at.bottom - at.top))
-        }, 0)
       }
       return false
     },
@@ -745,6 +824,84 @@ const watching = $prose(() => new Plugin({
 
 /** True while the focus is in the formatting controls, which belong to the page. */
 const inControls = () => document.activeElement?.closest('.format-bar, .slash-menu, .typing-bar') != null
+
+/** Where the `@` stands that the person is typing after, until the caret leaves those words or they close the list. */
+const atKey = new PluginKey<number | undefined>('folio-at')
+/**
+ * An `@` is on its way into the page: an `@` that was there before opens nothing when the caret comes by. Nor does one where
+ * no link can be: in code and in the name of a toggle.
+ */
+let atComes = false
+const mentioning = $prose(() => new Plugin<number | undefined>({
+  key: atKey,
+  state: {
+    init: () => undefined,
+    apply(tr, old, _, state) {
+      if (tr.getMeta(atKey) === 'close') return undefined
+      const { $from, empty } = state.selection
+      const typed = atComes && tr.docChanged ? $from.pos - 1 : undefined
+      if (typed !== undefined) atComes = false
+      const start = typed ?? (old === undefined ? undefined : tr.mapping.map(old))
+      if (start === undefined || !empty || start < $from.start() || start >= $from.pos || !$from.parent.type.allowsMarkType(state.schema.marks.link!)) return undefined
+      // The words from the start of the line, and nothing but words: a picture or a break in between ends it.
+      const line = $from.parent.textBetween(0, $from.parentOffset, '\n', '\n')
+      return $from.parentOffset === line.length && atQuery(line) !== undefined && line.lastIndexOf('@') === start - $from.start() ? start : undefined
+    },
+  },
+  view: () => ({
+    update(v, before) {
+      const start = v.hasFocus() || inControls() ? atKey.getState(v.state) : undefined
+      if (start === undefined) {
+        if (atKey.getState(before) !== undefined || !v.hasFocus()) emit('at', undefined)
+        return
+      }
+      const at = v.coordsAtPos(start)
+      emit('at', { rect: new DOMRect(at.left, at.top, 1, at.bottom - at.top), query: atQuery(v.state.doc.textBetween(start, v.state.selection.from)) ?? '' })
+    },
+  }),
+  props: {
+    handleTextInput(v, _from, _to, text) {
+      atComes = text === '@' && !props.readOnly && !v.state.selection.$from.marks().some(mark => mark.type.name === 'inlineCode')
+      return false
+    },
+    handleDOMEvents: {
+      blur: (v) => {
+        setTimeout(() => {
+          if (!v.isDestroyed && !v.hasFocus() && !inControls()) closeAt()
+        }, 0)
+        return false
+      },
+    },
+  },
+}))
+
+/** A copied link to a page, pasted alone, becomes that page and not its address. It is asked before Milkdown's own paste. */
+const pastedPage = $prose(() => new Plugin({
+  props: {
+    handlePaste(v, event) {
+      const page = v.state.selection.empty ? pageIn(event.clipboardData?.getData('text/plain').trim() ?? '') : undefined
+      if (page === undefined || props.readOnly || v.state.selection.$from.parent.type.spec.code === true) return false
+      insertPage(page)
+      return true
+    },
+  },
+}))
+
+/** The list under the `@` goes, and does not come back for that one. */
+function closeAt() {
+  const v = view()
+  if (v !== undefined && atKey.getState(v.state) !== undefined) v.dispatch(v.state.tr.setMeta(atKey, 'close'))
+  emit('at', undefined)
+}
+
+/** Types an `@` for the person, which opens the list of pages. */
+function typeAt() {
+  const v = view()
+  if (v === undefined) return
+  v.focus()
+  atComes = true
+  v.dispatch(v.state.tr.insertText('@'))
+}
 
 /**
  * The caret or the chosen words, drawn in the page while the focus is in a panel or the link field of a phone: the
@@ -874,6 +1031,7 @@ onMounted(async () => {
     .use(tableKeys)
     .use(tableCells)
     .use(tableBlock)
+    .use(pastedPage)
     .use(clipboard)
     .use(block)
     .use(cursor)
@@ -882,6 +1040,7 @@ onMounted(async () => {
     .use(tracking)
     .use(watching)
     .use(holding)
+    .use(mentioning)
     .use(images)
     .use(todoLines)
     .use(following)
@@ -912,7 +1071,7 @@ function retrack() {
   report()
 }
 
-watch(() => [props.suggestions, props.people, props.active, props.todos, props.lists, props.todosRead], retrack, { deep: true })
+watch(() => [props.suggestions, props.people, props.active, props.todos, props.lists, props.todosRead, props.pages], retrack, { deep: true })
 // An edit of the person can take away, or bring back, the text a suggestion is for.
 let lastStale = ''
 function reportIfChanged() {
@@ -950,17 +1109,23 @@ function accept(suggestion: Suggestion): boolean {
   return true
 }
 
-/** Replaces the @ just typed with a mention of the person: their name, linked to their record. */
-function insertMention(person: Person) {
+/** Puts a link in place of the `@` and what was typed after it, or at the caret, and goes on after it in plain words. */
+function insertNamed(href: string, name: string) {
   const v = view()
   if (v === undefined) return
   const { from } = v.state.selection
-  const start = v.state.doc.textBetween(from - 1, from) === '@' ? from - 1 : from
-  const link = v.state.schema.marks.link!.create({ href: person.id })
-  const tr = v.state.tr.replaceWith(start, from, v.state.schema.text(person.name, [link])).insertText(' ')
-  v.dispatch(tr.removeStoredMark(link.type))
+  const start = atKey.getState(v.state) ?? from
+  const link = v.state.schema.marks.link!.create({ href })
+  const tr = v.state.tr.replaceWith(start, from, v.state.schema.text(name, [link])).insertText(' ')
+  v.dispatch(tr.removeStoredMark(link.type).setMeta(atKey, 'close'))
   v.focus()
 }
+
+/** A mention of a person: their name, linked to their record. */
+const insertMention = (person: Person) => insertNamed(person.id, person.name)
+
+/** A link to another page: its title, linked to its address. */
+const insertPage = (page: PageLink) => insertNamed(page.id, page.title)
 
 /** Puts a link at the caret. */
 function insertLink(href: string, text: string) {
@@ -1228,7 +1393,7 @@ function syncTodos(typed: () => TypedOn): boolean {
     // A space at the end is one the person just typed, and no part of a name.
     const says = line.text.trim()
     const name = oneLine(todo.name)
-    if (says !== '' && name !== '' && says !== name && !isTyped('names', iri)) tr = rename(tr, at + 2 + line.start, line, name, iri)
+    if (says !== '' && name !== '' && says !== name && !isTyped('names', iri)) tr = rename(tr, at + 2, node, name, iri)
   }
   if (!tr.docChanged) return false
   quietly(v, tr)
@@ -1238,23 +1403,91 @@ function syncTodos(typed: () => TypedOn): boolean {
 /** A name as a to-do line can hold it: another app may have put line ends in it. */
 const oneLine = (name: string) => name.trim().split(/[\r\n]+/).map(part => part.trim()).join(' ')
 
-/** Puts a new name in a to-do line that starts at `from`. Only what differs is written, so bold and code around it stay. */
-function rename(tr: import('@milkdown/kit/prose/state').Transaction, from: number, line: FirstLine, name: string, iri: string) {
-  const { schema } = tr.doc.type
+/**
+ * Puts a new name in the to-do line whose words start at `from`. A link to a page stays where the new name still says that
+ * page's title, and only there. Around it only what differs is written, so bold, code and links to elsewhere stay. Some of
+ * the words always link to the to-do: without that nothing says whose line it is.
+ */
+function rename(tr: import('@milkdown/kit/prose/state').Transaction, from: number, item: Node, name: string, iri: string) {
+  const first = from + firstLine(item).start
+  const last = first + name.length
+  const renamed = withName(tr, from, item, name, iri)
+  const link = renamed.doc.type.schema.marks.link!
+  let named = false
+  renamed.doc.nodesBetween(first, last, node => void (named ||= linkOf(node) === iri && /\S/.test(node.text!)))
+  return named ? renamed : renamed.removeMark(first, last, link).addMark(first, last, link.create({ href: iri }))
+}
+
+function withName(tr: import('@milkdown/kit/prose/state').Transaction, from: number, item: Node, name: string, iri: string) {
+  const line = firstLine(item)
+  const first = from + line.start
+  // A picture in the line has a size and no words: then the places do not match, and all of it is written.
+  if (line.text.length !== line.size) return reword(tr, first, first + line.size, '', name, iri)
+  const parts: { at: number, end: number, name: string }[] = []
+  let at = 0
+  let said = 0
+  for (const link of pagesIn(item)) {
+    const place = placeOf(line.text.slice(link.from, link.to), name, said)
+    if (place === undefined) continue
+    parts.push({ at, end: link.from, name: name.slice(said, place) })
+    at = link.to
+    said = place + link.to - link.from
+  }
+  parts.push({ at, end: line.size, name: name.slice(said) })
+  // From the last one back, so the places before it hold.
+  for (const part of parts.reverse()) tr = reword(tr, first + part.at, first + part.end, line.text.slice(part.at, part.end), part.name, iri)
+  return tr
+}
+
+/** The links to pages in a line, by where they start and end in its words. */
+function pagesIn(item: Node): { from: number, to: number }[] {
+  const { start, size } = firstLine(item)
+  const found: { from: number, to: number, href: string }[] = []
+  item.firstChild?.forEach((child, offset) => {
+    const href = linkOf(child)
+    const from = offset - start
+    if (href === undefined || from < 0 || from >= size || !isPage(href)) return
+    const before = found.at(-1)
+    // A title that is bold in part is one link.
+    if (before !== undefined && before.to === from && before.href === href) before.to += child.nodeSize
+    else found.push({ from, to: from + child.nodeSize, href })
+  })
+  return found
+}
+
+/** Where a name says these words, from a place on: as words of their own and not inside another one. */
+function placeOf(words: string, name: string, from: number): number | undefined {
+  for (let at = name.indexOf(words, from); at >= 0; at = name.indexOf(words, at + 1)) {
+    if (!/[\p{L}\p{N}]$/u.test(name.slice(0, at)) && !/^[\p{L}\p{N}]/u.test(name.slice(at + words.length))) return at
+  }
+  return undefined
+}
+
+/** Writes `name` in place of `text`, as words of the to-do: only what differs is written. */
+function reword(tr: import('@milkdown/kit/prose/state').Transaction, from: number, to: number, text: string, name: string, iri: string) {
+  const link = tr.doc.type.schema.marks.link!.create({ href: iri })
   let start = 0
   let end = 0
-  // A picture in the line has a size and no words: then the places do not match, and all of it is written.
-  if (line.text.length === line.size) {
-    const most = Math.min(line.size, name.length)
-    while (start < most && line.text[start] === name[start]) start++
-    while (end < most - start && line.text.at(-1 - end) === name.at(-1 - end)) end++
-    // Never between the two halves of an emoji.
-    if (/[\uD800-\uDBFF]/.test(name[start - 1] ?? '')) start--
-    if (end > 0 && /[\uDC00-\uDFFF]/.test(name.at(-end)!)) end--
-  }
+  const most = Math.min(text.length, name.length)
+  while (start < most && text[start] === name[start]) start++
+  while (end < most - start && text.at(-1 - end) === name.at(-1 - end)) end++
+  // Never between the two halves of an emoji.
+  if (/[\uD800-\uDBFF]/.test(name[start - 1] ?? '')) start--
+  if (end > 0 && /[\uDC00-\uDFFF]/.test(name.at(-end)!)) end--
+  // The link to a page that the new name does not say goes, and the words that stay are the to-do's, with the spaces beside
+  // them. A link to elsewhere stays: its address is kept nowhere but here.
+  const own: [number, number][] = []
+  let gone = false
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    const href = linkOf(node)
+    const page = href !== undefined && href !== iri && isPage(href)
+    if (node.isText && (href === undefined || page)) own.push([Math.max(from, pos), Math.min(to, pos + node.nodeSize)])
+    gone ||= page
+  })
+  if (gone) for (const [at, until] of own) tr = tr.removeMark(at, until, link.type).addMark(at, until, link)
   const words = name.slice(start, name.length - end)
-  const to = from + line.size - end
-  return words === '' ? tr.delete(from + start, to) : tr.replaceWith(from + start, to, schema.text(words, [schema.marks.link!.create({ href: iri })]))
+  if (words !== '') return tr.replaceWith(from + start, to - end, tr.doc.type.schema.text(words, [link]))
+  return from + start === to - end ? tr : tr.delete(from + start, to - end)
 }
 
 /** What the lines of to-dos say, per to-do, without the marks of bold or code. */
@@ -1401,7 +1634,7 @@ function leaveLine() {
   if (v !== undefined && lineKey.getState(v.state)?.edited === true) v.dispatch(v.state.tr.setMeta(lineKey, 'blur'))
 }
 
-defineExpose({ onBlock, turnTo, addBlock, hold, keepAbove, goTo, insertBlock, setCallout, leaveLine, linkLine, forgetLine, addingLines, stillAdding, syncTodos, todoNames, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
+defineExpose({ onBlock, turnTo, addBlock, hold, keepAbove, goTo, insertBlock, setCallout, leaveLine, linkLine, forgetLine, addingLines, stillAdding, syncTodos, todoNames, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertPage, typeAt, closeAt, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
 </script>
 
 <template>

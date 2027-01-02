@@ -38,7 +38,10 @@
 .lock::before { content: ''; position: absolute; left: 1px; top: -6px; width: 5px; height: 5px; border: 1.4px solid currentColor; border-bottom: 0; border-radius: 3px 3px 0 0; }
 .save-state { color: var(--f-faint); font: 400 12px/17px var(--f2-ui, 'Inter Variable', sans-serif); margin: 0; min-width: 52px; text-align: right; }
 .more { position: relative; }
-.more-menu { position: absolute; z-index: 30; right: 0; top: 30px; background: var(--f2-card); border: 1px solid var(--f-line); border-radius: 8px; box-shadow: var(--f2-raise); padding: 4px; min-width: 160px; display: flex; flex-direction: column; }
+.more-menu { position: absolute; z-index: 30; right: 0; top: 34px; width: 262px; padding: 6px; border-radius: 13px; background: var(--f2-card); box-shadow: var(--f2-raise); font: 500 14.5px/1.3 var(--f2-ui, 'Inter Variable', sans-serif); color: var(--f-ink); text-align: left; }
+.more-menu hr { height: 1px; margin: 6px 4px; border: 0; background: var(--f-line); }
+.more-menu a.block-menu-item { text-decoration: none; }
+.more-menu .menu-delete, .more-menu .menu-delete .icon { color: var(--destructive); }
 /* The note stays in view: who writes further down the page reads it too. */
 .docs > .note { position: sticky; top: 12px; z-index: 5; display: block; flex: none; min-height: 0; margin: 12px 24px 0; padding: 10px 14px; background: var(--f-yellow-bg); border-radius: 8px; }
 /* Loading and empty, as Slides shows them: centred, the display face for the heading, the ink button. */
@@ -168,6 +171,16 @@ textarea.page-title::placeholder { color: var(--f-faint); opacity: 1; }
 .page-editor .tc-active, .page-editor .tc-active.tc-ins-block { background: var(--f-agent-bg); border-radius: 3px; }
 .mention, .page-editor .mention { display: inline-flex; align-items: center; background: var(--f-orange-bg); color: var(--f2-orange-text); border-radius: 4px; padding: 0 5px; text-decoration: none; font-weight: 500; }
 .page-editor a:has(.mention), .page-editor .mention a { text-decoration: none; }
+/* A link to another page shows as that page: its icon and its name on a quiet ground (round v342, screen 4). */
+.page-editor a:has(.page-chip) { text-decoration: none; }
+.page-editor .page-chip { padding: 2px 0; background: var(--f-hover); color: var(--f-ink); font-weight: 600; text-decoration: none; cursor: pointer; }
+.page-editor .page-chip.first { padding-left: 6px; border-radius: 6px 0 0 6px; }
+.page-editor .page-chip.last { padding-right: 6px; border-radius: 0 6px 6px 0; }
+.page-editor .page-chip.first.last { border-radius: 6px; }
+.page-editor .page-chip[data-page]::before { content: attr(data-page); margin-right: 5px; font-weight: 400; }
+.page-editor .page-chip[data-page='']::before { content: ''; display: inline-block; width: 15px; height: 15px; vertical-align: -2px; background: var(--f-muted); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z'/%3E%3Cpath d='M14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z'/%3E%3Cpath d='M14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8'/%3E%3C/svg%3E") center/contain no-repeat; }
+@keyframes page-menu-up { from { transform: translateY(40%); } }
+@media (prefers-reduced-motion: reduce) { .more-menu.sheet { animation: none; } }
 
 
 
@@ -199,8 +212,6 @@ textarea.page-title::placeholder { color: var(--f-faint); opacity: 1; }
 .review-bar.stepping .review-at { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
 .part-docs .review-bar .review-all { flex: none; height: 34px; padding: 0 14px; border-radius: 9px; background: var(--f-agent); color: var(--f2-on); }
 .part-docs .review-bar .review-all:hover { background: color-mix(in srgb, var(--f-agent) 88%, var(--f2-text)); }
-.menu-access { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 6px; color: var(--f-text); font-size: 13px; text-decoration: none; white-space: nowrap; }
-.menu-access:hover, .menu-access:focus-visible { background: var(--f-hover); }
 .switch-note.docs-toast.raised { bottom: calc(92px + var(--bar)); }
 /* Above the bar over the keyboard, and above a panel in its place. */
 .switch-note.docs-toast.typed { bottom: calc(12px + var(--typing, 80px)); }
@@ -262,6 +273,12 @@ a.format-key { text-decoration: none; font-size: 13px; }
 .slash-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .slash-name { font-size: 14.5px; font-weight: 500; }
 .slash-hint { font-size: 12.5px; color: var(--f-muted); }
+.at-menu { width: 330px; }
+@media (max-width: 760px) { .at-menu { width: calc(100vw - 24px); } }
+.at-menu .slash-item { gap: 11px; min-height: 36px; font-size: 14.5px; font-weight: 500; }
+.at-icon { flex: none; width: 17px; text-align: center; font-size: 16px; line-height: 1; }
+.at-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-within { flex: 0 1 auto; min-width: 48px; margin-left: auto; padding-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--f-faint); font-size: 13px; font-weight: 400; }
 .page-editor .held-words { background: color-mix(in srgb, var(--f-agent) 24%, transparent); }
 .page-editor .held-caret { display: inline-block; width: 2px; height: 1.15em; margin: 0 -1px; vertical-align: -0.2em; background: var(--f-agent); }
 .page-editor .slash-placeholder { color: var(--f-faint); pointer-events: none; margin-left: 4px; }
@@ -280,8 +297,14 @@ a.format-key { text-decoration: none; font-size: 13px; }
   .docs > .note { top: 60px; }
   .docs-phone-end { justify-self: end; display: flex; align-items: center; }
   .docs-phone-end .more .icon-button { width: 44px; height: 44px; }
-  .docs-phone-end .more-menu { top: 44px; min-width: 190px; }
-  .docs-phone-end .more-menu > button, .docs-phone-end .menu-access { min-height: 44px; }
+  /* On a phone the page's menu is a sheet from the bottom (round v342, screen 3). */
+  .docs-phone-bar:has(.more-menu) { z-index: 40; }
+  .page-menu-veil { position: fixed; inset: 0; z-index: 39; background: var(--f2-veil); }
+  .more-menu.sheet { position: fixed; inset: auto 0 0; z-index: 40; width: auto; max-height: 88dvh; overflow-y: auto; padding: 24px 14px calc(18px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; font-size: 16.5px; animation: page-menu-up .24s cubic-bezier(.2, .9, .3, 1); }
+  .more-menu.sheet::before { content: ''; position: absolute; top: 10px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 4px; background: var(--f-line); }
+  .more-menu.sheet .block-menu-item { min-height: 46px; gap: 14px; }
+  .more-menu.sheet hr { margin: 6px 10px; }
+  .more-menu.sheet .block-menu-item:focus:not(:focus-visible, :hover) { background: none; }
   .review-bar { left: 12px; right: 12px; bottom: calc(12px + var(--bar)); transform: none; max-width: none; }
   .review-text { flex: 1; }
   .review-steps { margin-left: 0; }
