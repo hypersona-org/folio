@@ -110,7 +110,7 @@ textarea.page-title::placeholder { color: var(--f-faint); opacity: 1; }
 .linked-count { color: var(--f-muted); font-size: 13px; }
 .list-glyph { width: 12px; height: 11px; border: 1.5px solid currentColor; border-radius: 2px; box-sizing: border-box; background: linear-gradient(90deg, transparent 3px, currentColor 3px, currentColor 4.5px, transparent 4.5px, transparent 6.5px, currentColor 6.5px, currentColor 8px, transparent 8px); opacity: 0.75; flex: none; }
 .deck-glyph { width: 13px; height: 10px; border: 1.5px solid var(--f2-pink); border-radius: 2px; box-sizing: border-box; flex: none; }
-.linked-todos { list-style: none; margin: 8px var(--page-side) 0; padding: 0; }
+.linked-todos { list-style: none; margin: 0 var(--page-side); padding: 0; }
 .linked-todo { display: flex; align-items: center; gap: 12px; padding: 9px 34px 9px 0; color: var(--f-text); text-decoration: none; font-size: 16px; }
 .linked-todo:hover .todo-name { text-decoration: underline; text-decoration-color: var(--f-faint); }
 .todo-circle { width: 15px; height: 15px; border: 1.5px solid var(--f2-ring); border-radius: 50%; box-sizing: border-box; flex: none; }
@@ -135,7 +135,9 @@ textarea.page-title::placeholder { color: var(--f-faint); opacity: 1; }
 .linked-mark { color: var(--f2-green-text); font-size: 12px; font-weight: 600; }
 
 /* The page itself */
-.page-editor { margin: 0 var(--page-side); }
+/* The editor measures the free space beside the column (100cqw), so it is as wide as the page and the text in it is not. */
+.page-editor { container-type: inline-size; }
+.page-editor > .milkdown { margin: 0 var(--page-side); }
 .page-editor .ProseMirror { white-space: pre-wrap; word-wrap: break-word; font-variant-ligatures: none; outline: none; font-size: 16px; line-height: 1.65; color: var(--f-text); }
 .page-editor .ProseMirror > * { margin: 0 0 10px; position: relative; }
 .page-editor h1 { font: 600 26px/32px var(--f2-ui, 'Inter Variable', sans-serif); letter-spacing: -0.01em; margin-top: 28px; }
@@ -332,13 +334,36 @@ a.format-key { text-decoration: none; font-size: 13px; }
   .docs-toast span { white-space: normal; }
 }
 
-/* Tables (round v126): a GFM table, so cells hold one line of text each. Header row tinted, thin lines, and the page
-   scrolls the table sideways when it is wider than the page (on a phone). The handles come from Milkdown's table block;
-   it places them with floating-ui, which writes to element.style, allowed under style-src 'self'. */
-.page-editor .milkdown-table-block { position: relative; margin: 6px 0 16px; }
+/* Tables (round v126): a GFM table, so cells hold one line of text each. Header row tinted, thin lines. A table that is
+   wider than the text uses the free space on both sides of it (round v342), and scrolls sideways when that is not
+   enough, with a fade where more follows. Inside a toggle, a list or a callout it keeps the width of that block.
+   The handles come from Milkdown's table block; it places them with floating-ui, which writes to element.style,
+   allowed under style-src 'self'. */
+@property --table-more { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes table-more { 0%, 90% { --table-more: 46px; } 100% { --table-more: 0px; } }
+.page-editor .milkdown-table-block { position: relative; min-width: 0; margin: 6px 0 16px; }
+.page-editor .ProseMirror > .milkdown-table-block { left: 50%; width: max-content; min-width: 100%; max-width: max(100%, min(1010px, 100cqw - 128px)); transform: translateX(-50%); }
 .page-editor .milkdown-table-block .table-wrapper { overflow-x: auto; padding: 14px 0 6px 14px; margin-left: -14px; }
-.page-editor .milkdown-table-block table { border-collapse: collapse; min-width: 100%; font-size: 15px; line-height: 1.5; }
-.page-editor .milkdown-table-block th, .page-editor .milkdown-table-block td { border: 1px solid var(--f-line); padding: 7px 10px; min-width: 96px; vertical-align: top; text-align: left; }
+/* Without anything to scroll this animation does not run, and there is no fade. */
+@supports (animation-timeline: scroll(self inline)) {
+  .page-editor .milkdown-table-block .table-wrapper { mask-image: linear-gradient(to right, var(--f-text) calc(100% - var(--table-more)), transparent); animation: table-more linear both; animation-timeline: scroll(self inline); }
+}
+.page-editor .milkdown-table-block table { border-collapse: collapse; min-width: 100%; font-size: 14.5px; line-height: 1.45; }
+.page-editor .milkdown-table-block th, .page-editor .milkdown-table-block td { border: 1px solid var(--f-line); padding: 9px 13px; min-width: 44px; vertical-align: top; text-align: left; }
+/* On a phone it scrolls from one edge of the screen to the other. */
+@media (max-width: 760px) {
+  .page-editor .ProseMirror > .milkdown-table-block { left: 0; width: auto; max-width: none; margin-left: calc(-1 * var(--page-side)); margin-right: calc(-1 * var(--page-side)); transform: none; }
+  .page-editor .ProseMirror > .milkdown-table-block .table-wrapper { margin-left: 0; padding: 14px var(--page-side) 6px; }
+}
+/* A few words stay on one line (`tableCells`), and sentences keep a readable width: two such columns fit a phone. */
+.page-editor .milkdown-table-block .short { white-space: nowrap; }
+.page-editor .milkdown-table-block :is(th, td):not(.short) > p { min-width: 145px; }
+/* Paper does not scroll: there every column has to fit. */
+@media print {
+  .page-editor .milkdown-table-block .table-wrapper { mask-image: none; }
+  .page-editor .milkdown-table-block .short { white-space: normal; }
+  .page-editor .milkdown-table-block :is(th, td):not(.short) > p { min-width: 0; }
+}
 .page-editor .milkdown-table-block th { background: var(--f-side); font-weight: 600; }
 .page-editor .milkdown-table-block th > p, .page-editor .milkdown-table-block td > p { margin: 0; }
 .page-editor .milkdown-table-block .selectedCell { background: var(--f-agent-bg); }

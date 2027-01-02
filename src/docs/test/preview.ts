@@ -15,7 +15,7 @@ import { docsHarness } from './mount'
 
 // Development only: shows Folio Docs (with `?home`, Home) on the synthetic garden story, without a server or a sign-in. With `?lines` the
 // beds are to-do lines that are Folio Tasks to-dos, and one line an agent wrote, as round v56 draws them. With `?long`
-// the page goes on for 24 more lines.
+// the page goes on for 24 more lines, and with `?table` it starts with a wide table.
 const { server, plan, todos } = garden()
 if (new URLSearchParams(window.location.search).has('lines')) {
   const names = ['Order seed potatoes', 'Plant the garlic', 'Dig over bed 2']
@@ -25,6 +25,15 @@ if (new URLSearchParams(window.location.search).has('lines')) {
 if (new URLSearchParams(window.location.search).has('long')) {
   const lines = Array.from({ length: 24 }, (_, i) => `Line ${i + 1} of the notes.`)
   server.change(plan, { body: `${server.body(plan)}\n${lines.join('\n\n')}\n` })
+}
+if (new URLSearchParams(window.location.search).has('table')) {
+  const rows = [
+    '| # | What | Who | Asked | Price | Starts | Takes | What they said |',
+    '| -: | - | - | - | -: | - | - | - |',
+    '| 1 | Kitchen cabinets | Maes & Zoon | 12 April | € 8 400 | 7 June | 9 days | Doors in oak cost € 600 more. Keeps the old worktop. |',
+    '| 2 | Worktop | Steen Atelier | 14 April | € 1 950 | 18 June | 1 day | Measures again once the cabinets stand. |',
+  ]
+  server.change(plan, { body: `Three quotes so far.\n\n${rows.join('\n')}\n\nThe bank holds enough.\n` })
 }
 // The browser tests (e2e/docs.e2e.ts) play another app that writes in the page.
 Object.assign(window, { server, plan })
