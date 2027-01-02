@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { ownCover } from '@/docs/covers'
+import { computed } from 'vue'
+import { pageCover } from '@/docs/covers'
 import Editor from '@/docs/Editor.vue'
 import '@/docs/docs.css'
 import type { SharedPage } from './withme'
@@ -10,15 +10,7 @@ import type { SharedPage } from './withme'
 const props = defineProps<{ opened: SharedPage, picture: (iri: string) => Promise<string>, base: string }>()
 
 const load = (iri: string) => props.picture(iri).catch(() => undefined)
-const theirPicture = ref<string>()
-const cover = computed(() => {
-  const iri = props.opened.page.details.cover
-  return iri === undefined ? undefined : ownCover(iri) ?? theirPicture.value
-})
-watch(() => props.opened.page.details.cover, async (iri) => {
-  const src = iri === undefined || ownCover(iri) !== undefined ? undefined : await load(iri)
-  if (iri === props.opened.page.details.cover) theirPicture.value = src
-}, { immediate: true })
+const { src: cover, paper, tall } = pageCover(() => props.opened.page.details.cover, load)
 
 /** The editor takes its text when it is made: new words make a new one. */
 const turn = computed(() => props.opened.markdown)
@@ -26,8 +18,9 @@ const turn = computed(() => props.opened.markdown)
 
 <template>
   <article class="sheet part-docs shared-page">
-    <div v-if="cover" class="cover has-picture">
-      <img :src="cover" alt="">
+    <div v-if="cover" class="cover has-picture" :class="{ tall }">
+      <img :src="cover" alt="" :class="{ 'on-screen': paper }">
+      <img v-if="paper" :src="paper" alt="" class="on-paper">
     </div>
     <div class="page-head" :class="{ 'with-cover': cover, 'with-icon': opened.page.details.icon }">
       <p v-if="opened.page.details.icon" class="shared-icon" aria-hidden="true">

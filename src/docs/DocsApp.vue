@@ -20,7 +20,7 @@ import PhoneBar from './PhoneBar.vue'
 import SlashMenu from './SlashMenu.vue'
 import CoverPicker from './CoverPicker.vue'
 import IconPicker from './IconPicker.vue'
-import { ownCover } from './covers'
+import { pageCover } from './covers'
 import type { Formatting, SlashItem } from './format'
 import { slashMatches } from './format'
 import BlockMenu from './BlockMenu.vue'
@@ -1311,16 +1311,7 @@ const loadImage = pictures.load
 /** The cover or icon picker that is open (round v126), and whether the person is choosing a picture as the cover. */
 const choosing = ref<'cover' | 'icon'>()
 const choosingCoverPicture = ref(false)
-const coverPicture = ref<string>()
-const coverSrc = computed(() => {
-  const cover = page.value?.details.cover
-  return cover === undefined ? undefined : ownCover(cover) ?? coverPicture.value
-})
-watch(() => page.value?.details.cover, async (cover) => {
-  const picture = cover === undefined || ownCover(cover) !== undefined ? undefined : await loadImage(cover)
-  // Another page or another cover may have come meanwhile.
-  if (cover === page.value?.details.cover) coverPicture.value = picture
-}, { immediate: true })
+const { src: coverSrc, paper: coverPaper, tall: coverTall } = pageCover(() => page.value?.details.cover, loadImage)
 
 function setCover(cover: string | undefined) {
   choosing.value = undefined
@@ -1514,8 +1505,9 @@ watch(() => state.suggestions, (list) => {
       </div>
       <template v-else>
         <article class="sheet">
-          <div v-if="coverSrc" class="cover has-picture">
-            <img :src="coverSrc" alt="">
+          <div v-if="coverSrc" class="cover has-picture" :class="{ tall: coverTall }">
+            <img :src="coverSrc" alt="" :class="{ 'on-screen': coverPaper }">
+            <img v-if="coverPaper" :src="coverPaper" alt="" class="on-paper">
             <div class="cover-actions">
               <Button type="button" variant="secondary" size="sm" class="change-cover" @click="choosing = 'cover'">
                 <Icon name="picture" :size="15" />Change cover

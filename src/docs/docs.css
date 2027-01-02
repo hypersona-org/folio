@@ -51,6 +51,15 @@
 .sheet { --page-side: max(56px, calc(50% - 360px)); min-width: 0; padding-bottom: 120px; }
 .cover { position: relative; height: 220px; background: var(--f-side); overflow: hidden; }
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The two drawn covers (round v326): higher, and where the window cuts them it cuts the sky. */
+.cover.tall { height: clamp(220px, 38vh, 330px); }
+.cover.tall img { object-position: bottom; }
+/* A page is printed by day: the drawing by night is for the screen. */
+.cover .on-paper { display: none; }
+@media print {
+  .cover .on-screen { display: none; }
+  .cover .on-paper { display: block; }
+}
 .cover-actions { position: absolute; right: 16px; bottom: 12px; opacity: 0; transition: opacity .15s; }
 .cover:hover .cover-actions, .cover:focus-within .cover-actions { opacity: 1; }
 /* The page's head (round v126): the icon, and Add icon and Add cover, which show when the pointer is over the head. */
@@ -203,6 +212,7 @@ textarea.page-title::placeholder { color: var(--f-faint); opacity: 1; }
   .page-head { padding-top: 28px; }
   .head-actions { opacity: 1; }
   .cover { height: 140px; }
+  .cover.tall { height: 200px; }
   .cover-actions { opacity: 1; }
   .part-docs button.doc-icon { font-size: 52px; width: 64px; height: 64px; }
 }
