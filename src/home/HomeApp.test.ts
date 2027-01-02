@@ -120,6 +120,24 @@ describe('Home', () => {
     expect(page.get('.home-words').text()).toContain('Plan the beds with Anna Peeters on Saturday')
   })
 
+  it('shows a picture of the person’s as the cover of a page, by day and by night, and nothing while it cannot be read', async () => {
+    URL.createObjectURL = () => 'blob:picture'
+    URL.revokeObjectURL = () => undefined
+    await openHome(({ server, plan, other, shed }) => {
+      const cover = (page: string, picture: string) => server.meta(page, server.body(`${page}/meta`).replace(/ \.\s*$/, ` ; <https://schema.org/image> <${picture}> .`))
+      cover(plan, shed)
+      cover(other, `${server.root}gone.png`)
+    })
+    const page = (title: string) => cards().find(card => card.get('b').text() === title)!
+    await until(() => page('Garden plan for spring').find('img').exists())
+    expect(page('Garden plan for spring').get('img').attributes('src')).toBe('blob:picture')
+    turn()
+    await nextTick()
+    expect(page('Garden plan for spring').get('img').attributes('src')).toBe('blob:picture')
+    turn()
+    expect(cards().filter(card => card.find('img').exists())).toHaveLength(1)
+  })
+
   it('shows a page’s own cover and icon', async () => {
     await openHome(({ server, plan }) => {
       server.meta(plan, server.body(`${plan}/meta`).replace(/ \.\s*$/, ' ; <https://schema.org/image> <https://folio.hypersona.org/covers/sea.svg> ; <https://hypersona.org/ns/docs#icon> "🌱" .'))

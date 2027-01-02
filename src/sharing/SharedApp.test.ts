@@ -106,6 +106,14 @@ describe('a thing someone shares', () => {
     went.mockRestore()
   })
 
+  it('shows a picture of theirs as the cover', async () => {
+    const anna = neighbour()
+    const picture = /!\[[^\]]*\]\((\S+)\)/.exec(anna.server.body(anna.page))![1]!
+    anna.server.resources.get(anna.page)!.body = anna.server.body(anna.page).replace(/^image: .*$/m, `image: ${picture}`)
+    const { main } = open(anna, anna.page)
+    await until(() => expect(main().get('.cover img').attributes('src')).toBe('blob:picture'))
+  })
+
   it('shows a list by what is still to do, the soonest first, with nothing to tick', async () => {
     const anna = neighbour()
     const { main } = open(anna, anna.list)

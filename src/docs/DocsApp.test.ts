@@ -901,6 +901,18 @@ describe('Folio Docs', () => {
     expect(server.body(plan)).toMatch(/Beds for this year\.\n\n---\n/)
   })
 
+  it('shows a picture of the person’s as the cover, and a Folio cover in its place once that is chosen', async () => {
+    URL.createObjectURL = () => 'blob:picture'
+    URL.revokeObjectURL = () => undefined
+    await openGarden(0, [], ({ server, plan, shed }) => {
+      server.meta(plan, server.body(`${plan}/meta`).replace(/ \.\s*$/, ` ; <https://schema.org/image> <${shed}> .`))
+    })
+    await vi.waitFor(() => expect(wrapper!.find('.cover img').attributes('src')).toBe('blob:picture'))
+    await wrapper!.find('.change-cover').trigger('click')
+    await wrapper!.findAll('.cover-choice')[1]!.trigger('click')
+    await vi.waitFor(() => expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg'))
+  })
+
   it('removes the cover and the icon again', async () => {
     const { server, plan } = await openGarden()
     await wrapper!.find('.add-cover').trigger('click')
