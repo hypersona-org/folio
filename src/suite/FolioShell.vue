@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import FolioMark from './FolioMark.vue'
@@ -151,8 +151,16 @@ function fold(away: boolean) {
 /** The bar at the bottom of a phone goes while the person types: the keyboard needs the room. */
 const typing = ref(false)
 const FIELDS = 'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, [contenteditable="true"], [contenteditable=""]'
-useEventListener(document, 'focusin', event => { typing.value = (event.target as Element | null)?.matches?.(`${FIELDS}, .typing-bar`) === true })
-useEventListener(document, 'focusout', () => { typing.value = false })
+let back: ReturnType<typeof setTimeout> | undefined
+function typingIn(to: EventTarget | null) {
+  clearTimeout(back)
+  if ((to as Element | null)?.matches?.(`${FIELDS}, .typing-bar`) === true) typing.value = true
+  // A tap on a button ends the typing before the tap lands. The bar comes after that, or it would take the tap itself.
+  else if (typing.value) back = setTimeout(() => { typing.value = false }, 150)
+}
+useEventListener(document, 'focusin', event => typingIn(event.target))
+useEventListener(document, 'focusout', event => typingIn(event.relatedTarget))
+onScopeDispose(() => clearTimeout(back))
 
 /** Escape puts the drawer of a phone away. What lies over the drawer closes first, so it is looked at before that hears the key. */
 useEventListener(document, 'keydown', (event: KeyboardEvent) => {
