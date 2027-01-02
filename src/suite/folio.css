@@ -356,6 +356,11 @@ button.folio-nav:hover,
   background: var(--f2-hover);
 }
 
+/* The name is in the text colour, the sign beside it in that of the bar, as the folder in front of it. */
+.folio-top .folio-stored svg {
+  color: var(--f2-faint);
+}
+
 /* The details open outside the app, as menus do, so they take the root values of ui.css. */
 
 .folio-details {

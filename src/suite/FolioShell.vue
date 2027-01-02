@@ -327,7 +327,7 @@ function find(query: string): SwitcherGroup[] {
         <button v-if="folded" type="button" class="folio-tool folio-unfold" aria-label="Show the sidebar" title="Show the sidebar" @click="fold(false)">
           <Icon name="sidebar" />
         </button>
-        <Icon v-if="details !== undefined || trail.length > 1" class="folio-crumb-icon" name="folder" :size="14" />
+        <Icon v-if="details !== undefined || trail.length > 1" name="folder" :size="14" />
         <template v-for="(step, index) in trail" :key="index">
           <span v-if="index > 0" class="folio-crumb" aria-hidden="true">/</span>
           <!-- A part can draw the last entry itself, such as a name to rename in place (Slides, Figma v67); the
