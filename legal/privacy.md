@@ -2,8 +2,8 @@
 title: "Folio and Chronicle: Privacy Notice"
 nav: "Privacy Notice"
 order: 2
-version: "1.1"
-date: 2026-12-22
+version: "1.2"
+date: 2027-01-02
 status: published
 ---
 
@@ -28,6 +28,8 @@ Thundr CommV, Sint-Lievenslaan 254/103, 9000 Gent, Belgium, company number 0778.
 | --- | --- | --- |
 | What you make: to-dos, documents, slides, journal entries, photos, people and places you add | In your Hypersona store, and a working copy on your device | To give you the app you asked for (contract, Article 6(1)(b) GDPR) |
 | What your assistants remember about you, if you let Folio show it | In your Hypersona store, and a working copy on your device | To show it to you and let you correct it (contract, Article 6(1)(b) GDPR). Memories can say something about your health, beliefs or private life, so Folio uses them only after you allow it on a separate approval page (your explicit consent, Article 9(2)(a) GDPR). This is optional. |
+| What other people share with you, if you let Folio show it | In the other person's Hypersona store. Folio keeps no copy on your device. | To show it to you (contract, Article 6(1)(b) GDPR). This is optional, and you can turn it off at any time in your Hypersona account, under Apps & assistants. |
+| The handle of someone you share with from Folio | In your Hypersona account, and on your device until you come back from Hypersona or close the tab | To start the share and to show you who has it (contract, Article 6(1)(b) GDPR) |
 | The app's sign-in | On your device | So you do not sign in on every visit |
 | Your choices, such as the persona you last used and what you opened recently | On your device | To remember your settings |
 
