@@ -6,8 +6,11 @@ export const DOCS = 'https://hypersona.org/shapehub/docs@1.0.0#'
  * them the approval page again.
  */
 export const DOCUMENT = `${DOCS}Document`
-/** The version Docs writes a page as: 1.1.0 declares the icon and cover, and keeps them in the file too (THU-1181). */
-export const PAGE = 'https://hypersona.org/shapehub/docs@1.1.0#Document'
+/**
+ * The version Docs writes a page as: 1.1.0 declares the icon and cover, and keeps them in the file too (THU-1181), and
+ * 1.3.0 which page it is in.
+ */
+export const PAGE = 'https://hypersona.org/shapehub/docs@1.3.0#Document'
 export const SUGGESTION = `${DOCS}Suggestion`
 /** Folio Slides decks: Docs reads their titles only, to link a page to one. */
 export const DECK = `${DOCS}Deck`
@@ -32,6 +35,9 @@ export const MENTIONS = `${SCHEMA}mentions`
 /** A page's cover picture and its icon (round v126), declared in docs 1.1.0. */
 export const COVER = `${SCHEMA}image`
 export const ICON = `${DOC}icon`
+/** The page a page is in, and its place among the others there, declared in docs 1.3.0. */
+export const INSIDE = `${DOC}page`
+export const POSITION = `${SCHEMA}position`
 export const VCARD = 'http://www.w3.org/2006/vcard/ns#'
 export const XSD_DATETIME = 'http://www.w3.org/2001/XMLSchema#dateTime'
 

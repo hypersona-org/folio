@@ -30,12 +30,15 @@ import '@/sharing/share.css'
 // sidebar is a drawer, and a bar at the bottom holds the places a thumb needs most. The top bar is that of round v59
 // (497:9228). The part fills the main area.
 
+/** A step of the trail that can be pressed, such as the page that the open one is in. */
+interface Crumb { name: string, icon?: string, open: () => void }
+
 const props = withDefaults(defineProps<{
   /**
    * Where the open thing is in the persona's storage, shown in the top bar: its folders, and last its own name. A view
-   * that is no place in storage, such as Today, gives its name alone and no `details`.
+   * that is no place in storage, such as Today, gives its name alone and no `details`. A `Crumb` opens what it names.
    */
-  trail?: string[]
+  trail?: (string | Crumb)[]
   /** With it the last entry of `trail` opens the details of the stored thing. */
   details?: StoredDetails
   /**
@@ -340,7 +343,10 @@ function find(query: string): SwitcherGroup[] {
           <span v-if="index > 0" class="folio-crumb" aria-hidden="true">/</span>
           <!-- A part can draw the last entry itself, such as a name to rename in place (Slides, Figma v67); the
                details then open from the icon beside it. -->
-          <slot v-if="$slots.crumb && index === trail.length - 1" name="crumb" :step="step" />
+          <button v-if="typeof step !== 'string'" type="button" class="folio-crumb folio-crumb-open" @click="step.open()">
+            <span v-if="step.icon" aria-hidden="true">{{ step.icon }} </span>{{ step.name }}
+          </button>
+          <slot v-else-if="$slots.crumb && index === trail.length - 1" name="crumb" :step="step" />
           <Popover v-if="details !== undefined && index === trail.length - 1" @update:open="copied = false">
             <PopoverTrigger v-if="$slots.crumb" class="folio-crumb folio-stored folio-stored-icon" :aria-label="`${step}, details`">
               <Icon name="info" :size="14" />
@@ -365,7 +371,7 @@ function find(query: string): SwitcherGroup[] {
               </p>
             </PopoverContent>
           </Popover>
-          <span v-else-if="!($slots.crumb && index === trail.length - 1)" class="folio-crumb" :class="{ 'is-here': index === trail.length - 1 }">{{ step }}</span>
+          <span v-else-if="typeof step === 'string' && !($slots.crumb && index === trail.length - 1)" class="folio-crumb" :class="{ 'is-here': index === trail.length - 1 }">{{ step }}</span>
         </template>
         <span class="folio-spacer" />
         <!-- A part's own controls for the open page, such as who is on it and its menu. -->

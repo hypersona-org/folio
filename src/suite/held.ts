@@ -41,7 +41,7 @@ export interface Holder {
 }
 
 export class HeldDeletes {
-  private held?: { name: string, timer: ReturnType<typeof setTimeout> }
+  private held?: { names: string[], timer: ReturnType<typeof setTimeout> }
   private readonly timers = new Set<ReturnType<typeof setTimeout>>()
   /** Deleted here, while the note is still there. */
   private readonly sent = new Set<string>()
@@ -73,37 +73,42 @@ export class HeldDeletes {
     return all.length === 0 ? undefined : Math.min(...all) + KEPT_AFTER
   }
 
-  /** Takes the thing away at once and deletes it when the time for Undo is over. One waits at a time. */
-  hold(name: string): void {
+  /** Takes the thing, and what goes with it, away at once and deletes it when the time for Undo is over. One delete waits at a time. */
+  hold(...names: string[]): void {
     this.commit()
-    this.holder.hide(name)
-    this.note({ ...this.notes(), [name]: Date.now() + UNDO_FOR })
-    this.held = { name, timer: setTimeout(() => this.commit(), UNDO_FOR) }
+    names.forEach(name => this.holder.hide(name))
+    const until = Date.now() + UNDO_FOR
+    this.note({ ...this.notes(), ...Object.fromEntries(names.map(name => [name, until])) })
+    this.held = { names, timer: setTimeout(() => this.commit(), UNDO_FOR) }
   }
 
   /** Shows the thing again. False when it is too late. */
   undo(): boolean {
     if (this.held === undefined) return false
-    const { name, timer } = this.held
+    const { names, timer } = this.held
     clearTimeout(timer)
     this.held = undefined
-    this.drop(name)
-    this.holder.show(name)
+    for (const name of names) {
+      this.drop(name)
+      this.holder.show(name)
+    }
     return true
   }
 
   /** Deletes what is held now: the note went, or the tab goes. False when nothing is held. */
   commit(): boolean {
     if (this.held === undefined) return false
-    const { name, timer } = this.held
+    const { names, timer } = this.held
     clearTimeout(timer)
     this.held = undefined
-    const now = this.holder.nameNow(name)
-    if (now !== name) {
-      const { [name]: until, ...rest } = this.notes()
-      this.note({ ...rest, [now]: until ?? Date.now() })
+    for (const name of names) {
+      const now = this.holder.nameNow(name)
+      if (now !== name) {
+        const { [name]: until, ...rest } = this.notes()
+        this.note({ ...rest, [now]: until ?? Date.now() })
+      }
+      this.remove(name, now)
     }
-    this.remove(name, now)
     return true
   }
 

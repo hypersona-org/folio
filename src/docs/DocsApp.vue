@@ -53,6 +53,7 @@ import { Library, LostAccess } from './library'
 import { NO_TITLE } from './details'
 import type { Page } from './pages'
 import { blankPage, isBlank, newPageHash, newPageIn } from './pages'
+import { treeOf } from './tree'
 import type { Words } from './left'
 import { DEVICE_TIME, leftWords } from './left'
 import type { WaitingLine } from './lines'
@@ -145,10 +146,15 @@ const page = computed(() => opened.value?.page)
 /** What the sidebar lists: the stored pages, and a blank one while it is open. */
 const listed = computed(() => page.value !== undefined && isBlank(page.value) ? [...state.pages, page.value] : state.pages)
 const folderOf = (p: Page) => state.folders.find(f => f.container === p.folder)
-const elsewhere = computed(() => state.pages.filter(p => p.folder === undefined))
-const loose = computed(() => state.pages.filter(p => p.folder === state.home))
-/** The pages as the sidebar lists them: folder by folder, then the ones in no folder. */
-const inOrder = computed(() => [...state.folders.flatMap(folder => state.pages.filter(p => p.folder === folder.container)), ...loose.value, ...elsewhere.value])
+/** Which page is in which, also for a page that is not made yet. */
+const tree = computed(() => treeOf(listed.value))
+const tops = computed(() => state.pages.filter(p => tree.value.above(p) === undefined))
+const elsewhere = computed(() => tops.value.filter(p => p.folder === undefined))
+const loose = computed(() => tops.value.filter(p => p.folder === state.home))
+/** The pages as the sidebar lists them: folder by folder, then the ones in no folder, each with the pages in it. */
+const inOrder = computed(() => [...state.folders.flatMap(folder => tops.value.filter(p => p.folder === folder.container)), ...loose.value, ...elsewhere.value].flatMap(p => [p, ...tree.value.below(p).filter(each => !isBlank(each))]))
+/** The pages in the open page, which stand under its title. */
+const inside = computed(() => page.value === undefined ? [] : tree.value.within(page.value))
 const agents = computed(() => [...new Set(state.suggestions.map(s => s.author ?? 'Your assistant'))])
 /** The page's mentions, split into people, to-dos and its deck. Each is read live from where it is kept. */
 const sorted = computed(() => sortMentions(page.value?.details.mentions ?? [], { people: new Set(state.people.map(p => p.id)), todos: state.todos, decks: state.decks }))
@@ -298,7 +304,8 @@ function pickSlash(item: SlashItem) {
     editor.value?.insertBlock(action.insert)
     return
   }
-  if (action.hypersona === 'page') editor.value?.typeAt()
+  if (action.hypersona === 'page') startInside()
+  else if (action.hypersona === 'page-link') editor.value?.typeAt()
   else if (action.hypersona === 'mention') picker.value = at
   else if (action.hypersona === 'picture') addingPicture.value = true
   else linkTodos()
@@ -323,14 +330,20 @@ watch(formatting, (now) => {
 
 const manage = computed(() => `${props.config.issuer}/admin/apps`)
 /** Where the open page is in the persona's storage, for the top bar (round v59, 497:9228). */
-const trail = computed(() => page.value === undefined ? [HOME] : [HOME, ...(folderOf(page.value) ? [folderOf(page.value)!.title] : []), page.value.title])
+const trail = computed(() => {
+  const p = page.value
+  if (p === undefined) return [HOME]
+  const path = tree.value.path(p)
+  const folder = folderOf(path[0] ?? p)?.title
+  return [HOME, ...(folder === undefined ? [] : [folder]), ...path.map(up => ({ name: up.title, icon: up.details.icon, open: () => open(up) })), p.title]
+})
 const stored = computed<StoredDetails | undefined>(() => page.value === undefined
   ? undefined
   : {
       rows: [
         ['Title', page.value.title],
         ['Kind', 'Document, a Markdown file'],
-        ['Folder', [personaName.value, ...trail.value.slice(0, -1)].join(' / ')],
+        ['Folder', [personaName.value, HOME, folderOf(page.value)?.title].filter(Boolean).join(' / ')],
       ],
       ...(page.value.resource === undefined ? {} : { address: page.value.resource }),
     })
@@ -780,14 +793,13 @@ function endToast() {
   if (held.commit()) forgetRemoved()
 }
 
-/** The page that waits to be deleted. */
-let removed: Page | undefined
+/** The page that waits to be deleted, and those in it. */
+let removed: Page[] = []
 /** The words of a page that is deleted for good go too: a note would keep its text on this device. */
 function forgetRemoved() {
-  const page = removed
-  removed = undefined
-  if (page === undefined) return
-  const isIt = (name: string) => name === page.resource || library.keyOf(name) === page.key
+  const pages = removed
+  removed = []
+  const isIt = (name: string) => pages.some(page => name === page.resource || library.keyOf(name) === page.key)
   for (const [name] of left.all()) if (isIt(name)) left.drop(name)
   if (handed !== undefined && isIt(nameOf(handed.page))) handed = undefined
 }
@@ -1022,10 +1034,10 @@ async function startFolder() {
  * words, an icon or a cover: only then is it made, so a page nobody wrote on is never stored. With a `title`, typed in
  * Find, it is made right away and the caret stands under it.
  */
-function startPage(folder: string, title = '') {
+function startPage(folder: string, title = '', into?: Page) {
   // Pressed while the pages are still read: the new page does not wait for them, and stays once they are there.
   beginning.value ||= !state.loaded
-  open(blankPage(folder))
+  open(blankPage(folder, into))
   titleDraft.value = title
   titleTyped = title !== ''
   if (title === '') {
@@ -1037,11 +1049,41 @@ function startPage(folder: string, title = '') {
   endTitle()
 }
 
+/** Starts a page in another one. It is stored in the folder that one is in. */
+const startIn = (into: Page) => startPage(into.folder ?? state.home, '', into)
+
+/** Starts a page in the open one, which is made first when it is blank. */
+function startInside() {
+  try {
+    const into = begin()
+    if (into !== undefined) startIn(into)
+  }
+  catch (error) {
+    failed(error, 'add the page')
+  }
+}
+
+/** A page was dragged into another one in the sidebar, or out of the one it was in. */
+function put(p: Page, into: Page | undefined) {
+  const [from, place] = [tree.value.above(p), p.position]
+  const move = (to: Page | undefined, at?: number) => {
+    try {
+      library.put(p, to, at)
+    }
+    catch (error) {
+      failed(error, 'move the page')
+    }
+  }
+  move(into)
+  showToast({ text: `Moved “${p.title}” to ${into === undefined ? 'Pages' : `“${into.title}”`}`, action: 'Undo', run: () => move(from, place) })
+}
+
 /** Makes the open page when it is still blank, and answers the page there is then. The editor goes on as it is. */
 function begin(): Page | undefined {
   const current = opened.value
   if (current === undefined || !isBlank(current.page)) return current?.page
-  const made = library.create(current.page.folder ?? state.home, titleDraft.value)
+  const into = tree.value.above(current.page)
+  const made = library.create(current.page.folder ?? state.home, titleDraft.value, into)
   opened.value = { ...current, page: made }
   begun.value = made.key
   recent.touch(made.key)
@@ -1084,7 +1126,7 @@ const finder: Finder = (query) => {
     id: `page-${p.key}`,
     title: p.title,
     // Found by its title: the folder it is in. Found by its text: the words around what was typed.
-    hint: inside ?? state.folders.find(folder => folder.container === p.folder)?.title ?? 'Page',
+    hint: inside ?? tree.value.above(p)?.title ?? state.folders.find(folder => folder.container === p.folder)?.title ?? 'Page',
     icon: 'page' as const,
     ...(p.details.icon === undefined ? {} : { face: p.details.icon }),
     address: addressOf(p.resource ?? p.key),
@@ -1226,7 +1268,9 @@ function remove() {
   if (p === undefined) return
   const pages = inOrder.value
   const at = pages.findIndex(each => each.key === p.key)
-  const next = pages[at + 1] ?? pages[at - 1]
+  // The pages in it go with it.
+  const along = tree.value.below(p)
+  const next = pages[at + along.length + 1] ?? pages[at - 1]
   if (isBlank(p)) {
     opened.value = undefined
     if (next !== undefined) open(next)
@@ -1237,9 +1281,9 @@ function remove() {
     // What was typed last is on the page that Undo brings back, also when it could not be saved.
     saveNow()
     leaveUnsaved()
-    showToast({ text: `Deleted “${p.title}”`, action: 'Undo', run: () => undoRemove(p.key) })
-    held.hold(p.resource ?? p.key)
-    removed = p
+    showToast({ text: along.length === 0 ? `Deleted “${p.title}”` : `Deleted “${p.title}” and the ${along.length === 1 ? 'page' : `${along.length} pages`} in it`, action: 'Undo', run: () => undoRemove(p.key) })
+    held.hold(...[p, ...along].map(each => each.resource ?? each.key))
+    removed = [p, ...along]
     opened.value = undefined
     // The page after it opens, as it moves up in the sidebar. A phone shows the pages.
     if (next !== undefined) open(next)
@@ -1252,7 +1296,7 @@ function remove() {
 
 function undoRemove(key: string) {
   if (!held.undo()) return
-  removed = undefined
+  removed = []
   const back = state.pages.find(each => each.key === key)
   if (back !== undefined) open(back)
 }
@@ -1503,7 +1547,7 @@ watch(() => state.suggestions, (list) => {
 
   <FolioShell :trail="trail" :details="stored" :finder="finder" v-model:phone-pane="phonePane" :offline="state.offline" :due="due" :things="things" @new-page="startPage(state.home)">
     <template #pages>
-      <PageList :folders="state.folders" :pages="listed" :home="state.home" :current="page?.key" @open="pick" @add="startPage" />
+      <PageList :folders="state.folders" :pages="listed" :home="state.home" :current="page?.key" @open="pick" @add="startPage" @add-in="startIn" @put="put" />
       <form v-if="adding" class="side-form" @submit.prevent="finishFolder">
         <Input
           v-model="addName"
@@ -1614,6 +1658,14 @@ watch(() => state.suggestions, (list) => {
             {{ page.title }}
           </h1>
           <textarea v-else ref="titleField" v-model="titleDraft" class="page-title editing" rows="1" aria-label="Page title" :placeholder="NO_TITLE" @focus="toTitle" @input="titleChanged" @keydown="fromTitle" @blur="endTitle" />
+          <ul v-if="inside.length > 0" class="inside-pages" aria-label="Pages in this page">
+            <li v-for="each in inside" :key="each.key">
+              <button type="button" @click="open(each)">
+                <span v-if="each.details.icon" aria-hidden="true">{{ each.details.icon }}</span>
+                <Icon v-else name="page" :size="15" />{{ each.title }}
+              </button>
+            </li>
+          </ul>
           <dl v-if="hasProperties" class="properties">
             <template v-if="mentioned.length > 0">
               <dt><span class="prop-icon people" aria-hidden="true" />People</dt>

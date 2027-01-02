@@ -20,6 +20,7 @@ import { markdownOf, withFront } from './frontmatter'
 import { openPages, openTodos } from './open'
 import type { Body, DeckBody, Folder, Page, PageFields } from './pages'
 import { HOME_KEY, deckKind, foldersOf, frontOf, linkedDecks, pageOf } from './pages'
+import { placeAfter, treeOf } from './tree'
 import { wordsOf } from '@/slides/deck'
 import type { Reply, Suggestion } from './suggestions'
 import type { LineChanges } from './todolines'
@@ -359,11 +360,11 @@ export class Library {
   /**
    * Adds a page to a folder: an empty Markdown file of the Document kind, with its title in its metadata and its front
    * matter. The page shows its title above the text, so a heading in the body would show it twice. A page without a
-   * title yet has none in either.
+   * title yet has none in either. With `inside` it is a page in that page, after the others there.
    */
-  create(folder: string, title: string): Page {
+  create(folder: string, title: string, inside?: Page): Page {
     const name = title.trim()
-    const row = this.pages.insert({ body: withFront('', { title: name }), ...(name === '' ? {} : { title: name }) } as Body, folder === HOME_KEY ? {} : { folder })
+    const row = this.pages.insert({ body: withFront('', { title: name }), ...(name === '' ? {} : { title: name }), ...(inside === undefined ? {} : this.lastIn(inside)) } as Body, folder === HOME_KEY ? {} : { folder })
     this.own.add(row.key)
     this.rebuild()
     return this.pageOf(row as Row<Body>)
@@ -378,6 +379,17 @@ export class Library {
 
   rename(page: Page, title: string): void {
     this.setFields(page, { title: title.trim() })
+  }
+
+  /** Puts a page in another one, after the pages there, or at `place`. Without `into` it goes out of the page it is in. */
+  put(page: Page, into: Page | undefined, place?: number): void {
+    const to = into === undefined ? { page: undefined, position: undefined } : { ...this.lastIn(into), ...(place === undefined ? {} : { position: place }) }
+    this.pages.update(page.key, to as Partial<Body>)
+  }
+
+  /** What a page says that is the last one in `page`. */
+  private lastIn(page: Page): Pick<PageFields, 'page' | 'position'> {
+    return { page: this.pages.currentKey(page.key), position: placeAfter(treeOf(this.state.pages).within(page)) }
   }
 
   /** Sets the page's cover, a picture's IRI, or takes it off, in the metadata and the front matter. */

@@ -1,0 +1,46 @@
+import { expect, test } from '@playwright/test'
+import { openPlan } from './docs-page'
+
+// Pages in pages with a real mouse and a real finger, on the synthetic story of src/docs/test.
+
+test.describe('with a mouse', () => {
+  test.use({ hasTouch: false, isMobile: false })
+  test('a page is made in another from the sidebar, a second one is dragged into it, and both stand under its title', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openPlan(page, 'lines')
+    const row = (name: string) => page.locator('.page-row', { hasText: name })
+    await row('Garden plan for spring').hover()
+    await row('Garden plan for spring').getByRole('button', { name: /^New page in/ }).click()
+    await page.keyboard.type('Seeds to order')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.folio-crumb-open')).toHaveText('Garden plan for spring')
+
+    await row('Shed checklist').dragTo(row('Garden plan for spring'))
+    await expect(page.locator('.docs-toast')).toContainText('Moved “Shed checklist” to “Garden plan for spring”')
+    await page.locator('.folio-crumb-open').click()
+    await expect(page.locator('.inside-pages button')).toHaveText(['Seeds to order', 'Shed checklist'])
+    // The name of the row does not stand under its buttons, and the page in it starts further in.
+    const [out, inside] = await Promise.all(['Garden plan for spring', 'Shed checklist'].map(async name => (await row(name).locator('.folio-nav-name').boundingBox())!.x))
+    expect(inside! - out!).toBe(18)
+  })
+})
+
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true, isMobile: true })
+  test('the fold and the plus of a page show in the drawer, and folding does not open the page', async ({ page }) => {
+    await openPlan(page, 'lines')
+    await page.getByRole('button', { name: 'Pages', exact: true }).click()
+    const row = page.locator('.page-row', { hasText: 'Garden plan for spring' })
+    await row.getByRole('button', { name: /^New page in/ }).tap()
+    await page.keyboard.type('Seeds to order')
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Done' }).click()
+    await page.getByRole('button', { name: 'Pages', exact: true }).click()
+    const inner = page.locator('.page-row', { hasText: 'Seeds to order' })
+    await expect(inner).toBeVisible()
+    await expect(row.locator('.page-fold')).toHaveCSS('opacity', '1')
+    await row.locator('.page-fold').tap()
+    await expect(inner).toHaveCount(0)
+    await expect(row).toBeVisible()
+  })
+})

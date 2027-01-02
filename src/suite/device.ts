@@ -7,6 +7,7 @@ import { DECK, HOME as DOCS_HOME, PAGE } from '@/docs/vocab'
 import { basesKey } from '@/docs/bases'
 import { leftKey, leftWords } from '@/docs/left'
 import { linesKey } from '@/docs/lines'
+import { foldedKey } from '@/docs/tree'
 import { personShape } from '@/generated/person'
 import { statusShape } from '@/generated/status'
 import { suggestionShape } from '@/generated/suggestion'
@@ -191,7 +192,7 @@ export class Device {
 
   /** What Folio noted for these personas: the last words of pages, what clashed, and deletes that could still be undone. */
   forgetNotes(personas: readonly string[]): void {
-    const notes = personas.flatMap(id => [leftKey(id), linesKey(id), basesKey(id), heldKey('tasks', id), heldKey('docs', id), heldKey('slides', id)])
+    const notes = personas.flatMap(id => [leftKey(id), linesKey(id), basesKey(id), foldedKey(id), heldKey('tasks', id), heldKey('docs', id), heldKey('slides', id)])
     notes.forEach(note => this.remember?.removeItem(note))
   }
 

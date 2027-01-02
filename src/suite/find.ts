@@ -2,6 +2,7 @@ import type { LinkedDeck, LinkedTodo, TaskList } from '@/docs/links'
 import { INBOX } from '@/docs/links'
 import { HOME_KEY } from '@/docs/pages'
 import type { Folder, Page } from '@/docs/pages'
+import { treeOf } from '@/docs/tree'
 import { dueLabel } from '@/dates'
 import type { FolioPartId } from './parts'
 import type { SwitcherGroup, SwitcherItem } from './switcher'
@@ -37,10 +38,11 @@ const best = (things: Findable[], query: string) => matches(things, query, each 
 
 function pagesOf(things: Things, place: Place): Findable[] {
   const folders = new Map(things.folders?.map(folder => [folder.container, folder.title]))
+  const tree = treeOf(things.pages ?? [])
   return (things.pages ?? []).flatMap((page) => {
     const id = page.resource ?? page.key
     const folder = page.folder === undefined || page.folder === HOME_KEY ? undefined : folders.get(page.folder)
-    return findable({ id: `page-${id}`, title: page.title, hint: folder ?? 'Page', icon: 'page', href: place('docs', id), ...(page.details.icon === undefined ? {} : { face: page.details.icon }) }, () => things.text(page.key))
+    return findable({ id: `page-${id}`, title: page.title, hint: tree.above(page)?.title ?? folder ?? 'Page', icon: 'page', href: place('docs', id), ...(page.details.icon === undefined ? {} : { face: page.details.icon }) }, () => things.text(page.key))
   })
 }
 
