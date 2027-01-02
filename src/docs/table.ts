@@ -1,4 +1,6 @@
+import type { Ctx } from '@milkdown/kit/ctx'
 import type { RenderType } from '@milkdown/kit/component/table-block'
+import { remarkGFMPlugin } from '@milkdown/kit/preset/gfm'
 import { iconMarkup } from '@/components/icons'
 import type { IconName } from '@/components/icons'
 
@@ -16,3 +18,10 @@ export const TABLE_ICONS: Record<RenderType, string> = {
   col_drag_handle: icon('grip'),
   row_drag_handle: icon('grip'),
 }
+
+/**
+ * Keeps the cells of a table as short as they are written. The Markdown writer pads every cell of a column to the
+ * widest one, so one letter typed anywhere on a page rewrote each of its tables, and every row of them counted as
+ * changed: in a version, in a merge with another device, and for an agent that reads the page.
+ */
+export const plainTables = (ctx: Ctx) => ctx.update(remarkGFMPlugin.options.key, options => ({ ...options, tablePipeAlign: false }))
