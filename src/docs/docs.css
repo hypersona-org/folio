@@ -99,7 +99,8 @@ textarea.page-title { display: block; box-sizing: content-box; border: 0; outlin
 textarea.page-title::placeholder { color: var(--f-faint); opacity: 1; }
 /* The pages in this page (round v326, screen 1.2). */
 .inside-pages { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 var(--page-side) 20px; padding: 0; list-style: none; }
-.part-docs .inside-pages button { display: flex; align-items: center; gap: 7px; height: 32px; max-width: 280px; padding: 0 12px 0 9px; border-radius: 16px; background: var(--f-side); font: 500 14px/20px var(--f2-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.part-docs .inside-pages button { display: flex; align-items: center; gap: 7px; height: 32px; max-width: 280px; padding: 0 12px 0 9px; border-radius: 16px; background: var(--f-side); font: 500 14px/20px var(--f2-ui); }
+.part-docs .inside-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .part-docs .inside-pages button:hover { background: var(--f-hover); }
 .properties { display: grid; grid-template-columns: 150px 1fr; gap: 12px 0; margin: 0 var(--page-side) 24px; color: var(--f-muted); align-items: center; }
 .properties dt { display: flex; align-items: center; gap: 10px; }

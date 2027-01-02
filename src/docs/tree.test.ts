@@ -8,7 +8,7 @@ import { docsHarness } from './test/mount'
 import { PERSONA } from './test/stand-in'
 import { DOCUMENT, INSIDE, POSITION } from './vocab'
 import { fits, foldedKey, keepFolded, placeAfter, readFolded, treeOf } from './tree'
-import { UNDO_FOR } from '@/suite/held'
+import { UNDO_FOR, heldKey } from '@/suite/held'
 import { MemoryStore, Network } from '@/test/server'
 
 const page = (key: string, more: Partial<Page> = {}): Page => ({ key, title: key, folder: 'home', details: { mentions: [] }, ...more })
@@ -31,6 +31,10 @@ describe('pages in pages', () => {
     const tree = treeOf(pages)
     expect(keys(pages.filter(each => tree.above(each) === undefined))).toEqual(['lost', 'x', 'y', 'self'])
     expect(keys(tree.below(pages[1]!))).toEqual(['in x'])
+    // One of them can only go into the other, or into a page in it, when the other goes out first.
+    const [lost, x, y, , deep] = pages as [Page, Page, Page, Page, Page]
+    expect([tree.closes(x, y)?.key, tree.closes(y, x)?.key, tree.closes(y, deep)?.key]).toEqual(['y', 'x', 'x'])
+    expect([tree.closes(lost, x), tree.closes(x, lost), tree.closes(deep, lost)]).toEqual([undefined, undefined, undefined])
   })
 
   it('keeps which pages are folded on the device, and reads nothing from what it does not know', () => {
@@ -71,7 +75,7 @@ describe('pages in pages, in Docs', () => {
 
   const nameOf = (title: string) => `<http://purl.org/dc/terms/title> ${JSON.stringify(title)}`
   /** Docs with the story of the garden, and two pages in its plan: Seeds, then Beds. */
-  async function start() {
+  async function start(refreshEvery = 0) {
     const story = garden()
     const { server, plan } = story
     const folder = server.resources.get(plan)!.parent!
@@ -83,7 +87,7 @@ describe('pages in pages, in Docs', () => {
     const [beds, seeds] = [inside('Beds', 1), inside('Seeds', 0)]
     window.location.hash = encodeURIComponent(plan)
     network.online = true
-    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery: 0 }
+    const sync = { store: new MemoryStore(), outbox: new MemoryStore(), leaderElection, onlineDetector: network, broadcast: false, live: false, refreshEvery }
     wrapper = mount(docsHarness(server.fetch, sync).Harness, { attachTo: document.body })
     await until(() => wrapper!.find('.inside-pages').exists())
     return { ...story, beds, seeds, folder }
@@ -207,13 +211,52 @@ describe('pages in pages, in Docs', () => {
     expect(wrapper!.get('.docs-toast').text()).toContain('Moved to Garden')
   })
 
+  it('puts one of two pages in the other that two devices put in each other, and takes the other out', async () => {
+    const { server, beds, seeds } = await start(40)
+    server.meta(beds, `<${beds}> <http://purl.org/dc/terms/conformsTo> <${DOCUMENT}> ; ${nameOf('Beds')} ; <${INSIDE}> <${seeds}> .`)
+    server.meta(seeds, `<${seeds}> <http://purl.org/dc/terms/conformsTo> <${DOCUMENT}> ; ${nameOf('Seeds')} ; <${INSIDE}> <${beds}> .`)
+    await until(() => rows().includes('· Beds') && rows().includes('· Seeds'))
+    await drag('Beds', 'Seeds')
+    expect(rows().slice(rows().indexOf('· Seeds'))).toEqual(expect.arrayContaining(['· Seeds', '· · Beds']))
+    await until(() => meta(server, beds).includes(`<${INSIDE}> <${seeds}>`) && !meta(server, seeds).includes(INSIDE))
+  })
+
+  it('gives the drag a type of its own, so that a page dropped on the text writes nothing there', async () => {
+    await start()
+    const dataTransfer = new DataTransfer()
+    row('Beds').element.dispatchEvent(Object.assign(new Event('dragstart', { bubbles: true }), { dataTransfer }))
+    expect(dataTransfer.types).toEqual(['application/x-folio-page'])
+  })
+
+  const remove = async () => {
+    await wrapper!.get('.more .icon-button').trigger('click')
+    await wrapper!.get('.more-menu .menu-delete').trigger('click')
+    await settle()
+  }
+
+  it('leaves a page that another device took out of the deleted one before the time for Undo was over', async () => {
+    const { server, plan, beds, seeds } = await start(40)
+    const deep = server.file(server.resources.get(plan)!.parent!, 'About compost.\n', 'text/markdown', [DOCUMENT])
+    server.meta(deep, `<${deep}> <http://purl.org/dc/terms/conformsTo> <${DOCUMENT}> ; ${nameOf('Compost')} ; <${INSIDE}> <${beds}> .`)
+    await until(() => rows().includes('· · · Compost'))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await remove()
+    expect(wrapper!.get('.docs-toast').text()).toContain('and the 3 pages in it')
+    server.meta(beds, `<${beds}> <http://purl.org/dc/terms/conformsTo> <${DOCUMENT}> ; ${nameOf('Beds')} .`)
+    // This device reads the change while the note shows, and still shows neither.
+    for (let i = 0; i < 10; i++) await settle()
+    expect(rows().filter(each => /Beds|Compost/.test(each))).toEqual([])
+    await vi.advanceTimersByTimeAsync(UNDO_FOR)
+    await until(() => [plan, seeds].every(iri => !server.resources.has(iri)))
+    // It stands in the folder again, with the page in it, and no note is left to delete it later.
+    expect(rows()).toEqual(expect.arrayContaining(['· Beds', '· · Compost']))
+    await vi.advanceTimersByTimeAsync(UNDO_FOR)
+    expect([beds, deep].every(iri => server.resources.has(iri))).toBe(true)
+    expect(window.localStorage.getItem(heldKey('docs', PERSONA))).toBeNull()
+  })
+
   it('deletes the pages in a page with it, says so, and brings all of them back', async () => {
     const { server, plan, beds, seeds } = await start()
-    const remove = async () => {
-      await wrapper!.get('.more .icon-button').trigger('click')
-      await wrapper!.get('.more-menu .menu-delete').trigger('click')
-      await settle()
-    }
     const before = rows()
     await remove()
     expect(wrapper!.get('.docs-toast').text()).toContain('Deleted “Garden plan for spring” and the 2 pages in it')

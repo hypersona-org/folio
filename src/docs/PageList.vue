@@ -64,7 +64,8 @@ const takes = (into: Page) => dragged.value !== undefined && !isBlank(into) && f
 
 function lift(page: Page, event: DragEvent) {
   dragged.value = page
-  event.dataTransfer?.setData('text/plain', page.title)
+  // A type of its own: as text the name would land in the open page when it is dropped there.
+  event.dataTransfer?.setData('application/x-folio-page', nameOf(page))
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 }
 function over(into: Page, event: DragEvent) {

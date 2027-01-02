@@ -796,14 +796,16 @@ function showToast(next: { text: string, action?: string, href?: string, run?: (
 function endToast() {
   clearTimeout(toastTimer)
   toast.value = undefined
-  if (held.commit()) forgetRemoved()
+  forgetRemoved(held.commit())
 }
 
 /** The page that waits to be deleted, and those in it. */
 let removed: Page[] = []
 /** The words of a page that is deleted for good go too: a note would keep its text on this device. */
-function forgetRemoved() {
-  const pages = removed
+function forgetRemoved(gone: readonly string[]) {
+  if (gone.length === 0) return
+  // One that another device took out of the page meanwhile is not deleted, and keeps its words.
+  const pages = removed.filter(page => gone.includes(nameOf(page)))
   removed = []
   const isIt = (name: string) => pages.some(page => name === page.resource || library.keyOf(name) === page.key)
   for (const [name] of left.all()) if (isIt(name)) left.drop(name)
@@ -1289,7 +1291,7 @@ function remove() {
     saveNow()
     leaveUnsaved()
     showToast({ text: along.length === 0 ? `Deleted “${p.title}”` : `Deleted “${p.title}” and the ${along.length === 1 ? 'page' : `${along.length} pages`} in it`, action: 'Undo', run: () => undoRemove(p.key) })
-    held.hold(...[p, ...along].map(each => each.resource ?? each.key))
+    held.hold(nameOf(p), ...along.map(nameOf))
     removed = [p, ...along]
     opened.value = undefined
     // The page after it opens, as it moves up in the sidebar. A phone shows the pages.
@@ -1669,7 +1671,7 @@ watch(() => state.suggestions, (list) => {
             <li v-for="each in inside" :key="each.key">
               <button type="button" @click="open(each)">
                 <span v-if="each.details.icon" aria-hidden="true">{{ each.details.icon }}</span>
-                <Icon v-else name="page" :size="15" />{{ each.title }}
+                <Icon v-else name="page" :size="15" /><span class="inside-name">{{ each.title }}</span>
               </button>
             </li>
           </ul>

@@ -237,7 +237,8 @@
 /* A page in the sidebar stands under the folder or the page it is in. Its fold lies over its icon and shows in its place
    under the pointer; its plus is at the right. */
 .page-row {
-  --in: calc(9px + var(--level, 0) * 18px);
+  /* Deep down the names need the room more than one more step in. */
+  --in: calc(9px + min(var(--level, 0), 5) * 18px);
 
   position: relative;
   border-radius: 8px;

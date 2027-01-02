@@ -23,7 +23,7 @@ export const heldKey = (part: 'tasks' | 'docs' | 'slides', persona: string) => `
 /** What waits to be deleted in one part, so another part leaves it out of what it shows too. */
 export function heldNames(key: string, storage: () => Storage = () => globalThis.localStorage): string[] {
   try {
-    return Object.keys(JSON.parse(storage().getItem(key) ?? '{}') as Record<string, number>)
+    return Object.keys(JSON.parse(storage().getItem(key) ?? '{}') as Record<string, Note>)
   }
   catch {
     return []
@@ -38,7 +38,13 @@ export interface Holder {
   remove: (name: string) => void
   /** What the thing is called now: one made a moment ago gets its address once the server has it. */
   nameNow: (name: string) => string
+  /** Whether a thing that went along still stands in the thing that was deleted: another device can have taken it out. */
+  goesWith?: (name: string, deleted: string) => boolean
 }
+
+/** When the time for Undo is over, and for what went along the name of the thing it went with. */
+type Note = number | [until: number, deleted: string]
+const untilOf = (note: Note) => typeof note === 'number' ? note : note[0]
 
 export class HeldDeletes {
   private held?: { names: string[], timer: ReturnType<typeof setTimeout> }
@@ -69,16 +75,17 @@ export class HeldDeletes {
 
   /** When the first noted delete can be finished: no tab offers Undo for it any more. Undefined when there is none. */
   get due(): number | undefined {
-    const all = Object.values(this.notes())
+    const all = Object.values(this.notes()).map(untilOf)
     return all.length === 0 ? undefined : Math.min(...all) + KEPT_AFTER
   }
 
   /** Takes the thing, and what goes with it, away at once and deletes it when the time for Undo is over. One delete waits at a time. */
-  hold(...names: string[]): void {
+  hold(name: string, ...along: string[]): void {
     this.commit()
-    names.forEach(name => this.holder.hide(name))
+    const names = [name, ...along]
+    names.forEach(each => this.holder.hide(each))
     const until = Date.now() + UNDO_FOR
-    this.note({ ...this.notes(), ...Object.fromEntries(names.map(name => [name, until])) })
+    this.note({ ...this.notes(), [name]: until, ...Object.fromEntries(along.map(each => [each, [until, name] satisfies Note])) })
     this.held = { names, timer: setTimeout(() => this.commit(), UNDO_FOR) }
   }
 
@@ -95,21 +102,27 @@ export class HeldDeletes {
     return true
   }
 
-  /** Deletes what is held now: the note went, or the tab goes. False when nothing is held. */
-  commit(): boolean {
-    if (this.held === undefined) return false
+  /** Deletes what is held now: the note went, or the tab goes. Answers the names of what was deleted. */
+  commit(): string[] {
+    if (this.held === undefined) return []
     const { names, timer } = this.held
     clearTimeout(timer)
     this.held = undefined
+    const [deleted, ...along] = names
+    const gone = [deleted!, ...along.filter(name => this.goes(name, deleted!))]
     for (const name of names) {
+      if (!gone.includes(name)) {
+        this.leave(name)
+        continue
+      }
       const now = this.holder.nameNow(name)
       if (now !== name) {
-        const { [name]: until, ...rest } = this.notes()
-        this.note({ ...rest, [now]: until ?? Date.now() })
+        const { [name]: note, ...rest } = this.notes()
+        this.note({ ...rest, [now]: note ?? Date.now() })
       }
       this.remove(name, now)
     }
-    return true
+    return gone
   }
 
   /**
@@ -120,12 +133,12 @@ export class HeldDeletes {
     const left = Object.entries(this.notes())
     for (const [name] of left) this.holder.hide(name)
     if (left.length === 0 || !await ready.then(() => true, () => false) || this.closed) return
-    for (const [name, until] of left) {
+    for (const [name, note] of left) {
       this.later(() => {
         if (this.sent.has(name)) return
-        if (name in this.notes()) this.remove(name, name)
+        if (name in this.notes()) this.settle(name, note)
         else this.holder.show(name)
-      }, Math.max(0, until + KEPT_AFTER - Date.now()))
+      }, Math.max(0, untilOf(note) + KEPT_AFTER - Date.now()))
     }
   }
 
@@ -136,8 +149,8 @@ export class HeldDeletes {
   async finish(ready: Promise<unknown>, all = true): Promise<boolean> {
     if (all) this.commit()
     if (!await ready.then(() => true, () => false) || this.closed) return false
-    for (const [name, until] of Object.entries(this.notes())) {
-      if (!this.sent.has(name) && (all || until + KEPT_AFTER <= Date.now())) this.remove(name, name)
+    for (const [name, note] of Object.entries(this.notes())) {
+      if (!this.sent.has(name) && (all || untilOf(note) + KEPT_AFTER <= Date.now())) this.settle(name, note)
     }
     return true
   }
@@ -161,6 +174,21 @@ export class HeldDeletes {
     this.held = undefined
     this.close()
     this.note({})
+  }
+
+  /** Deletes what an earlier visit noted, or leaves it when it no longer stands in what was deleted. */
+  private settle(name: string, note: Note): void {
+    if (typeof note === 'number' || this.goes(name, note[1])) this.remove(name, name)
+    else this.leave(name)
+  }
+
+  private goes(name: string, deleted: string): boolean {
+    return this.holder.goesWith?.(name, deleted) ?? true
+  }
+
+  private leave(name: string): void {
+    this.drop(name)
+    this.holder.show(name)
   }
 
   private remove(name: string, noted: string): void {
@@ -189,16 +217,16 @@ export class HeldDeletes {
     this.note(rest)
   }
 
-  private notes(): Record<string, number> {
+  private notes(): Record<string, Note> {
     try {
-      return JSON.parse(this.storage().getItem(this.key) ?? '{}') as Record<string, number>
+      return JSON.parse(this.storage().getItem(this.key) ?? '{}') as Record<string, Note>
     }
     catch {
       return {}
     }
   }
 
-  private note(all: Record<string, number>): void {
+  private note(all: Record<string, Note>): void {
     try {
       if (Object.keys(all).length === 0) this.storage().removeItem(this.key)
       else this.storage().setItem(this.key, JSON.stringify(all))

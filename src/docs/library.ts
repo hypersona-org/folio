@@ -384,6 +384,9 @@ export class Library {
   /** Puts a page in another one, after the pages there, or at `place`. Without `into` it goes out of the page it is in. */
   put(page: Page, into: Page | undefined, place?: number): void {
     const to = into === undefined ? { page: undefined, position: undefined } : { ...this.lastIn(into), ...(place === undefined ? {} : { position: place }) }
+    // Two devices put them in each other, so they stand at the top: the other one goes out, or nothing would move.
+    const other = into === undefined ? undefined : treeOf(this.state.pages).closes(page, into)
+    if (other !== undefined) this.put(other, undefined)
     this.pages.update(page.key, to as Partial<Body>)
   }
 
@@ -513,6 +516,16 @@ export class Library {
       this.pages.remove(row.key)
     },
     nameNow: name => rowNamed(this.pages, name)?.resource ?? this.pages.currentKey(name),
+    goesWith: (name, deleted) => {
+      const seen = new Set<string>()
+      for (let row = rowNamed(this.pages, name); row !== undefined; row = rowNamed(this.pages, row.data.page)) {
+        if (row.data.page === undefined || seen.has(row.key)) return false
+        if (this.pages.currentKey(row.data.page) === this.pages.currentKey(deleted)) return true
+        seen.add(row.key)
+      }
+      // The page it says it is in is gone: that one was deleted with it.
+      return true
+    },
   }
 
   /** Removes a suggestion once the person accepted or rejected it. */

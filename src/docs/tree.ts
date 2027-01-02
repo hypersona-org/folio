@@ -12,6 +12,8 @@ export interface Tree {
   path: (page: Page) => Page[]
   /** Every page in it, and in those, as the sidebar lists them. */
   below: (page: Page) => Page[]
+  /** With pages that are in each other in a round: the one to take out, so that `page` can go into `into`. */
+  closes: (page: Page, into: Page) => Page | undefined
 }
 
 /** The tree of `pages`, which come sorted by title. */
@@ -48,7 +50,16 @@ export function treeOf(pages: readonly Page[]): Tree {
     return parent === undefined ? [] : [...path(parent), parent]
   }
   const below = (page: Page): Page[] => within(page).flatMap(each => [each, ...below(each)])
-  return { above, within, path, below }
+  const closes = (page: Page, into: Page): Page | undefined => {
+    const top = path(into)[0] ?? into
+    const seen = new Set<Page>()
+    for (let up = said(top); up !== undefined && !seen.has(up); up = said(up)) {
+      if (up.key === page.key) return top
+      seen.add(up)
+    }
+    return undefined
+  }
+  return { above, within, path, below, closes }
 }
 
 /** The place after the last page in a page. */

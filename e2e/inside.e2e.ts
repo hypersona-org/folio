@@ -23,6 +23,27 @@ test.describe('with a mouse', () => {
     const [out, inside] = await Promise.all(['Garden plan for spring', 'Shed checklist'].map(async name => (await row(name).locator('.folio-nav-name').boundingBox())!.x))
     expect(inside! - out!).toBe(18)
   })
+
+  test('a page dropped beside its target writes nothing in the open page, and a long name under the title ends in dots', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openPlan(page, 'lines')
+    const row = (name: string) => page.locator('.page-row', { hasText: name })
+    const text = page.locator('.ProseMirror')
+    const before = await text.innerText()
+    await row('Shed checklist').dragTo(text.locator('p').first())
+    await expect(page.locator('.page-row.target')).toHaveCount(0)
+    expect(await text.innerText()).toBe(before)
+    await expect(page.locator('.docs-toast')).toHaveCount(0)
+
+    await row('Garden plan for spring').hover()
+    await row('Garden plan for spring').getByRole('button', { name: /^New page in/ }).click()
+    await page.keyboard.type('Everything we still have to order before the first of March, seeds and tools')
+    await page.keyboard.press('Enter')
+    await page.locator('.folio-crumb-open').click()
+    const name = page.locator('.inside-name')
+    await expect(name).toHaveCSS('text-overflow', 'ellipsis')
+    expect(await name.evaluate(each => each.scrollWidth > each.clientWidth && each.getBoundingClientRect().right < each.parentElement!.getBoundingClientRect().right)).toBe(true)
+  })
 })
 
 test.describe('with a finger', () => {
