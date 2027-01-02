@@ -1,0 +1,57 @@
+/* What other people share with the person, to look at (rounds v235 and v326). The sidebar part is in folio.css. */
+.shared { display: flex; flex-direction: column; min-width: 0; color: var(--f2-text); font: 400 15px/22px var(--f2-ui); }
+.shared .shared-state > h1, .shared .shared-deck > header > h1, .shared .shared-list > h1 { margin: 0; font: 800 44px/1.1 var(--f2-display); letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.shared-phone { display: none; }
+
+/* Who shares it: in the top bar on a computer, under the title on a phone. */
+.shared-by { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 0 10px; border-radius: 13px; background: var(--f2-side); color: var(--f2-text); font: 400 13px/26px var(--f2-ui); white-space: nowrap; }
+.shared-by .share-face { width: 18px; height: 18px; margin-left: -4px; background: var(--f2-orange-bg); color: var(--f2-orange-text); box-shadow: none; font-size: 10px; }
+.shared .shared-by { display: none; }
+
+.shared-state { display: grid; justify-items: center; gap: 12px; max-width: 440px; margin: 96px auto; padding: 0 20px; color: var(--f2-muted); text-align: center; }
+.shared .shared-state > h1 { color: var(--f2-text); font-size: 28px; line-height: 32px; }
+.shared-state p { margin: 0; }
+.shared-again, .shared-present { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--f2-solid); color: var(--f2-bg); font: 600 14px/20px var(--f2-ui); text-decoration: none; cursor: pointer; }
+.shared-wait { margin: 96px auto; color: var(--f2-faint); }
+
+.shared-page .shared-icon { width: 78px; height: 78px; margin: 0 0 0 -6px; font-size: 64px; line-height: 78px; }
+.shared-page .with-cover .shared-icon { position: relative; top: -40px; margin-bottom: -40px; }
+.shared-page h1.page-title { cursor: auto; }
+.shared-page .page-editor li[data-item-type='task']::before { cursor: default; }
+.shared-page .closed-link { cursor: text; text-decoration: none; }
+.shared-page a:has(.closed-link) { cursor: text; text-decoration: none; }
+
+.shared-deck, .shared-list { box-sizing: border-box; width: 100%; max-width: 1040px; margin: 0 auto; padding: 48px 40px 96px; }
+.shared-deck header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+.shared-slide { overflow: hidden; border-radius: 12px; box-shadow: var(--f2-soft); }
+.shared-deck ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 24px 0 0; padding: 0; list-style: none; }
+.shared-deck li button { display: block; width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 7px; background: var(--f2-bg); box-shadow: var(--f2-soft); cursor: pointer; }
+.shared-deck li button.on { box-shadow: 0 0 0 3px var(--f2-agent); }
+.shared :is(button, a):focus-visible { outline: 2px solid var(--f2-agent); outline-offset: 3px; }
+
+.shared-list { max-width: 800px; }
+.shared-count { margin: 10px 0 0; color: var(--f2-muted); }
+.shared-list h2 { display: flex; gap: 9px; margin: 0; padding: 30px 0 5px; font: 650 16px/22px var(--f2-ui); }
+.shared-list h2 span { color: var(--f2-faint); font-weight: 500; }
+.shared-list ul { margin: 0; padding: 0; list-style: none; }
+.shared-list li { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 8px; border-top: 1px solid var(--f2-line); }
+.shared-list li.done { color: var(--f2-faint); }
+.shared-tick { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1.7px solid var(--f2-faint); border-radius: 50%; }
+.done .shared-tick { border-color: var(--f2-green); background: var(--f2-green); color: var(--f2-on); }
+.shared-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.shared-when { color: var(--f2-muted); font-size: 14px; white-space: nowrap; }
+.shared-when.now { color: var(--f2-red-text); font-weight: 600; }
+
+@media (max-width: 899px) {
+  .shared-phone { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; height: 52px; padding: 0 8px; background: var(--f2-bg); }
+  .shared-phone button { display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 8px; border: 0; background: none; color: var(--f2-muted); font: 500 15px/20px var(--f2-ui); }
+  .shared-back { transform: scaleX(-1); }
+  .shared .shared-deck > header > h1, .shared .shared-list > h1 { font-size: 34px; }
+  .shared .shared-by { display: inline-flex; margin: 12px 0 0; }
+  .shared .shared-page .shared-by { margin: 0 var(--page-side) 18px; }
+  .shared-page .shared-icon { width: 64px; height: 64px; font-size: 52px; line-height: 64px; }
+  .shared-deck, .shared-list { padding: 12px 20px 120px; }
+  .shared-deck header { margin-bottom: 0; }
+  .shared-slide { margin-top: 18px; }
+  .shared-deck ol { grid-template-columns: repeat(2, 1fr); }
+}

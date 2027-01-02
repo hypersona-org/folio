@@ -4,7 +4,7 @@ import slidesShot from './slides.webp'
 import tasksShot from './tasks.webp'
 
 /** The parts with a page of their own before Connect. Memories has none drawn, so Folio's home shows there. */
-export type IntroducedPart = Exclude<FolioPartId, 'home' | 'memories'>
+export type IntroducedPart = Exclude<FolioPartId, 'home' | 'memories' | 'shared'>
 
 /**
  * What each part says before Connect, from the approved signed-out frames (round v51: Tasks 457:8658, Docs 457:9171,

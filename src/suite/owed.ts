@@ -22,7 +22,7 @@ export interface OwedOptions {
   sync?: SyncOverrides
 }
 
-export type Holding = Exclude<FolioPartId, 'home' | 'memories'>
+export type Holding = Exclude<FolioPartId, 'home' | 'memories' | 'shared'>
 const PARTS: readonly Holding[] = ['tasks', 'docs', 'slides']
 
 /** Each part is loaded only when something was left there. */

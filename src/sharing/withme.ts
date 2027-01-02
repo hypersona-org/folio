@@ -34,7 +34,8 @@ export interface SharedEntry {
 }
 
 /**
- * Where the list stands. `hidden`: this Hypersona does not let people share, so there is nothing to show (no section).
+ * Where the list stands. `unread` of a list that is ready: what is shared whole and could not be looked into just now, so
+ * Folio does not know yet what it is. `lost`: Folio's own access ended, so the person connects again. `hidden`: this Hypersona does not let people share, so there is nothing to show (no section).
  * `off`: the person has not let Folio see what is shared with them; `turnOn` is the page where they can.
  * `failed`: the list could not be read (offline); the last entries stay in `entries`.
  */
@@ -42,7 +43,8 @@ export type SharedState =
   | { state: 'loading' }
   | { state: 'hidden' }
   | { state: 'off', turnOn: string }
-  | { state: 'ready', entries: SharedEntry[] }
+  | { state: 'lost' }
+  | { state: 'ready', entries: SharedEntry[], unread?: string[] }
   | { state: 'failed', entries: SharedEntry[] }
 
 /** A shared page, in the form Docs opens one (`Library.read`): its Markdown and its details from its front matter. */
@@ -80,6 +82,9 @@ export class NoLongerShared extends Error {
     this.name = 'NoLongerShared'
   }
 }
+
+/** Folio's own access ended: it can read nothing until the person connects again. */
+export class LostAccess extends Error {}
 
 /** What `SharedWithYou` needs from Hypersona, so a test can stand in for it. */
 export interface SharedSources {
@@ -163,11 +168,19 @@ function untyped(member: Member): boolean {
   return (format === 'application/ld+json' || format === 'text/turtle') && member.type.every(type => !type.includes(':') || type.startsWith('http://www.w3.org/ns/ldp#') || type.startsWith('https://www.w3.org/ns/lws#'))
 }
 
+/** What `whole` answers when the collection could not be read: it may still be a list. */
+const UNREAD = 'unread'
+
+const refused = (error: unknown, status: number) => error instanceof LwsError && error.problem.status === status
+
+/** A visit, or a fresh token, is refused this way once Folio's own access has ended. */
+const lost = (error: unknown) => error instanceof OAuthError && error.code === 'invalid_grant'
+
 /** A refusal that means the share, or Folio's right to see it, has ended. */
 function ended(error: unknown): boolean {
   if (error instanceof NoLongerShared) return true
   if (error instanceof LwsError) return error.problem.status === 401 || error.problem.status === 403 || error.problem.status === 404 || error.problem.status === 410
-  if (error instanceof OAuthError) return error.code === 'access_denied' || error.code === 'invalid_target' || error.code === 'invalid_grant'
+  if (error instanceof OAuthError) return error.code === 'access_denied' || error.code === 'invalid_target'
   return false
 }
 
@@ -235,8 +248,9 @@ export class SharedWithYou {
   /**
    * What a collection shared whole holds: a list when a document in it is a to-do, or when it is empty (Folio shares
    * lists that way, and a new one has nothing in it yet); left out when it holds only other things, such as pages.
+   * `unread` when it could not be read: that says nothing about the share.
    */
-  private async whole(mine: number, storage: string, collection: string): Promise<SharedKind | undefined> {
+  private async whole(mine: number, storage: string, collection: string): Promise<SharedKind | typeof UNREAD | undefined> {
     if (this.wholes.has(collection)) return this.wholes.get(collection)
     if (mine !== this.generation) return undefined
     try {
@@ -253,9 +267,10 @@ export class SharedWithYou {
       if (mine !== this.generation) return undefined
       return this.keep(collection, todos.length > 0 ? 'list' : undefined)
     }
-    catch {
-      // Not readable now: left out of this read, asked again on the next.
-      return undefined
+    catch (error) {
+      if (lost(error)) throw error
+      // A visit refused on the way says nothing about the share either.
+      return ended(error) && !refused(error, 401) ? undefined : UNREAD
     }
   }
 
@@ -275,19 +290,32 @@ export class SharedWithYou {
         const shared = await this.sources.read()
         // A forget() while the list was read wins: nothing more is asked of anyone's storage.
         if (mine !== this.generation) return
-        const kinds = new Map<string, SharedKind | undefined>()
+        const kinds = new Map<string, SharedKind | typeof UNREAD | undefined>()
         if (shared.permission) {
           await Promise.all(shared.shared.flatMap(from => from.things.flatMap(thing =>
             thing.scope === 'collection' && thing.kinds === undefined
               ? [this.whole(mine, from.storage, thing.collection).then(kind => void kinds.set(thing.collection, kind))]
               : [])))
         }
-        next = shared.permission ? { state: 'ready', entries: entriesOf(shared, collection => kinds.get(collection)) } : { state: 'off', turnOn: this.sources.turnOn }
+        if (shared.permission) {
+          // What could not be read stays what it was, and is asked again on the next read.
+          const before = new Map(this.entries.map(entry => [entry.key, entry.kind]))
+          const entries = entriesOf(shared, (collection) => {
+            const kind = kinds.get(collection)
+            return kind === UNREAD ? before.get(collection) : kind
+          })
+          const unread = [...kinds].flatMap(([key, kind]) => kind === UNREAD && !before.has(key) ? [key] : [])
+          next = { state: 'ready', entries, ...(unread.length === 0 ? {} : { unread }) }
+        }
+        else {
+          next = { state: 'off', turnOn: this.sources.turnOn }
+        }
       }
     }
     catch (error) {
-      // Folio's own grant ended, or sharing is not on for this account: nothing to show.
-      if ((error instanceof LwsError && (error.problem.status === 401 || error.problem.status === 404)) || (error instanceof OAuthError && error.code === 'invalid_grant')) next = { state: 'hidden' }
+      if (lost(error) || refused(error, 401)) next = { state: 'lost' }
+      // Sharing is not on for this account: nothing to show.
+      else if (refused(error, 404)) next = { state: 'hidden' }
       else next = { state: 'failed', entries: 'entries' in this.state.list ? this.state.list.entries : [] }
     }
     // A forget() while the list was read wins: nothing of before comes back.
@@ -301,7 +329,8 @@ export class SharedWithYou {
 
   /**
    * Opens a shared thing to look at, read fresh from the other person's storage. Throws `NoLongerShared` when the share
-   * stopped, the thing is gone, or Folio may no longer see what is shared; the list is then read again.
+   * stopped, the thing is gone, or Folio may no longer see what is shared; the list is read again first, as it knows
+   * whether Folio's own access ended instead. That is `LostAccess`, and the list says so too.
    */
   async open(entry: SharedEntry): Promise<OpenedShared> {
     const mine = this.generation
@@ -310,7 +339,10 @@ export class SharedWithYou {
     }
     catch (error) {
       // After forget() nothing is read again: the list stays empty until the next start().
-      if (error instanceof NoLongerShared && mine === this.generation) void this.refresh()
+      if (mine !== this.generation) throw error
+      if (lost(error)) this.state.list = { state: 'lost' }
+      else if (error instanceof NoLongerShared) await this.refresh()
+      if (this.state.list.state === 'lost') throw new LostAccess()
       throw error
     }
   }
@@ -363,9 +395,10 @@ export class SharedWithYou {
     return reading
   }
 
+  /** Past the browser's own cache too, which would keep the picture on this device after Disconnect. */
   private async readPicture(storage: string, address: string): Promise<string> {
     const mine = this.generation
-    const response = await this.visit(storage).fetch(address, { credentials: 'omit' })
+    const response = await this.visit(storage).fetch(address, { credentials: 'omit', cache: 'no-store' })
     if (response.status === 401 || response.status === 403 || response.status === 404) throw new NoLongerShared()
     if (!response.ok) throw new Error(`Reading the picture answered ${response.status}`)
     const blob = await response.blob()

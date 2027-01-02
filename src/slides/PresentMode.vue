@@ -27,6 +27,8 @@ const props = defineProps<{
   media: ReadonlyMap<string, ShownMedia>
   start: number
   phone?: boolean
+  /** Someone else's deck: shown without their notes. */
+  plain?: boolean
 }>()
 const emit = defineEmits<{ close: [at: number] }>()
 
@@ -132,7 +134,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   }
   if (!event.metaKey && !event.ctrlKey && !event.altKey) {
     if (event.key === 'f') full()
-    if (event.key === 's') notes.value = !notes.value
+    if (event.key === 's' && !props.plain) notes.value = !notes.value
   }
   onAudienceKey(event)
 })
@@ -284,10 +286,10 @@ onBeforeUnmount(() => {
         <button type="button" class="control" aria-label="Next slide" :disabled="at >= slides.length - 1" @click="go(1)">
           <Icon name="chevron-right" />
         </button>
-        <button type="button" class="control" title="S" :aria-pressed="notes" @click="notes = !notes">
+        <button v-if="!plain" type="button" class="control" title="S" :aria-pressed="notes" @click="notes = !notes">
           <Icon name="note" /><span class="word">Notes</span>
         </button>
-        <button v-if="!phone" type="button" class="control" :aria-pressed="audience !== undefined" @click="second">
+        <button v-if="!phone && !plain" type="button" class="control" :aria-pressed="audience !== undefined" @click="second">
           <Icon name="window" /><span class="word">Second window</span>
         </button>
         <button type="button" class="control" aria-label="Black screen" title="B" :aria-pressed="black" @click="black = !black">

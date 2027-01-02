@@ -273,6 +273,39 @@ button.folio-nav:hover,
   white-space: nowrap;
 }
 
+/* What other people share, under the person's own pages, with who shares it. */
+.shared-with-you h2 {
+  margin: 0;
+}
+
+.shared-from {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--f2-faint);
+  font: 400 13px/20px var(--f2-ui);
+  text-overflow: ellipsis;
+}
+
+.shared-off {
+  white-space: normal;
+  margin: 0 4px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--f2-card);
+  box-shadow: var(--f2-soft);
+  color: var(--f2-muted);
+  font: 400 13px/19px var(--f2-ui);
+}
+
+.shared-off a {
+  display: block;
+  margin-top: 5px;
+  color: var(--f2-agent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
 .folio-nav-count {
   color: var(--f2-muted);
   font: 500 12px/17px var(--f2-ui);

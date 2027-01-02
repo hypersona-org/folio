@@ -21,6 +21,9 @@ import PageList from '@/docs/PageList.vue'
 import type { Page } from '@/docs/pages'
 import { newPageHash } from '@/docs/pages'
 import { returned, withoutOutcome } from '@/sharing/share'
+import SharedList from '@/sharing/SharedList.vue'
+import { KIND_ICONS, sharedHref, useShared } from '@/sharing/shared'
+import { nameOf } from '@/sharing/withme'
 import '@/sharing/share.css'
 import folder from './icons/folder.svg'
 import info from './icons/info.svg'
@@ -62,6 +65,9 @@ const emit = defineEmits<{ 'raw-data': [value: boolean], 'update:phonePane': [pa
 const suite = useSuite()
 /** The pages and the count of due to-dos, in a part that does not read them for itself. */
 const side = useSide()
+/** What other people share with the person. */
+const withYou = useShared()
+onMounted(() => withYou.value?.start())
 const dueNow = computed(() => props.due ?? side?.state.due)
 
 /** The places of the sidebar, in the order of the approved screens (v326). The pages of Docs stand under them. */
@@ -213,6 +219,12 @@ function find(query: string): SwitcherGroup[] {
     if (recent === undefined) groups.push({ label: 'Recent', items: recentThings(things, placeOf, 8, true) })
     else recent.items.push(...recentThings(things, placeOf, RECENT_ELSEWHERE))
   }
+  if (query !== '') {
+    const items = (withYou.value?.entries ?? [])
+      .filter(entry => found(`${nameOf(entry)} ${entry.from ?? ''}`, query))
+      .map(entry => ({ id: `shared-${entry.key}`, title: nameOf(entry), hint: entry.from, icon: KIND_ICONS[entry.kind], href: sharedHref(entry) }))
+    groups.push({ label: 'Shared with you', items })
+  }
   const others = APPS
     .map(app => ({ id: `app-${app.id}`, title: `Open ${app.label}`, icon: app.icon, href: hrefOf(app.id) }))
     .filter(app => app.href !== undefined && found(app.title, query))
@@ -282,6 +294,7 @@ function find(query: string): SwitcherGroup[] {
             <span class="folio-nav-name">All pages</span>
           </a>
         </slot>
+        <SharedList />
       </div>
 
       <div class="folio-me">

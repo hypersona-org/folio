@@ -63,7 +63,7 @@ export function useSuite(): Suite {
  * copy does not know where that app runs.
  */
 export function partHref(config: Config, id: keyof typeof PARTS, persona: Persona | undefined): string | undefined {
-  if (id === 'home') return PATHS.home
+  if (id === 'home' || id === 'shared') return PATHS[id]
   const base = config.parts[id]
   if (base === undefined) return undefined
   const url = new URL(`${base}/`)
