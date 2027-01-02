@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.7.0](https://github.com/hypersona-org/folio/compare/v1.6.0...v1.7.0) (2027-01-02)
+
+
+### Features
+
+* **docs:** a calmer block menu, toggles and an outline (HYP-113) ([#106](https://github.com/hypersona-org/folio/issues/106)) ([cf16c76](https://github.com/hypersona-org/folio/commit/cf16c76418a0c43bdab1905dfbfdca6d5e07bf02))
+* **docs:** covers that change at night, and two drawn ones (HYP-115) ([#113](https://github.com/hypersona-org/folio/issues/113)) ([89ac510](https://github.com/hypersona-org/folio/commit/89ac51094ee89355ef59c5c9e18125e7a5250357))
+* Folio by night (HYP-445) ([#103](https://github.com/hypersona-org/folio/issues/103)) ([e685a40](https://github.com/hypersona-org/folio/commit/e685a40ed4941ce2e6724c7c40c1c201c54fa58e))
+* one calm typing bar above the keyboard of a phone (HYP-480) ([#108](https://github.com/hypersona-org/folio/issues/108)) ([4665ea8](https://github.com/hypersona-org/folio/commit/4665ea80392a03ae0fd456015d0c247842f52f5d))
+* one icon set in all of Folio (HYP-112) ([#110](https://github.com/hypersona-org/folio/issues/110)) ([02123f8](https://github.com/hypersona-org/folio/commit/02123f85be205ac5e9cac7a6d1de2b587b5af941))
+* **sharing:** Shared with you, the screens (HYP-449) ([#109](https://github.com/hypersona-org/folio/issues/109)) ([5eae734](https://github.com/hypersona-org/folio/commit/5eae73463cc8f306af6f762219785350faaa13b1))
+
+
+### Bug Fixes
+
+* **docs:** a page prints with its cover by day, and the drawn covers stand as high as drawn (HYP-115) ([#114](https://github.com/hypersona-org/folio/issues/114)) ([85627f0](https://github.com/hypersona-org/folio/commit/85627f0537653eb3e097ea119a53a07c82609a95))
+* **sharing:** "Turn on in Hypersona" opens Folio's own page there, and a page icon is one sign (HYP-487) ([#115](https://github.com/hypersona-org/folio/issues/115)) ([edbf0d0](https://github.com/hypersona-org/folio/commit/edbf0d033cfbde44635bcf9b30e39efbedcaf94c))
+* **sharing:** a disconnect on Shared with you waits for what that page has open ([#111](https://github.com/hypersona-org/folio/issues/111)) ([57bd202](https://github.com/hypersona-org/folio/commit/57bd20270204bce45785cf955a0087188e856ee7))
+* **slides:** say what happens to speaker notes when a deck is shared (HYP-488) ([#116](https://github.com/hypersona-org/folio/issues/116)) ([312ec2a](https://github.com/hypersona-org/folio/commit/312ec2a348cb22f2143a672649cd9c969cef64b0))
+* **suite:** on a phone a tap while typing lands on what was tapped (HYP-480) ([#112](https://github.com/hypersona-org/folio/issues/112)) ([dc1ecfa](https://github.com/hypersona-org/folio/commit/dc1ecfabbe39c0892b914c590eedf0265d6daf94))
+* take SDK 0.21.0 (HYP-469, HYP-476) ([#104](https://github.com/hypersona-org/folio/issues/104)) ([1c8fcbd](https://github.com/hypersona-org/folio/commit/1c8fcbda03139ef1bdef90c5241cae18b7200944))
+
+
+### Performance Improvements
+
+* **tasks:** typing a new to-do keeps up with many to-dos (HYP-443) ([#107](https://github.com/hypersona-org/folio/issues/107)) ([08f5e05](https://github.com/hypersona-org/folio/commit/08f5e05fb57e00519a3346769dab1c6797d74fa7))
+
 ## [1.6.0](https://github.com/hypersona-org/folio/compare/v1.5.0...v1.6.0) (2027-01-01)
 
 
