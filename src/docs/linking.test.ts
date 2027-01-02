@@ -214,6 +214,33 @@ describe('A to-do line with a link to a page, whose to-do gets another name else
     await until(() => story.server.body(at).includes(`- [ ] ${line(todo, paintLink)}\n`))
     expect(story.server.body(todo)).toContain(`"${name}"`)
   })
+
+  const shop = '[the shop](https://shop.example/a)'
+  const anna = () => `[Anna Peeters](${story.anna})`
+  it.each([
+    ['a link to the web', (todo: string) => `[Call](${todo}) ${shop} [today](${todo})`, 'Call the shop tomorrow', (todo: string) => `[Call](${todo}) ${shop} [tomorrow](${todo})`],
+    ['a person', (todo: string) => `[Ask](${todo}) ${anna()} [today](${todo})`, 'Ask Anna Peeters tomorrow', (todo: string) => `[Ask](${todo}) ${anna()} [tomorrow](${todo})`],
+    ['a link to the web beside a page that goes', (todo: string) => `[Call](${todo}) ${shop} [about](${todo}) ${paintLink}`, 'Call the shop about the colours', (todo: string) => `[Call](${todo}) ${shop} [about the colours](${todo})`],
+  ])('keeps %s where its words stay', async (_, before, name, after) => {
+    const todo = story.todos[3]!
+    const at = page(undefined, 'Jobs', `- [ ] ${before(todo)}\n`, [todo])
+    story.server.change(todo, { body: String(story.server.body(todo)).replace('Fix the rain barrel tap', name) })
+    await open(at, 'li.todo-linked')
+    await until(() => view().state.doc.textContent === name)
+    view().dispatch(view().state.tr.insertText('Also.', view().state.doc.content.size))
+    await until(() => story.server.body(at).includes(`- [ ] ${after(todo)}\n`))
+  })
+
+  it('names the to-do and not the page when the new name is the title, and a tick still reaches the to-do', async () => {
+    const todo = story.todos[3]!
+    const at = page(undefined, 'Jobs', `- [ ] [Read](${todo}) ${paintLink}\n`, [todo])
+    story.server.change(todo, { body: String(story.server.body(todo)).replace('Fix the rain barrel tap', 'Paint and colours') })
+    await open(at, 'li.todo-linked')
+    await until(() => view().state.doc.textContent === 'Paint and colours')
+    view().dispatch(view().state.tr.insertText('Also.', view().state.doc.content.size))
+    await until(() => story.server.body(at).includes(`- [ ] [Paint and colours](${todo})\n`))
+    expect(wrapper!.find('li.todo-linked').exists()).toBe(true)
+  })
 })
 
 it('a link to a page of someone else goes on to where Folio shows what others share', async () => {

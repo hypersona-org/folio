@@ -1405,9 +1405,20 @@ const oneLine = (name: string) => name.trim().split(/[\r\n]+/).map(part => part.
 
 /**
  * Puts a new name in the to-do line whose words start at `from`. A link to a page stays where the new name still says that
- * page's title, and only there. Around it only what differs is written, so bold and code stay.
+ * page's title, and only there. Around it only what differs is written, so bold, code and links to elsewhere stay. Some of
+ * the words always link to the to-do: without that nothing says whose line it is.
  */
 function rename(tr: import('@milkdown/kit/prose/state').Transaction, from: number, item: Node, name: string, iri: string) {
+  const first = from + firstLine(item).start
+  const last = first + name.length
+  const renamed = withName(tr, from, item, name, iri)
+  const link = renamed.doc.type.schema.marks.link!
+  let named = false
+  renamed.doc.nodesBetween(first, last, node => void (named ||= linkOf(node) === iri && /\S/.test(node.text!)))
+  return named ? renamed : renamed.removeMark(first, last, link).addMark(first, last, link.create({ href: iri }))
+}
+
+function withName(tr: import('@milkdown/kit/prose/state').Transaction, from: number, item: Node, name: string, iri: string) {
   const line = firstLine(item)
   const first = from + line.start
   // A picture in the line has a size and no words: then the places do not match, and all of it is written.
@@ -1463,10 +1474,17 @@ function reword(tr: import('@milkdown/kit/prose/state').Transaction, from: numbe
   // Never between the two halves of an emoji.
   if (/[\uD800-\uDBFF]/.test(name[start - 1] ?? '')) start--
   if (end > 0 && /[\uDC00-\uDFFF]/.test(name.at(-end)!)) end--
-  // The link to a page that the new name does not say goes, also from the words that stay: they are all the to-do's now.
-  let linked = false
-  tr.doc.nodesBetween(from, to, node => void (linked ||= ![undefined, iri].includes(linkOf(node))))
-  if (linked) tr = tr.removeMark(from, to, link.type).addMark(from, to, link)
+  // The link to a page that the new name does not say goes, and the words that stay are the to-do's, with the spaces beside
+  // them. A link to elsewhere stays: its address is kept nowhere but here.
+  const own: [number, number][] = []
+  let gone = false
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    const href = linkOf(node)
+    const page = href !== undefined && href !== iri && isPage(href)
+    if (node.isText && (href === undefined || page)) own.push([Math.max(from, pos), Math.min(to, pos + node.nodeSize)])
+    gone ||= page
+  })
+  if (gone) for (const [at, until] of own) tr = tr.removeMark(at, until, link.type).addMark(at, until, link)
   const words = name.slice(start, name.length - end)
   if (words !== '') return tr.replaceWith(from + start, to - end, tr.doc.type.schema.text(words, [link]))
   return from + start === to - end ? tr : tr.delete(from + start, to - end)
