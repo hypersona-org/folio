@@ -10,10 +10,14 @@ import type { SharedPage } from './withme'
 const props = defineProps<{ opened: SharedPage, picture: (iri: string) => Promise<string>, base: string }>()
 
 const load = (iri: string) => props.picture(iri).catch(() => undefined)
-const cover = ref<string>()
+const theirPicture = ref<string>()
+const cover = computed(() => {
+  const iri = props.opened.page.details.cover
+  return iri === undefined ? undefined : ownCover(iri) ?? theirPicture.value
+})
 watch(() => props.opened.page.details.cover, async (iri) => {
-  const src = iri === undefined ? undefined : ownCover(iri) ?? await load(iri)
-  if (iri === props.opened.page.details.cover) cover.value = src
+  const src = iri === undefined || ownCover(iri) !== undefined ? undefined : await load(iri)
+  if (iri === props.opened.page.details.cover) theirPicture.value = src
 }, { immediate: true })
 
 /** The editor takes its text when it is made: new words make a new one. */

@@ -8,6 +8,7 @@ import { basesKey } from './bases'
 import { Library } from './library'
 import { heldKey } from '@/suite/held'
 import { SideList } from '@/suite/side'
+import { turn } from '@/suite/night'
 import { hold } from '@/suite/tabs'
 import { garden } from './test/garden'
 import { linesKey } from './lines'
@@ -616,6 +617,14 @@ describe('Folio Docs', () => {
     expect(stored).toMatch(/^---\ntitle: "Garden plan for spring"\nicon: "\S+"\nimage: "https:\/\/folio\.hypersona\.org\/covers\/sea\.svg"\n---\n/)
     expect(stored.endsWith(body)).toBe(true)
     expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg')
+    // By night the same cover has a drawing of its own, and nothing is stored for it.
+    turn()
+    await settle()
+    expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea-night.svg')
+    turn()
+    await settle()
+    expect(wrapper!.find('.cover img').attributes('src')).toContain('covers/sea.svg')
+    expect(server.body(plan)).toBe(stored)
     expect(wrapper!.find('.doc-icon').exists()).toBe(true)
   })
 

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { garden, todo } from '@/docs/test/garden'
 import { docsHarness } from '@/docs/test/mount'
 import { PERSONA, StandIn } from '@/docs/test/stand-in'
 import { TODO } from '@/docs/vocab'
 import { heldKey } from '@/suite/held'
+import { turn } from '@/suite/night'
 import { recents } from '@/suite/switcher'
 import { MemoryStore, Network } from '@/test/server'
 import { firstWords, greeting } from './preview'
@@ -124,6 +126,11 @@ describe('Home', () => {
     })
     const page = cards().find(card => card.get('b').text() === 'Garden plan for spring')!
     expect(page.get('img').attributes('src')).toContain('covers/sea.svg')
+    turn()
+    await nextTick()
+    expect(page.get('img').attributes('src')).toContain('covers/sea-night.svg')
+    turn()
+    await nextTick()
     expect(page.get('.home-icon').text()).toBe('🌱')
     expect(wrapper!.findAll('.page-link').find(link => link.text().includes('Garden plan'))!.get('.folio-emoji').text()).toBe('🌱')
   })

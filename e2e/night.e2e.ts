@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
+import { openPlan } from './docs-page'
 
 // Light and dark in a real browser: what the device asks for, what the person chose, and what is printed.
 const HTML = '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div><script type="module" src="/src/test/suite.ts"></script></html>'
@@ -57,4 +58,21 @@ test('the mark on "Connect again" stays white at night, and the icons follow the
   await expect(page.getByRole('button', { name: 'Connect again' })).toBeVisible({ timeout: 20_000 })
   expect(await ground(page)).toBe(NIGHT)
   expect(await filter('.hs-connect img')).toBe('none')
+})
+
+test('a cover changes with the light, and its drawing stands whole at both', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await openPlan(page, 'lines')
+  await page.locator('.page-head').hover()
+  await page.getByRole('button', { name: 'Add cover' }).click()
+  await page.getByRole('button', { name: 'Lisbon', exact: true }).click()
+  const cover = page.locator('.cover img')
+  const drawn = () => cover.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+  await expect(cover).toHaveAttribute('src', '/covers/lisbon.svg')
+  await expect.poll(drawn).toBe(true)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(cover).toHaveAttribute('src', '/covers/lisbon-night.svg')
+  await expect.poll(drawn).toBe(true)
 })
