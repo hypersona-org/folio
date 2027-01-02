@@ -265,6 +265,10 @@ const notesParts = computed(() => {
   parts.push({ text: rest, tracked: false })
   return parts.filter(p => p.text !== '')
 })
+/** The notes are comments in the deck itself, so whoever gets the deck gets them too. */
+const notesAlong = computed(() => parsed.value.slides.some(slide => slide.notes !== '')
+  ? 'Your speaker notes go along with the deck. Folio does not show them, but another app can.'
+  : undefined)
 const notes = computed(() => parsed.value.slides[current.value]?.notes ?? '')
 
 const attachments = computed<Attachment[]>(() => {
@@ -1000,7 +1004,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
     </template>
 
     <template v-if="inDeck" #actions>
-      <ShareButton :title="deckName" what="the deck" :thing="deck?.resource === undefined ? undefined : { item: deck.resource }" />
+      <ShareButton :title="deckName" what="the deck" :thing="deck?.resource === undefined ? undefined : { item: deck.resource }" :along="notesAlong" />
       <DropdownMenu v-model:open="menuOpen">
         <DropdownMenuTrigger as-child>
           <Button variant="ghost" size="icon-sm" class="more" aria-label="More">
@@ -1055,7 +1059,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
             <button type="button" class="slides-phone-name" :aria-label="`${deckName}, rename`" @click="startRename">{{ deckName }}</button>
             <span v-if="status === 'ready' && !aside" class="slides-phone-sub">{{ subtitle }}</span>
           </span>
-          <ShareButton ref="phoneShare" sheet-only :title="deckName" what="the deck" :thing="deck?.resource === undefined ? undefined : { item: deck.resource }" />
+          <ShareButton ref="phoneShare" sheet-only :title="deckName" what="the deck" :thing="deck?.resource === undefined ? undefined : { item: deck.resource }" :along="notesAlong" />
           <!-- Pressing Done must not take the focus first: the button would go before the tap lands. -->
           <Button v-if="aside" variant="ghost" size="sm" class="slides-phone-done" @mousedown.prevent @click="doneTyping">
             Done
@@ -1163,7 +1167,7 @@ defineExpose({ flush, settle, refresh: () => store.refresh() })
                   class="notes-text"
                   :value="notes"
                   rows="3"
-                  placeholder="What you say. Only you see this."
+                  placeholder="What you say. Not shown on the slides."
                   @input="onNotes(($event.target as HTMLTextAreaElement).value)"
                   @focus="editingNotes = true"
                   @blur="editingNotes = false"

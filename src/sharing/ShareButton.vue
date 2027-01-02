@@ -9,7 +9,7 @@ import './share.css'
 // The Share button of a part's top bar (round v235): a popover on a desktop, a bottom sheet on a phone. Without a thing
 // to share (a view that is no place in storage, or one not stored yet) it stays, disabled, saying why.
 // With `sheetOnly` it shows no button: a phone menu's Share entry opens its bottom sheet.
-defineProps<{ title: string, what: string, thing?: ShareThing, buttonClass?: string, sheetOnly?: boolean }>()
+defineProps<{ title: string, what: string, thing?: ShareThing, along?: string, buttonClass?: string, sheetOnly?: boolean }>()
 
 const open = ref(false)
 const phone = () => globalThis.matchMedia?.('(max-width: 899px)').matches === true
@@ -35,13 +35,13 @@ defineExpose({ openSheet: () => { sheet.value = true } })
       </button>
     </PopoverTrigger>
     <PopoverContent v-if="!phone()" align="end" class="share-pop" @open-auto-focus.prevent>
-      <SharePanel :title="title" :what="what" :thing="thing" />
+      <SharePanel :title="title" :what="what" :thing="thing" :along="along" />
     </PopoverContent>
   </Popover>
   <Teleport to="body">
     <div v-if="sheet && thing !== undefined" class="app folio-part">
       <PhoneSheet label="Share" @close="sheet = false">
-        <SharePanel :title="title" :what="what" :thing="thing" phone />
+        <SharePanel :title="title" :what="what" :thing="thing" :along="along" phone />
       </PhoneSheet>
     </div>
   </Teleport>
