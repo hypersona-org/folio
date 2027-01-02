@@ -17,7 +17,7 @@ import { STORE_NOW } from '@/suite/suite'
 // undo and redo, and Markdown typing ("- " starts a list, "**" makes bold). The editor is a chunk of its own, shared
 // with Folio Docs.
 const props = defineProps<{ markdown: string, disabled?: boolean }>()
-const emit = defineEmits<{ change: [markdown: string] }>()
+const emit = defineEmits<{ change: [markdown: string], chosen: [words: boolean] }>()
 
 type NoteFormat = 'bold' | 'italic' | 'bullets'
 
@@ -51,6 +51,7 @@ const watching = $prose(() => new Plugin({
   key: new PluginKey('folio-note'),
   view: () => ({
     update(v, previous) {
+      if (v.state.selection.empty !== previous.selection.empty) emit('chosen', !v.state.selection.empty)
       if (v.state.doc.eq(previous.doc) || applying) return
       edited = true
       void saveSoon()

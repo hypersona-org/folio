@@ -147,7 +147,7 @@ function fold(away: boolean) {
 /** The bar at the bottom of a phone goes while the person types: the keyboard needs the room. */
 const typing = ref(false)
 const FIELDS = 'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, [contenteditable="true"], [contenteditable=""]'
-useEventListener(document, 'focusin', event => { typing.value = (event.target as Element | null)?.matches?.(FIELDS) === true })
+useEventListener(document, 'focusin', event => { typing.value = (event.target as Element | null)?.matches?.(`${FIELDS}, .typing-bar`) === true })
 useEventListener(document, 'focusout', () => { typing.value = false })
 
 /** Escape puts the drawer of a phone away. What lies over the drawer closes first, so it is looked at before that hears the key. */

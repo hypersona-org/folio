@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Input } from '@/components/ui/input'
+import { useKeyboard } from '@/components/keyboard'
 import type { Person } from './library'
 
 /** The list that opens on @: the people from your Hypersona that Folio may read. */
@@ -9,7 +10,15 @@ const emit = defineEmits<{ pick: [person: Person], close: [] }>()
 const query = ref('')
 const input = ref<InstanceType<typeof Input>>()
 const found = computed(() => props.people.filter(p => p.name.toLowerCase().includes(query.value.trim().toLowerCase())).slice(0, 8))
-const style = computed(() => ({ left: `${props.at.left}px`, top: `${props.at.bottom + 6}px` }))
+const { bottom } = useKeyboard()
+/** Under the caret, or over it when the keyboard of a phone leaves too little room there. */
+const style = computed(() => {
+  const end = bottom.value ?? window.innerHeight
+  const left = `${Math.max(8, Math.min(props.at.left, window.innerWidth - 268))}px`
+  const under = end - props.at.bottom - 14
+  if (under >= 240 || under >= props.at.top - 70) return { left, top: `${props.at.bottom + 6}px`, maxHeight: `${Math.max(140, under)}px` }
+  return { left, bottom: `${document.documentElement.clientHeight - props.at.top + 6}px`, maxHeight: `${props.at.top - 70}px` }
+})
 onMounted(() => (input.value?.$el as HTMLInputElement | undefined)?.focus())
 </script>
 

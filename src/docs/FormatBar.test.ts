@@ -8,14 +8,14 @@ const state = (more: Partial<Formatting> = {}): Formatting => ({ empty: false, m
 
 describe('the formatting bar', () => {
   it('names the block with a caret that is drawn, not a letter', () => {
-    const bar = mount(FormatBar, { props: { state: state({ block: 'h2' }), phone: false } })
+    const bar = mount(FormatBar, { props: { state: state({ block: 'h2' }) } })
     const key = bar.get('.text-menu')
     expect(key.text()).toBe('Heading')
     expect(key.find('svg.caret').exists()).toBe(true)
   })
 
   it('opens an empty link field on plain text, and puts the address on it with Link', async () => {
-    const bar = mount(FormatBar, { props: { state: state(), phone: false } })
+    const bar = mount(FormatBar, { props: { state: state() } })
     await bar.get('.format-key.link').trigger('click')
     const field = bar.get<HTMLInputElement>('.format-link-field')
     expect(field.element.value).toBe('')
@@ -27,7 +27,7 @@ describe('the formatting bar', () => {
   })
 
   it('shows the address of the link the selection is in, with Save', async () => {
-    const bar = mount(FormatBar, { props: { state: state({ marks: ['link'], href: 'https://rhs.org.uk/beds' }), phone: false } })
+    const bar = mount(FormatBar, { props: { state: state({ marks: ['link'], href: 'https://rhs.org.uk/beds' }) } })
     await bar.get('.format-key.link').trigger('click')
     const field = bar.get<HTMLInputElement>('.format-link-field')
     expect(field.element.value).toBe('https://rhs.org.uk/beds')
@@ -38,7 +38,7 @@ describe('the formatting bar', () => {
   })
 
   it('draws its keys as icons with their names, in the order of the frame', () => {
-    const bar = mount(FormatBar, { props: { state: state({ marks: ['strong'], block: 'bullet' }), phone: false } })
+    const bar = mount(FormatBar, { props: { state: state({ marks: ['strong'], block: 'bullet' }) } })
     const keys = bar.findAll('.format-key')
     expect(keys.map(each => each.attributes('aria-label') ?? each.text())).toEqual(['List', 'Bold', 'Italic', 'Strikethrough', 'Code', 'Link', 'List', 'Numbered list', 'Checklist', 'Quote', 'Mention'])
     expect(keys.slice(1).every(each => each.find('svg').exists())).toBe(true)
@@ -48,7 +48,7 @@ describe('the formatting bar', () => {
   })
 
   it('with the caret in a link, shows a card with where it goes, Open, Edit and Remove', async () => {
-    const bar = mount(FormatBar, { props: { state: state({ empty: true, marks: ['link'], href: 'https://rhs.org.uk/beds/' }), phone: false, card: true } })
+    const bar = mount(FormatBar, { props: { state: state({ empty: true, marks: ['link'], href: 'https://rhs.org.uk/beds/' }), card: true } })
     expect(bar.attributes('aria-label')).toBe('Link')
     expect(bar.get('.link-card-text').text()).toBe('rhs.org.uk/beds')
     const open = bar.get('a.format-key')
@@ -66,14 +66,8 @@ describe('the formatting bar', () => {
     expect(bar.find('.link-card-text').exists()).toBe(true)
   })
 
-  it('shows no card on a phone', () => {
-    const bar = mount(FormatBar, { props: { state: state({ empty: true, marks: ['link'], href: 'https://rhs.org.uk/beds' }), phone: true, card: true } })
-    expect(bar.find('.link-card-text').exists()).toBe(false)
-    expect(bar.find('[aria-label="Hide the keyboard"]').exists()).toBe(true)
-  })
-
   it('refuses an address that is no web or email address', async () => {
-    const bar = mount(FormatBar, { props: { state: state(), phone: false } })
+    const bar = mount(FormatBar, { props: { state: state() } })
     await bar.get('.format-key.link').trigger('click')
     await bar.get('.format-link-field').setValue('javascript:alert(1)')
     await bar.get('.format-link').trigger('submit')

@@ -16,6 +16,7 @@ import PeoplePicker from './PeoplePicker.vue'
 import LinkDialog from './LinkDialog.vue'
 import ReviewBar from './ReviewBar.vue'
 import FormatBar from './FormatBar.vue'
+import PhoneBar from './PhoneBar.vue'
 import SlashMenu from './SlashMenu.vue'
 import BarIcon from './BarIcon.vue'
 import CoverPicker from './CoverPicker.vue'
@@ -183,7 +184,7 @@ const blockMenu = shallowRef<BlockMenuFor>()
 const outline = shallowRef<Part[]>([])
 const slashPressed = shallowRef<{ key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape', n: number }>()
 const slashOpen = computed(() => slash.value !== undefined && !slashClosed.value && slashMatches(slash.value.query).length > 0)
-/** Phones get one row of controls above the keyboard instead of a bar over the selection (frame 467:8946). */
+/** Phones get a bar above the keyboard instead of one over the selection (round v336). */
 const phone = ref(false)
 /** The caret stands in a link to a web or email address, not in a mention or a to-do line: its card shows (v66). */
 const linkCard = computed(() => {
@@ -208,10 +209,10 @@ function onSlashKey(key: 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Escape') {
   slashPressed.value = { key, n: (slashPressed.value?.n ?? 0) + 1 }
 }
 
-/** Does what the menu of a block says. A block that is deleted can come back from the note, as a phone has no Undo key. */
-function onBlock(action: BlockAction, pos?: number) {
+/** Does what the menu of a block says. A block that is deleted can come back from the note, where a person looks for it. */
+function onBlock(action: BlockAction, pos?: number, away = false) {
   blockMenu.value = undefined
-  if (editor.value?.onBlock(action, pos) !== true || action !== 'delete') return
+  if (editor.value?.onBlock(action, pos, away) !== true || action !== 'delete') return
   unblocked = editor.value.text()
   showToast({ text: 'Deleted this block', action: 'Undo', run: undoHere })
 }
@@ -234,11 +235,25 @@ function pickSlash(item: SlashItem) {
   }
   if (action.hypersona === 'mention') picker.value = at
   else if (action.hypersona === 'picture') addingPicture.value = true
-  else {
-    linking.value = 'todos'
-    void library.refreshTodos().catch(() => undefined)
-  }
+  else linkTodos()
 }
+
+function linkTodos() {
+  linking.value = 'todos'
+  void library.refreshTodos().catch(() => undefined)
+}
+
+/** Where the bar above a phone's keyboard starts. The line that is typed on stays above it. */
+let barTop: number | undefined
+const keepInView = () => void nextTick(() => { if (barTop !== undefined) editor.value?.keepAbove(barTop) })
+function placed(top: number) {
+  barTop = top
+  keepInView()
+}
+watch(formatting, (now) => {
+  if (now === undefined) barTop = undefined
+  else if (phone.value) keepInView()
+})
 
 const manage = computed(() => `${props.config.issuer}/admin/apps`)
 /** Where the open page is in the persona's storage, for the top bar (round v59, 497:9228). */
@@ -1408,7 +1423,7 @@ watch(() => state.suggestions, (list) => {
         <Button type="button" role="menuitem" variant="ghost" size="sm" class="add-picture justify-start font-normal text-foreground" @click="menuOpen = false; addingPicture = true">
           Add picture
         </Button>
-        <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-todos justify-start font-normal text-foreground" @click="menuOpen = false; linking = 'todos'; void library.refreshTodos().catch(() => undefined)">
+        <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-todos justify-start font-normal text-foreground" @click="menuOpen = false; linkTodos()">
           Link to-dos
         </Button>
         <Button type="button" role="menuitem" variant="ghost" size="sm" class="link-deck justify-start font-normal text-foreground" @click="menuOpen = false; linking = 'deck'">
@@ -1658,17 +1673,30 @@ watch(() => state.suggestions, (list) => {
       @deck="linkDeck"
       @close="linking = undefined"
     />
-    <FormatBar
-      v-if="showBar && formatting"
+    <PhoneBar
+      v-if="showBar && formatting && phone"
       :state="formatting"
-      :phone="phone"
+      @format="what => editor?.format(what)"
+      @turn="kind => editor?.turnTo(kind)"
+      @add="what => editor?.addBlock(what)"
+      @link="href => { asked(); editor?.format('link', href) }"
+      @mention="picker = formatting?.rect"
+      @picture="addingPicture = true"
+      @todos="linkTodos"
+      @block="action => onBlock(action, undefined, action === 'up' || action === 'down')"
+      @undo="away => editor?.undo(away)"
+      @hold="on => editor?.hold(on)"
+      @back="asked(); editor?.focus()"
+      @left="doneTyping"
+      @placed="placed"
+    />
+    <FormatBar
+      v-else-if="showBar && formatting"
+      :state="formatting"
       :card="linkCard"
       @format="what => editor?.format(what)"
       @link="href => { asked(); editor?.format('link', href) }"
       @mention="at => (picker = at)"
-      @picture="addingPicture = true"
-      @done="editor?.blur()"
-      @block="action => onBlock(action)"
       @back="asked(); editor?.focus()"
     />
     <SlashMenu
@@ -1710,11 +1738,11 @@ watch(() => state.suggestions, (list) => {
         The to-do stays in Folio Tasks.
       </p>
     </div>
-    <PeoplePicker v-if="picker" :people="state.people" :at="picker" @pick="mention" @close="picker = undefined" />
+    <PeoplePicker v-if="picker" :people="state.people" :at="picker" @pick="mention" @close="picker = undefined; editor?.focus()" />
 
     <template #note>
       <!-- A press keeps the caret in the page: without it the formatting row goes, and the note moves away under the finger. -->
-      <p v-if="toast" class="switch-note move-note docs-toast" :class="{ raised: showReview || (phone && formatting !== undefined) }" role="status">
+      <p v-if="toast" class="switch-note move-note docs-toast" :class="{ raised: showReview, typed: phone && formatting !== undefined }" role="status">
         <span>{{ toast.text }}</span>
         <a v-if="toast.href" :href="toast.href" class="toast-action" @click="toast = undefined">{{ toast.action }}</a>
         <button v-else type="button" class="toast-action" @mousedown.prevent @click="toast.run?.(); toast = undefined">

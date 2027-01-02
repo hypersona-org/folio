@@ -19,11 +19,12 @@ import { calloutSchema, remarkCallouts } from './callout'
 import type { CalloutKind } from './callout'
 import { TABLE_ICONS } from './table'
 import { remarkToggles, toggleKeys, toggleSchema, toggleTitleSchema, toggleView, toggles } from './toggle'
-import { act, blockAt, follow, holdsMore, kindAt, move } from './blocks'
+import { act, blockAt, follow, holdsMore, kindAt, lineUnder, move, turnTyped } from './blocks'
 import type { BlockAction, TurnKind } from './blocks'
 import type { BlockMenuFor } from './BlockMenu.vue'
 import type { Part } from './PageOutline.vue'
 import { history, undoCommand } from '@milkdown/kit/plugin/history'
+import { undoDepth } from '@milkdown/kit/prose/history'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { $prose, $view, callCommand, getMarkdown, replaceAll } from '@milkdown/kit/utils'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
@@ -206,13 +207,16 @@ const following = $prose(() => new Plugin<number | undefined>({
   }),
 }))
 
-/** Does what the menu of a block says, on the block at `pos` or the one the caret is in. Answers false when it cannot. */
-function onBlock(action: BlockAction, pos?: number): boolean {
+/**
+ * Does what the menu of a block says, on the block at `pos` or the one the caret is in. Answers false when it cannot.
+ * With `away` the focus stays where it is: in the panel that took the place of a phone's keyboard.
+ */
+function onBlock(action: BlockAction, pos?: number, away = false): boolean {
   const v = view()
   if (v === undefined) return false
   const at = pos ?? blockAt(v.state)
   const tr = at === undefined ? undefined : act(v.state, at, action)
-  v.focus()
+  if (!away) v.focus()
   if (tr === undefined) return false
   // The menu did its work: it follows the block no longer.
   v.dispatch(tr.setMeta(asked, {}))
@@ -654,8 +658,12 @@ const watching = $prose(() => new Plugin({
       if (!before.doc.eq(v.state.doc)) emit('words')
       tellOutline(v.state.doc)
       if (!v.hasFocus()) {
-        // The link field has the focus, or a save changed the page meanwhile: the controls stay as they are.
-        if (inControls()) return
+        // The link field has the focus, or a save changed the page meanwhile: the controls stay as they are. A panel in
+        // place of the keyboard shows what the caret, drawn in the page, now is in.
+        if (inControls()) {
+          if (heldKey.getState(v.state) === true) emit('formatting', formattingOf(v))
+          return
+        }
         emit('formatting', undefined)
         emit('slash', undefined)
         return
@@ -699,7 +707,47 @@ const watching = $prose(() => new Plugin({
 }))
 
 /** True while the focus is in the formatting controls, which belong to the page. */
-const inControls = () => document.activeElement?.closest('.format-bar, .slash-menu') != null
+const inControls = () => document.activeElement?.closest('.format-bar, .slash-menu, .typing-bar') != null
+
+/**
+ * The caret or the chosen words, drawn in the page while the focus is in a panel or the link field of a phone: the
+ * browser draws neither then, and the person would not see what a key is about to change.
+ */
+const heldKey = new PluginKey<boolean>('folio-held')
+const holding = $prose(() => new Plugin<boolean>({
+  key: heldKey,
+  state: {
+    init: () => false,
+    apply: (tr, old) => (tr.getMeta(heldKey) as boolean | undefined) ?? old,
+  },
+  props: {
+    decorations: (state) => {
+      if (heldKey.getState(state) !== true) return null
+      const { from, to, empty } = state.selection
+      if (!empty) return DecorationSet.create(state.doc, [Decoration.inline(from, to, { class: 'held-words' })])
+      const caret = document.createElement('span')
+      caret.className = 'held-caret'
+      return DecorationSet.create(state.doc, [Decoration.widget(from, caret, { side: 1, key: 'held-caret' })])
+    },
+  },
+}))
+
+/** Draws the caret while the focus is elsewhere, or stops doing so. */
+function hold(on: boolean): void {
+  const v = view()
+  if (v !== undefined && (heldKey.getState(v.state) === true) !== on) v.dispatch(v.state.tr.setMeta(heldKey, on))
+}
+
+/** Scrolls the page when the line typed on is lower than `bottom` on the screen, such as behind the bar of a phone. */
+function keepAbove(bottom: number): void {
+  const v = view()
+  if (v === undefined) return
+  const under = v.coordsAtPos(v.state.selection.head).bottom + 12 - bottom
+  if (under <= 0) return
+  let box = v.dom.parentElement
+  while (box !== null && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+  box?.scrollBy({ top: under })
+}
 
 /** The marks and block the selection has, and where it is on the screen. */
 function formattingOf(v: EditorView): Formatting {
@@ -730,7 +778,10 @@ function formattingOf(v: EditorView): Formatting {
   // The link the selection starts in, so the link field shows its address.
   const link = selectionLink(state)
   const href = link === undefined || !marks.has('link') ? undefined : String(link.attrs.href)
-  return { empty, marks: [...marks], block, rect, ...(href === undefined ? {} : { href }) }
+  const pos = blockAt(state)
+  const kind = pos === undefined ? undefined : kindAt(state.doc, pos)
+  const noCode = pos !== undefined && holdsMore(state.doc.nodeAt(pos)!)
+  return { empty, marks: [...marks], block, rect, undo: Number(undoDepth(state)) > 0, noCode, ...(kind === undefined ? {} : { kind }), ...(href === undefined ? {} : { href }) }
 }
 
 /** Bumped by Cmd or Ctrl and K, so the page opens the link field. */
@@ -786,6 +837,7 @@ onMounted(async () => {
     .use(listener)
     .use(tracking)
     .use(watching)
+    .use(holding)
     .use(images)
     .use(todoLines)
     .use(following)
@@ -909,7 +961,10 @@ function format(what: Format | BlockKind, href?: string): void {
     case 'quote': run(wrapInBlockquoteCommand); break
     case 'codeblock': run(createCodeBlockCommand); break
   }
-  view()?.focus()
+  const v = view()
+  v?.focus()
+  // The address was typed in the bar, so the page had no focus and said nothing of the link that it has now.
+  if (what === 'link' && v !== undefined) emit('formatting', formattingOf(v))
 }
 
 /**
@@ -927,6 +982,31 @@ function insertBlock(what: 'table' | 'divider' | 'callout' | 'toggle', kind: Cal
     if (v !== undefined && type !== undefined) wrapIn(type, { kind })(v.state, v.dispatch)
   }
   view()?.focus()
+}
+
+/** Makes what the person types on another kind, and text again when it already is that kind. The caret stays. */
+function turnTo(kind: TurnKind): void {
+  const v = view()
+  if (v === undefined) return
+  const at = blockAt(v.state)
+  const now = at === undefined ? undefined : kindAt(v.state.doc, at)
+  const tr = turnTyped(v.state, now === kind ? 'text' : kind)
+  if (tr !== undefined) v.dispatch(tr)
+  v.focus()
+}
+
+/** Puts a new block in: on the empty line the caret is on, or under the line it is on. */
+function addBlock(what: TurnKind | 'table' | 'divider'): void {
+  const v = view()
+  if (v === undefined) return
+  const line = lineUnder(v.state)
+  if (line !== undefined) v.dispatch(line)
+  if (what === 'table' || what === 'divider') insertBlock(what)
+  else {
+    const at = blockAt(v.state)
+    if (at !== undefined && kindAt(v.state.doc, at) !== what) turnTo(what)
+  }
+  v.focus()
 }
 
 /** Changes the kind of the callout the caret is in. */
@@ -1265,10 +1345,10 @@ function holdPlace(v: EditorView): (mapping: Mapping) => void {
   }
 }
 
-/** Takes back the person's last change, as Cmd or Ctrl Z does. */
-function undo(): void {
+/** Takes back the person's last change, as Cmd or Ctrl Z does. With `away` the focus stays where it is. */
+function undo(away = false): void {
   editor?.action(callCommand(undoCommand.key))
-  view()?.focus()
+  if (!away) view()?.focus()
 }
 
 /** The person goes elsewhere: the to-do line they typed in counts as left now, not a moment later. */
@@ -1277,7 +1357,7 @@ function leaveLine() {
   if (v !== undefined && lineKey.getState(v.state)?.edited === true) v.dispatch(v.state.tr.setMeta(lineKey, 'blur'))
 }
 
-defineExpose({ onBlock, goTo, insertBlock, setCallout, leaveLine, linkLine, forgetLine, addingLines, stillAdding, syncTodos, todoNames, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
+defineExpose({ onBlock, turnTo, addBlock, hold, keepAbove, goTo, insertBlock, setCallout, leaveLine, linkLine, forgetLine, addingLines, stillAdding, syncTodos, todoNames, removeTodoLine, undo, view, text, normal, flush, become, accept, insertMention, insertImage, insertLink, format, clearSlash, focus, hasFocus, blur: () => (view()?.dom as HTMLElement | undefined)?.blur() })
 </script>
 
 <template>

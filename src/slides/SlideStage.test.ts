@@ -59,6 +59,7 @@ function stage(markdown = DECK, options: { phone?: boolean, waiting?: boolean } 
     text,
     at,
     field,
+    stage: () => (w.vm.$refs as { stage: InstanceType<typeof SlideStage> }).stage,
     waited: () => waited,
     slide: () => parseDeck(text.value).slides[0]!.text.trim(),
     press: async (words: string) => { hit = words; await w.find('.stage-press').trigger('click', { detail: 1 }); await flushPromises() },
@@ -180,13 +181,115 @@ describe('typing on a slide', () => {
     expect(s.waited()).toBe(1)
   })
 
-  it('has the field under the slide on a phone, with a button that ends it', async () => {
+  it('types on the slide itself on a phone, in letters that Safari does not zoom in on', async () => {
     const s = stage(DECK, { phone: true })
     await s.press('What we finished')
-    expect(s.w.find('.stage-under textarea').exists()).toBe(true)
+    expect(s.w.find('.stage-box textarea').exists()).toBe(true)
+    expect(s.w.find('.stage-near.on').exists()).toBe(true)
     await s.type('What we did')
-    await s.w.find('.stage-under button').trigger('click')
+    s.stage().finish()
+    await flushPromises()
     expect(s.field().exists()).toBe(false)
     expect(s.slide()).toContain('- What we did')
+  })
+
+  it('draws small letters in a field of 16 px, as much smaller as the slide is', async () => {
+    const s = stage(DECK, { phone: true })
+    const words = s.w.find<HTMLElement>('.slide p').element
+    words.style.fontSize = '8px'
+    // The test DOM lays nothing out: inside the drawing of a slide a paragraph has no width at all there.
+    Object.defineProperty(words, 'offsetWidth', { value: 0 })
+    await s.press('One line')
+    const { style } = s.field().element
+    expect([style.fontSize, style.transform]).toEqual(['16px', 'scale(0.5)'])
+  })
+
+  describe('with the bar of a phone', () => {
+    it('says what the words are, and turns a paragraph into a point and back', async () => {
+      const s = stage(DECK, { phone: true })
+      expect(s.stage().typing).toBeUndefined()
+      await s.press('Where we are')
+      expect(s.stage().typing).toEqual({ kind: 'heading', list: false, undo: false })
+      s.stage().list()
+      await s.press('One line')
+      s.stage().list()
+      await flushPromises()
+      expect(s.slide()).toContain('- What comes next\n- One line under it.')
+      expect(s.stage().typing).toEqual({ kind: 'item', list: true, undo: true })
+      await s.type('One point')
+      expect(s.slide()).toContain('- What comes next\n- One point')
+      s.stage().list()
+      await flushPromises()
+      expect(s.slide()).toContain('- What comes next\n\nOne point')
+    })
+
+    it('takes back what was typed in one go, a mark, a new point and a list, one by one', async () => {
+      const s = stage(DECK, { phone: true })
+      const was = [s.slide()]
+      await s.press('What we finished')
+      await s.type('What we d')
+      await s.type('What we did')
+      was.push(s.slide())
+      s.field().element.setSelectionRange(0, 4)
+      s.stage().mark('**')
+      await flushPromises()
+      expect(s.slide()).toContain('- **What** we did')
+      was.push(s.slide())
+      s.field().element.setSelectionRange(8, 8)
+      await s.key('Enter')
+      expect(s.slide()).toContain('- **What**\n- we did')
+      was.push(s.slide())
+      s.stage().list()
+      await flushPromises()
+      for (const slide of was.reverse()) {
+        expect(s.stage().typing?.undo).toBe(true)
+        await s.stage().undo()
+        await flushPromises()
+        expect(s.slide()).toBe(slide)
+        expect(slide).toContain(`- ${s.field().element.value}`)
+      }
+      expect(s.stage().typing?.undo).toBe(false)
+      await s.stage().undo()
+      expect(s.slide()).toBe(was.at(-1))
+    })
+
+    it('puts the caret back where the change was', async () => {
+      const s = stage(DECK, { phone: true })
+      await s.press('What we finished')
+      await s.type('What we have finished')
+      await s.stage().undo()
+      expect(s.field().element.selectionStart).toBe('What we '.length)
+    })
+
+    it('takes nothing back on another slide, and nothing later on the slide itself', async () => {
+      const s = stage(`${DECK}\n\n---\n\n## Second\n`, { phone: true })
+      await s.press('What we finished')
+      await s.type('What we did')
+      await s.key('Escape')
+      const now = s.text.value
+      s.at.value = 1
+      await flushPromises()
+      await s.w.find('.stage-press').trigger('click')
+      await flushPromises()
+      expect(s.stage().typing?.undo).toBe(false)
+      await s.stage().undo()
+      expect(s.text.value).toBe(now)
+      await s.type('Another title')
+      await s.stage().undo()
+      expect(s.text.value).toBe(now)
+    })
+
+    it('does not take back over a change from elsewhere', async () => {
+      const s = stage(DECK, { phone: true })
+      await s.press('What we finished')
+      await s.type('What we did')
+      s.text.value = s.text.value.replace('What comes next', 'What Claude wrote')
+      await flushPromises()
+      expect(s.field().element.value).toBe('What we did')
+      expect(s.stage().typing?.undo).toBe(false)
+      await s.type('What we did today')
+      await s.stage().undo()
+      expect(s.slide()).toContain('- What we did\n- What Claude wrote')
+    })
   })
 })

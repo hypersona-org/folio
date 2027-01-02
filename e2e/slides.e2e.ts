@@ -35,11 +35,10 @@ for (const [what, size] of [['desktop', { width: 1440, height: 900 }], ['phone',
     await page.mouse.click(box.x + 20, box.y + box.height / 2)
     const field = page.getByRole('textbox', { name: 'A point' })
     await expect(field).toHaveValue('A point')
-    if (size !== undefined) {
-      const at = (await field.boundingBox())!
-      expect(Math.abs(at.y - box.y), 'the field lies over the words').toBeLessThanOrEqual(2)
-      expect(Math.abs(at.height - box.height)).toBeLessThanOrEqual(3)
-    }
+    // On a phone the tools step aside, so the slide stands higher now: the field is measured against the words as they are.
+    const [at, words] = await Promise.all([field.boundingBox(), point.boundingBox()])
+    expect(Math.abs(at!.y - words!.y), 'the field lies over the words').toBeLessThanOrEqual(2)
+    expect(Math.abs(at!.height - words!.height)).toBeLessThanOrEqual(3)
     await page.keyboard.press('Control+a')
     await page.keyboard.type('Doors open at ten')
     await page.keyboard.press('Enter')
@@ -83,4 +82,34 @@ test('every button of the bar over the slide is on the screen, wide or narrow', 
       expect(Math.abs(inner.right - boxes.at(-1)!.right), `Present at the right on a screen of ${width}`).toBeLessThan(2)
     }).toPass({ timeout: 5_000 })
   }
+})
+
+test('Undo in a deck as text brings nothing of another deck into it', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.route('**/slides', route => route.fulfill({ contentType: 'text/html', body: HTML }))
+  await page.goto('/slides', { waitUntil: 'networkidle' })
+  await page.reload({ waitUntil: 'networkidle' })
+  for (const name of ['Glazes', 'Kilns']) {
+    await page.getByRole('button', { name: 'New deck' }).click()
+    await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused()
+    await page.keyboard.type(name)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('list', { name: 'Decks' }).getByRole('button', { name })).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Markdown', exact: true }).click()
+  const words = page.locator('.cm-content')
+  await words.getByText('Kilns').click()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace')
+  await expect(words).not.toContainText('Kilns')
+  await page.getByRole('list', { name: 'Decks' }).getByRole('button', { name: 'Glazes' }).click()
+  await expect(words).toContainText('Glazes')
+  const was = await words.innerText()
+  await words.getByText('Glazes').click()
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Control+z')
+  expect(await words.innerText()).toBe(was)
+  await page.keyboard.type('!')
+  await page.keyboard.press('Control+z')
+  expect(await words.innerText()).toBe(was)
 })

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, defineComponent, h, nextTick, onMounted, ref, watch } from 'vue'
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { useEventListener, useMediaQuery, useResizeObserver } from '@vueuse/core'
 import Icon from './Icon.vue'
+import { useKeyboard } from './keyboard'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { BoardStatus } from '@/tasks/statuses'
 import { toneOf } from '@/tasks/statuses'
@@ -106,6 +107,41 @@ onMounted(() => {
 useResizeObserver(box, put)
 useEventListener(window, 'resize', put)
 watch(() => props.anchor, put, { flush: 'post' })
+
+/**
+ * On a phone the sheet stands on the keyboard while a field in it is typed in (round v336, screen 8). For the note it keeps
+ * only what the note is about, so there is room to write.
+ */
+const phone = useMediaQuery('(max-width: 899px)')
+const { up, bottom } = useKeyboard()
+const typing = ref<'note' | 'field'>()
+/** Words of the note are chosen: on a phone that is when the buttons for them show. */
+const chosen = ref(false)
+function focusMoved(event: FocusEvent) {
+  const to = event.type === 'focusout' ? event.relatedTarget as Element | null : event.target as Element
+  const field = to !== null && box.value?.contains(to) === true && to.matches('textarea, input:not([type=date]), [contenteditable=true]')
+  typing.value = !phone.value || !field ? undefined : to.closest('.detail-note') === null ? 'field' : 'note'
+}
+const onKeys = computed(() => {
+  if (!phone.value || !up.value || bottom.value === undefined) return {}
+  const visible = window.visualViewport?.height ?? window.innerHeight
+  return { '--keys': `${Math.max(0, document.documentElement.clientHeight - bottom.value)}px`, '--seen': `${visible}px` }
+})
+/** What is typed in stays in sight when the keyboard comes and the sheet gets lower. */
+watch([onKeys, typing], () => {
+  if (typing.value !== undefined) document.activeElement?.scrollIntoView?.({ block: 'nearest' })
+}, { flush: 'post' })
+
+/** Ends the typing, which closes the keyboard and saves. */
+const doneTyping = () => (document.activeElement as HTMLElement | null)?.blur()
+
+/** While the note is written the rest shows only what is set. A tap on it ends the writing, and everything is there again. */
+function openFacts(event: MouseEvent) {
+  if (typing.value !== 'note') return
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.type === 'click') doneTyping()
+}
 
 const todo = computed(() => props.item.entity.data)
 // The field follows a new name from another device or app until the person types in it. Closing the card would store the
@@ -323,7 +359,7 @@ async function copy() {
 
 <template>
   <div class="detail-veil" @pointerdown.self="close" />
-  <section ref="box" class="detail" :class="{ wide }" :style="place" role="dialog" aria-label="To-do" tabindex="-1" @keydown.esc="close">
+  <section ref="box" class="detail" :class="{ wide, 'on-keys': typing && up, 'on-note': typing === 'note' }" :style="{ ...place, ...onKeys }" role="dialog" aria-label="To-do" tabindex="-1" @keydown.esc="close" @focusin="focusMoved" @focusout="focusMoved">
     <header class="detail-head">
       <button
         type="button"
@@ -348,7 +384,11 @@ async function copy() {
         @blur="rename"
         @keydown.enter="endStep"
       />
-      <button type="button" class="detail-tool close" aria-label="Close" @click="close">
+      <!-- Pressing Done must not take the focus first: the button would go before the tap lands. -->
+      <button v-if="typing" type="button" class="detail-done" @mousedown.prevent @click="doneTyping">
+        Done
+      </button>
+      <button v-else type="button" class="detail-tool close" aria-label="Close" @click="close">
         <Icon name="close" :size="18" />
       </button>
     </header>
@@ -422,9 +462,9 @@ async function copy() {
     </div>
 
     <div v-show="!showRaw" class="detail-body">
-      <dl class="detail-facts">
-        <dt>When</dt>
-        <dd class="detail-pills">
+      <dl class="detail-facts" @mousedown.capture="openFacts" @click.capture="openFacts">
+        <dt class="detail-when">When</dt>
+        <dd class="detail-pills detail-when" :class="{ set: day !== '' }">
           <button v-for="each in days" :key="each.key" type="button" class="detail-pill" :aria-pressed="day === each.key" :disabled="disabled" @click="$emit('change', { due: dueOn(each.key) })">
             {{ each.name }}
           </button>
@@ -451,8 +491,8 @@ async function copy() {
           </button>
         </dd>
         <template v-if="status">
-          <dt>State</dt>
-          <dd class="detail-pills" role="group" aria-label="State">
+          <dt class="detail-more">State</dt>
+          <dd class="detail-pills detail-more" role="group" aria-label="State">
             <button v-for="each in statuses" :key="each.key" type="button" class="detail-pill detail-state" :aria-pressed="each.key === status.key" :disabled="disabled" @click="pickStatus(each.key)">
               <span class="column-dot" :class="toneOf(each.color)" />{{ each.name }}
             </button>
@@ -489,8 +529,8 @@ async function copy() {
             </DropdownMenuContent>
           </DropdownMenu>
         </dd>
-        <dt>Tags</dt>
-        <dd class="detail-pills">
+        <dt class="detail-more">Tags</dt>
+        <dd class="detail-pills detail-more">
           <span v-for="each in tags" :key="each" class="detail-pill tag-chip">
             {{ each }}
             <button v-if="!disabled" type="button" :aria-label="`Take the tag ${each} off`" @click="removeTag(each)">
@@ -550,8 +590,8 @@ async function copy() {
         </form>
       </section>
 
-      <section class="detail-note" aria-label="Note">
-        <NoteEditor ref="note" :markdown="todo.description ?? ''" :disabled="disabled" @change="changeNote" />
+      <section class="detail-note" :class="{ chosen }" aria-label="Note">
+        <NoteEditor ref="note" :markdown="todo.description ?? ''" :disabled="disabled" @change="changeNote" @chosen="chosen = $event" />
         <div class="detail-note-tools">
           <button type="button" class="bold" aria-label="Bold" :disabled="disabled" @mousedown.prevent="format('bold')" @click="$event.detail === 0 && format('bold')">
             B

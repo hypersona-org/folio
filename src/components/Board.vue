@@ -24,10 +24,12 @@ import TasksCalendar from '@/tasks/TasksCalendar.vue'
 import type { Writers } from '@/tasks/writers'
 import TodoCard from '@/tasks/TodoCard.vue'
 import AddCard from '@/tasks/AddCard.vue'
+import type { Typed } from '@/tasks/AddCard.vue'
 import AddLine from '@/tasks/AddLine.vue'
 import DropColumn from '@/tasks/DropColumn.vue'
 import type { Filter, Sort, When } from '@/tasks/arrange'
 import { FILTERS, SORTS, WHENS, arrange, buckets, detailFor, dueOn, dueWithin, showing } from '@/tasks/arrange'
+import { dueToInput } from '@/dates'
 import type { Item, Notebook, Selection } from '@/notebook'
 import { HOME, LostAccess, isDone, openCount, shown, title } from '@/notebook'
 
@@ -83,7 +85,7 @@ const adding = ref<string>()
 const editing = ref(false)
 const addCard = ref<InstanceType<typeof AddCard>[]>()
 /** What is typed in a column and not added yet, for when the person goes on in another column. Not a ref: nothing here shows it. */
-let typed = ''
+let typed: Typed = { words: '' }
 
 function readView(): View {
   try {
@@ -320,8 +322,8 @@ function listTitle(container: string | undefined): string {
   return props.notebook.state.lists.find(list => list.container === container)?.title ?? 'Inbox'
 }
 
-/** The last move, with Undo, for a few seconds. */
-const moved = ref<{ key: string, name: string, to: string, from: string | undefined }>()
+/** The last move, with Undo, for a few seconds; or a new to-do that went to another list than the one that is open. */
+const moved = ref<{ key: string, name: string, to: string, from: string | undefined, isNew?: boolean }>()
 let movedTimer: ReturnType<typeof setTimeout> | undefined
 onBeforeUnmount(() => clearTimeout(movedTimer))
 
@@ -470,14 +472,27 @@ async function run(action: () => unknown) {
   }
 }
 
-/** Adds a to-do to the open list, in a status of the board when it is typed in a column. */
-async function add(name: string, detail: { due?: string } = {}, status?: BoardStatus) {
+/** Adds a to-do to the open list or the one named, in a status of the board when it is typed in a column. */
+async function add(name: string, detail: { due?: string } = {}, status?: BoardStatus, to?: { list: string | undefined }) {
   if (name === '') return
   const placed = status === undefined ? {} : withoutEmpty(patchFor(status, { actionStatus: 'PotentialActionStatus' }))
   // A filter that would hide what is added opens: otherwise the to-do would be nowhere to be seen.
   const open = showing(filter.value, when.value, { due: detail.due, done: status?.group === 'CompletedActionStatus' })
   if (open.filter !== filter.value || open.when !== when.value) setArrange(open)
-  await run(() => props.notebook.add(name, listKey.value, { ...detailFor(filter.value, when.value), ...detail, ...placed }))
+  await run(() => props.notebook.add(name, to === undefined ? listKey.value : to.list, { ...detailFor(filter.value, when.value), ...detail, ...placed }))
+}
+
+/** The day that a to-do gets here without one of its own. */
+const usualDay = computed(() => dueToInput(detailFor(filter.value, when.value).due) || undefined)
+
+/** Adds what was typed in the line, in the list picked for it. */
+async function addTo(name: string, due: string | undefined, to: string | undefined) {
+  await add(name, due === undefined ? {} : { due }, undefined, { list: to })
+  if (to === listKey.value || same(selection.value, { smart: 'all' }) || problem.value !== undefined) return
+  clearTimeout(movedTimer)
+  endDelete()
+  moved.value = { key: '', name, to: listTitle(to), from: undefined, isNew: true }
+  movedTimer = setTimeout(() => { moved.value = undefined }, 6000)
 }
 
 /** N starts a new to-do, as the switcher's row says, unless the person is typing or a dialog is open. */
@@ -719,7 +734,7 @@ function steps(item: Item): string | undefined {
         <p class="page-summary">
           {{ summary }}
         </p>
-        <AddLine ref="addLine" :disabled="lost" @add="(name, due) => add(name, due === undefined ? {} : { due })" />
+        <AddLine ref="addLine" :disabled="lost" :day="usualDay" :lists="notebook.state.lists" :list="listKey" @add="addTo" />
         <div class="looks">
           <div class="views" role="group" aria-label="View">
             <button v-for="each in VIEWS" :key="each.id" type="button" class="view" :aria-pressed="view === each.id" @click="setView(each.id)">
@@ -859,7 +874,7 @@ function steps(item: Item): string | undefined {
                   <Icon name="plus" :size="15" />
                 </Button>
               </header>
-              <AddCard v-if="adding === column.status.key" ref="addCard" :words="typed" @words="typed = $event" @add="add($event, {}, column.status)" @close="adding = undefined" />
+              <AddCard v-if="adding === column.status.key" ref="addCard" :typed="typed" @typed="typed = $event" :day="usualDay" @add="(name, due) => add(name, due === undefined ? {} : { due }, column.status)" @close="adding = undefined" />
               <template v-if="!loaded">
                 <div v-for="[title] in PLACEHOLDER_ROWS.slice(0, column.status.group === 'PotentialActionStatus' ? 3 : 1)" :key="title" class="todo-card placeholder" aria-hidden="true">
                   <span class="bar" :style="{ width: `${title}px` }" />
@@ -1027,8 +1042,8 @@ function steps(item: Item): string | undefined {
       </p>
 
       <p v-else-if="moved" class="switch-note move-note" role="status">
-        <span>Moved “{{ moved.name }}” to {{ moved.to }}</span>
-        <button type="button" @click="undoMove">
+        <span>{{ moved.isNew ? 'Added' : 'Moved' }} “{{ moved.name }}” to {{ moved.to }}</span>
+        <button v-if="!moved.isNew" type="button" @click="undoMove">
           Undo
         </button>
       </p>

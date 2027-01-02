@@ -1751,6 +1751,14 @@ describe('The board', () => {
       const field = column(board, 'Waiting').get('.card-new input').element as HTMLInputElement
       expect(field.value).toBe('Paint the door')
       await until(() => document.activeElement === field, 'the field to take the keys')
+      // The list and back: the words are still there, and the focus stays on the button that was pressed.
+      const look = (name: string) => board.findAll('.view').find(each => each.text() === name)!
+      await look('List').trigger('click')
+      ;(look('Board').element as HTMLElement).focus()
+      await look('Board').trigger('click')
+      await flushPromises()
+      expect((column(board, 'Waiting').get('.card-new input').element as HTMLInputElement).value).toBe('Paint the door')
+      expect(document.activeElement).toBe(look('Board').element)
       await board.get('.card-new').trigger('submit')
       await until(() => cards(board, 'Waiting').includes('Paint the door'), 'the card in Waiting')
       expect(redrawn).toBeGreaterThan(0)
@@ -1834,6 +1842,37 @@ describe('The board', () => {
     expect(board.get('.todo-card').classes()).toContain('movable')
     await dropCard(board, 'Order seed potatoes', 'Waiting')
     await until(() => cards(board, 'Waiting').includes('Order seed potatoes'), 'the card in Waiting')
+  })
+
+  it('adds to another list from the bar on a phone, and says where the to-do went', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 899px)', addEventListener: () => undefined, removeEventListener: () => undefined }))
+    const board = await connected()
+    for (const title of ['Garden', 'Studio']) {
+      await board.get('.new-list').trigger('click')
+      await board.get('.new-list-form input').setValue(title)
+      await board.get('.new-list-form').trigger('submit')
+      await until(() => heading(board) === title, `the list ${title} open`)
+    }
+    const field = board.get<HTMLInputElement>('.add-bar > input')
+    const chip = (name: string) => board.findAll('.typing-chip').find(each => each.text().includes(name))!
+    async function addIn(list: string, name: string) {
+      field.element.focus()
+      await until(() => board.find('.typing-bar').exists(), 'the bar above the keyboard')
+      await board.get('.typing-chip[aria-label^="List"]').trigger('click')
+      await board.findAll('.typing-panel [role="radio"]').find(each => each.text().includes(list))!.trigger('click')
+      await field.setValue(name)
+      await chip('Tomorrow').trigger('click')
+      await board.get('.add-bar').trigger('submit')
+    }
+    await addIn('Studio', 'Mend the kiln')
+    await until(() => cards(board, 'Not started').includes('Mend the kiln'), 'the card in the open list')
+    expect(board.find('.move-note').exists()).toBe(false)
+    await addIn('Garden', 'Mend the gate')
+    await until(() => board.find('.move-note').exists(), 'the note')
+    expect(board.get('.move-note').text()).toBe('Added “Mend the gate” to Garden')
+    expect(cards(board, 'Not started')).toEqual(['Mend the kiln'])
+    const stored = () => [...server.op.storage.resources.values()].map(each => each.body).find(body => body.includes('Mend the gate'))
+    await until(() => stored() !== undefined, 'the stored to-do')
   })
 
   it('moves a card to Done when it is dropped there, and back with its tick', async () => {

@@ -4,13 +4,12 @@ import SlideFrame from './SlideFrame.vue'
 import type { ShownMedia, TrackedMark } from './render'
 import type { Words } from './words'
 import { followed } from './follow'
-import { dropWords, nextItem, setWords, wordsAt } from './words'
+import { dropWords, listed, marked, nextItem, setWords, wordsAt } from './words'
 
 /**
  * The open slide, to type on (round v326, screen 5.2). The slide itself is drawn in a frame that runs no script, so the
  * words are typed in a field of this page that lies exactly over them, in the same letters; the frame keeps the room
- * for them. On a phone the letters of a slide are too small to type in, so there the field stands under the slide and
- * the slide shows the words as they come.
+ * for them. On a phone it is the same (round v336): the bar above the keyboard has the keys, and there is an Undo.
  */
 const props = defineProps<{
   css: string
@@ -36,11 +35,28 @@ const field = ref<HTMLTextAreaElement>()
 const open = ref<Words>()
 const value = ref('')
 const over = ref<Box>()
+/** The words themselves, for the frame that a phone draws around them. */
+const around = ref<Box>()
 const letters = ref<Record<string, string>>({})
+/** Safari on iPhone zooms in on a field with letters under 16 px. There it has letters of 16 px and is drawn smaller. */
+const LEAST = 16
+const shrunk = ref(1)
 /** What is under the pointer and can be typed on. */
 const near = ref<Box>()
 /** The deck as this field wrote it last. A deck that says something else was changed elsewhere. */
 let mine: string | undefined
+
+/** What the deck and the field held before each change on a phone, which has no keys for an undo of its own. */
+const past = ref<{ markdown: string, words: Words }[]>([])
+let typedAt = 0
+/** Words typed in one go are one step back. */
+function keep(apart = false) {
+  const words = open.value
+  if (props.phone !== true || words === undefined) return
+  const now = Date.now()
+  if (apart || past.value.length === 0 || now - typedAt > 800) past.value.push({ markdown: props.markdown, words })
+  typedAt = apart ? 0 : now
+}
 
 const HINTS = { heading: 'Title', item: 'A point', text: 'One line that explains it' } as const
 const hint = computed(() => open.value === undefined ? '' : HINTS[open.value.kind])
@@ -112,15 +128,19 @@ function place() {
   if (el === undefined || !view) return
   const own = ownWords(el)
   if (value.value.trim() === '') own.textContent = hint.value
-  if (props.phone !== true) own.style.visibility = 'hidden'
+  own.style.visibility = 'hidden'
   const { box, scale } = boxOf(el)
   const style = view.getComputedStyle(el)
   const left = (px(style.paddingLeft) + px(style.borderLeftWidth)) * scale
   const right = (px(style.paddingRight) + px(style.borderRightWidth)) * scale
   const top = (px(style.paddingTop) + px(style.borderTopWidth)) * scale
-  const height = own.getBoundingClientRect().height
-  over.value = { left: box.left + left, top: box.top + top, width: box.width - left - right, height }
-  const scaled = (length: string) => /^-?[\d.]+px$/.test(length) ? `${px(length) * scale}px` : length
+  const said = own.getBoundingClientRect()
+  over.value = { left: box.left + left, top: box.top + top, width: box.width - left - right, height: said.height }
+  around.value = { left: said.left, top: said.top, width: said.width, height: said.height }
+  const size = px(style.fontSize) * scale
+  const larger = props.phone === true && size > 0 && size < LEAST ? LEAST / size : 1
+  shrunk.value = 1 / larger
+  const scaled = (length: string) => /^-?[\d.]+px$/.test(length) ? `${px(length) * scale * larger}px` : length
   letters.value = {
     'font-family': style.fontFamily,
     'font-size': scaled(style.fontSize),
@@ -151,6 +171,8 @@ function drawn() {
 }
 
 async function start(words: Words, caret: number | 'all') {
+  // The deck was changed by something else since: the way back no longer fits it.
+  if (mine !== props.markdown) past.value = []
   open.value = words
   value.value = words.text
   mine = props.markdown
@@ -159,8 +181,7 @@ async function start(words: Words, caret: number | 'all') {
   await nextTick()
   const el = field.value
   if (el === undefined) return
-  // On a phone the field stands under the slide, and the page scrolls to show both.
-  el.focus({ preventScroll: props.phone !== true })
+  el.focus({ preventScroll: true })
   if (caret === 'all') el.select()
   else el.setSelectionRange(caret, caret)
   grow()
@@ -172,6 +193,12 @@ function write(markdown: string) {
 }
 
 function onInput() {
+  keep()
+  store()
+}
+
+/** Writes what is in the field into the deck. */
+function store() {
   grow()
   const words = open.value
   if (words === undefined) return
@@ -249,6 +276,7 @@ async function newPoint() {
     finish()
     return
   }
+  keep(true)
   const before = value.value.slice(0, el.selectionStart).trimEnd()
   const after = value.value.slice(el.selectionEnd).trimStart()
   // At the very start of a point the new one comes before it: the words move on and an empty point stays.
@@ -259,17 +287,49 @@ async function newPoint() {
   await start(next.words, 0)
 }
 
-function mark(sign: string) {
+function mark(sign: '**' | '*') {
   const el = field.value
   if (el === undefined) return
-  const [from, to] = [el.selectionStart, el.selectionEnd]
-  const words = value.value.slice(from, to)
-  const on = words.length > sign.length * 2 && words.startsWith(sign) && words.endsWith(sign)
-  const said = on ? words.slice(sign.length, -sign.length) : `${sign}${words}${sign}`
-  el.setRangeText(said, from, to, 'select')
-  if (words === '') el.setSelectionRange(from + sign.length, from + sign.length)
+  keep(true)
+  const next = marked(value.value, el.selectionStart, el.selectionEnd, sign)
+  // Put in by the field itself, so that its own undo knows of it.
+  el.setRangeText(next.text, 0, el.value.length)
+  el.setSelectionRange(next.from, next.to)
   value.value = el.value
-  onInput()
+  store()
+}
+
+/** Whether the words being typed are a point or can become one. */
+const listable = computed(() => open.value !== undefined && open.value.kind !== 'heading' && value.value.trim() !== '')
+
+/** Makes a point of the paragraph, or a paragraph of the point. */
+function list() {
+  const words = open.value
+  const next = words === undefined || !listable.value ? undefined : listed(props.markdown, words)
+  if (next === undefined) return
+  keep(true)
+  open.value = next.words
+  write(next.markdown)
+}
+
+/** Takes back the last change, and goes to the words it was made in. */
+async function undo() {
+  const last = past.value.pop()
+  if (last === undefined) return
+  typedAt = 0
+  const [was, now] = [last.words.text, value.value]
+  const here = last.words.from === open.value?.from
+  open.value = last.words
+  value.value = was
+  write(last.markdown)
+  await nextTick()
+  // The caret goes to where the two differ: after what they start with alike, before what they end with alike.
+  const least = here ? Math.min(was.length, now.length) : 0
+  let alike = 0
+  while (alike < least && was[alike] === now[alike]) alike++
+  let same = 0
+  while (same < least - alike && was.at(-1 - same) === now.at(-1 - same)) same++
+  await start(last.words, was.length - same)
 }
 
 async function key(event: KeyboardEvent) {
@@ -328,6 +388,7 @@ watch(() => [props.markdown, props.phone, props.label] as const, async ([now, ph
     if (phone !== wasPhone || label !== wasLabel) finish()
     return
   }
+  past.value = []
   const [before, after] = [(mine ?? '').split('\n'), now.split('\n')]
   const from = followed(before, after, words.from)
   const end = followed(before, after, words.to - 1)
@@ -341,17 +402,29 @@ watch(() => [props.markdown, props.phone, props.label] as const, async ([now, ph
   if (open.value !== undefined && blockOf(open.value) === undefined) leave()
 })
 
+// The way back is for the slide it was made on: on another one it would change words that the person does not see.
+watch(() => props.label, () => { past.value = [] }, { flush: 'sync' })
+
 let resized: ResizeObserver | undefined
 onMounted(() => {
   if (typeof ResizeObserver !== 'function') return
   resized = new ResizeObserver(place)
   if (root.value !== undefined) resized.observe(root.value)
 })
-onBeforeUnmount(() => resized?.disconnect())
+onBeforeUnmount(() => {
+  resized?.disconnect()
+  // A field that goes with its deck loses the focus, and must not write into the deck that is open by then.
+  leave()
+})
 
 const at = (box: Box) => ({ left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` })
 
-defineExpose({ type, finish })
+/** What is being typed on, for the bar above the keyboard. Nothing while no field is open. */
+const typing = computed(() => open.value === undefined ? undefined : { kind: open.value.kind, list: listable.value, undo: past.value.length > 0 })
+/** Where the words end on the screen. */
+const bottom = () => field.value?.getBoundingClientRect().bottom
+
+defineExpose({ type, finish, mark, list, undo, typing, bottom })
 </script>
 
 <template>
@@ -372,26 +445,21 @@ defineExpose({ type, finish })
         @pointerleave="near = undefined"
       />
       <span v-if="near" class="stage-near" :style="at(near)" />
-      <span v-if="open && over && phone" class="stage-near on" :style="at(over)" />
+      <span v-if="open && around && phone" class="stage-near on" :class="{ close: shrunk < 0.7 }" :style="at(around)" />
       <textarea
-        v-if="open && over && !phone"
+        v-if="open && over"
         ref="field"
         v-model="value"
         class="stage-field"
+        :class="{ framed: !phone }"
         rows="1"
-        :style="{ ...letters, left: `${over.left}px`, top: `${over.top}px`, width: `${over.width + 2}px` }"
+        :style="{ ...letters, left: `${over.left}px`, top: `${over.top}px`, width: `${(over.width + 2) / shrunk}px`, transform: shrunk === 1 ? undefined : `scale(${shrunk})` }"
         :aria-label="hint"
         :placeholder="hint"
         @input="onInput"
         @keydown="key"
         @blur="finish"
       />
-    </div>
-    <div v-if="open && phone" class="stage-under">
-      <textarea ref="field" v-model="value" rows="1" :aria-label="hint" :placeholder="hint" @input="onInput" @keydown="key" @blur="finish" />
-      <button type="button" @mousedown.prevent @click="finish">
-        Done
-      </button>
     </div>
   </div>
 </template>
@@ -431,9 +499,15 @@ defineExpose({ type, finish })
 }
 
 .stage-near.on {
-  outline: 2px solid var(--f2-agent);
-  outline-offset: 3px;
+  outline: 1.5px solid var(--f2-agent);
+  outline-offset: 6px;
   background: none;
+}
+
+/* Small words stand close to the sign of their point and to the next line. */
+.stage-near.on.close {
+  border-radius: 3px;
+  outline-offset: 2px;
 }
 
 .stage-field {
@@ -444,50 +518,19 @@ defineExpose({ type, finish })
   overflow: hidden;
   border: 0;
   border-radius: 3px;
-  outline: 2px solid var(--f2-agent);
-  outline-offset: 5px;
+  outline: 0;
   background: none;
   resize: none;
+  transform-origin: 0 0;
+}
+
+.stage-field.framed {
+  outline: 2px solid var(--f2-agent);
+  outline-offset: 5px;
 }
 
 .stage-field::placeholder {
   color: inherit;
   opacity: 0.4;
-}
-
-.stage-under {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 5px 5px 5px 13px;
-  border-radius: 12px;
-  background: var(--f2-bg);
-  box-shadow: 0 0 0 1.6px var(--f2-agent);
-}
-
-.stage-under textarea {
-  flex: 1;
-  min-width: 0;
-  max-height: 30dvh;
-  margin: 0;
-  padding: 7px 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--f2-text);
-  font: 400 16px/22px var(--f2-ui);
-  resize: none;
-}
-
-.stage-under button {
-  flex: none;
-  height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 9px;
-  background: var(--f2-solid);
-  color: var(--f2-bg);
-  font: 600 14px/20px var(--f2-ui);
 }
 </style>

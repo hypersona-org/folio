@@ -228,6 +228,104 @@ export function turnInto(state: EditorState, pos: number, kind: TurnKind): Trans
   return tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(start + 1, tr.doc.content.size)))).scrollIntoView()
 }
 
+/** The words of a block, line by line, with where each line starts: a block of code has several, and so has a broken line. */
+function linesIn(block: Node): { start: number, size: number }[] {
+  let start = 0
+  return block.textBetween(0, block.content.size, undefined, leaf => leaf.type.name === 'hardbreak' ? '\n' : ' ').split('\n').map(({ length: size }) => {
+    const line = { start, size }
+    start += size + 1
+    return line
+  })
+}
+
+/** The line of a place in the page, as the how-manieth line with words it is, and how far in it the place is. */
+function lineOf(doc: Node, pos: number): { line: number, into: number } | undefined {
+  let before = 0
+  let found: { line: number, into: number } | undefined
+  doc.descendants((node, at) => {
+    if (!node.isTextblock) return found === undefined
+    const lines = linesIn(node)
+    if (pos > at && pos < at + node.nodeSize) {
+      const line = lines.filter(each => each.start <= pos - at - 1).length - 1
+      found = { line: before + line, into: pos - at - 1 - lines[line]!.start }
+    }
+    before += lines.length
+    return false
+  })
+  return found
+}
+
+function placeOf(doc: Node, { line, into }: { line: number, into: number }): number | undefined {
+  let before = 0
+  let found: number | undefined
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return found === undefined
+    const lines = linesIn(node)
+    const here = lines[line - before]
+    if (here !== undefined) found = pos + 1 + here.start + Math.min(into, here.size)
+    before += lines.length
+    return false
+  })
+  return found
+}
+
+/**
+ * Every block the selection is in as another kind, in one change, with the caret or the selection where it was: for the
+ * keys above the keyboard of a phone, which a person presses while typing.
+ */
+export function turnTyped(state: EditorState, kind: TurnKind): Transaction | undefined {
+  const { doc, selection } = state
+  const places = new Set<number>()
+  doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+    if (!node.isTextblock) return true
+    const at = blockAt(state.apply(state.tr.setSelection(TextSelection.create(doc, pos + 1))))
+    if (at !== undefined) places.add(at)
+    return false
+  })
+  const tr = state.tr
+  let now = state
+  // From the last to the first: what changes under a block leaves its place as it was.
+  for (const pos of [...places].sort((a, b) => b - a)) {
+    const one = turnInto(now, pos, kind)
+    if (one === undefined) continue
+    for (const step of one.steps) tr.step(step)
+    now = now.apply(one)
+  }
+  if (!tr.docChanged) return undefined
+  tr.setMeta(keepOpen, { all: openToggles(now) })
+  const back = (pos: number) => {
+    const line = lineOf(doc, pos)
+    return line === undefined ? undefined : placeOf(tr.doc, line)
+  }
+  const anchor = back(selection.anchor)
+  const head = back(selection.head)
+  if (anchor !== undefined && head !== undefined) tr.setSelection(TextSelection.create(tr.doc, anchor, head))
+  else tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(selection.from, tr.doc.content.size))))
+  return tr.scrollIntoView()
+}
+
+/**
+ * An empty line for a new block: under the line the caret is in, or under the whole list, table or toggle it is a part
+ * of. Undefined when the caret already is on an empty line.
+ */
+export function lineUnder(state: EditorState): Transaction | undefined {
+  const { $from } = state.selection
+  const inTable = Array.from({ length: $from.depth }, (_, d) => $from.node(d)).some(node => node.type.name === 'table')
+  if ($from.parent.type.name === 'paragraph' && $from.parent.content.size === 0 && !inTable) return undefined
+  let depth = $from.depth
+  for (let d = 1; d <= $from.depth; d++) {
+    const node = $from.node(d)
+    const named = node.type.name === 'toggle' && $from.node(d + 1)?.type.name === 'toggle_title'
+    if (isList(node) || node.type.name === 'table' || named) {
+      depth = d
+      break
+    }
+  }
+  const pos = depth === 0 ? state.selection.to : $from.after(depth)
+  const tr = state.tr.insert(pos, state.schema.nodes.paragraph!.create())
+  return tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 1))).scrollIntoView()
+}
+
 export function act(state: EditorState, pos: number, action: BlockAction): Transaction | undefined {
   if (action === 'copy') return duplicate(state, pos)
   if (action === 'delete') return remove(state, pos)

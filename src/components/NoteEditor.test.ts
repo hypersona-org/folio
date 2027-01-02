@@ -130,4 +130,12 @@ describe('the note of a to-do', () => {
     await wrapper.setProps({ disabled: false })
     expect(wrapper.get('.note-body').attributes('contenteditable')).toBe('true')
   })
+
+  it('says when words are chosen, and when they no longer are', async () => {
+    const { wrapper, view } = await opened('For the pesto. Two big bunches')
+    select(view, 'pesto')
+    select(view, 'bunches')
+    view.dispatch(view.state.tr.insertText('leaves'))
+    expect(wrapper.emitted('chosen')).toEqual([[true], [false]])
+  })
 })

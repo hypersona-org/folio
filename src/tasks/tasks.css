@@ -1004,6 +1004,15 @@
     font-size: 16px;
   }
 
+  /* While it is typed in, the bar above the keyboard shows the day and the return key adds it (round v336, screen 7). */
+  .folio .add-bar:focus-within {
+    box-shadow: none;
+  }
+
+  .folio .add-bar:has(.typing-bar) :is(.add-day, .add-button) {
+    display: none;
+  }
+
   .folio .add-bar .add-day {
     order: 1;
     margin: 0 60px 11px 30px;

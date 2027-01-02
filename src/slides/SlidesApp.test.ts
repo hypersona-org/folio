@@ -843,30 +843,126 @@ describe('Folio Slides', () => {
       expect(app.find('.suggest-chip').exists()).toBe(false)
     })
 
-    it('puts the row of Markdown keys at the bottom of the visible area, above the keyboard, also when innerHeight shrinks with it', async () => {
+    /** A key of the bar above the keyboard. */
+    const barKey = (app: VueWrapper, name: string) => app.find(`.typing-pill button[aria-label="${name}"]`)
+    const textOf = (app: VueWrapper) => app.findComponent({ name: 'MarkdownEditor' }).props('modelValue') as string
+    async function openText(fake = new SlidesFake()) {
       onPhone()
-      // As iOS Safari reports it with the keyboard open: innerHeight and the visual viewport are both 400 high, and the
-      // page is scrolled 120 down inside the layout viewport.
-      const viewport = Object.assign(new EventTarget(), { height: 400, offsetTop: 120, width: 390 })
-      vi.stubGlobal('visualViewport', viewport)
-      vi.stubGlobal('innerHeight', 400)
-      const fake = new SlidesFake()
       fake.agentWrites(fake.root, AGENT_DECK)
       const app = await open(fake)
       await showView(app, 'Markdown')
       app.findComponent({ name: 'MarkdownEditor' }).vm.$emit('focus', true)
       await settle()
-      const bar = app.find('.keys-bar')
-      expect(bar.exists()).toBe(true)
-      Object.defineProperty(bar.element, 'offsetHeight', { configurable: true, value: 48 })
-      viewport.dispatchEvent(new Event('resize'))
+      return app
+    }
+
+    it('keeps the slide in sight of a deck as text, with one bar and Done while typing (round v336)', async () => {
+      const app = await openText()
+      expect(app.find('.preview-strip').text()).toContain('Slide 1 of 2')
+      expect(app.find('.preview-strip .preview-slide').exists()).toBe(true)
+      expect(app.find('.desk-bar').exists()).toBe(false)
+      expect(app.find('.slides-phone-back').exists()).toBe(false)
+      expect(app.findAll('.typing-pill button').map(each => each.attributes('aria-label'))).toEqual(['New slide', 'Bold', 'List', 'Picture', 'Speaker note', 'Undo'])
+      await app.find('.slides-phone-done').trigger('click')
+      app.findComponent({ name: 'MarkdownEditor' }).vm.$emit('focus', false)
       await settle()
-      expect((bar.element as HTMLElement).style.top).toBe('472px')
-      viewport.height = 844
-      viewport.offsetTop = 0
-      viewport.dispatchEvent(new Event('resize'))
+      expect(app.find('.typing-pill').exists()).toBe(false)
+      expect(app.find('.desk-bar').exists()).toBe(true)
+    })
+
+    it('writes Markdown with the keys of the bar, and takes it back', async () => {
+      // The test DOM tells of a new selection in the middle of an update, which a focused CodeMirror refuses.
+      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => undefined)
+      const app = await openText()
+      const was = textOf(app)
+      expect(barKey(app, 'Undo').attributes('aria-disabled')).toBe('true')
+      await barKey(app, 'List').trigger('click')
       await settle()
-      expect((bar.element as HTMLElement).style.top).toBe('796px')
+      expect(textOf(app)).toBe(`- ${was}`)
+      expect(barKey(app, 'Undo').attributes('aria-disabled')).toBe('false')
+      await barKey(app, 'List').trigger('click')
+      await settle()
+      expect(textOf(app)).toBe(was)
+      await barKey(app, 'Undo').trigger('click')
+      await barKey(app, 'Undo').trigger('click')
+      await settle()
+      expect(textOf(app)).toBe(was)
+      await barKey(app, 'Bold').trigger('click')
+      await barKey(app, 'Speaker note').trigger('click')
+      await barKey(app, 'New slide').trigger('click')
+      await settle()
+      expect(textOf(app)).toMatch(/^\*\*\*\*---\n<!-- {2}-->\n\n---\n\n## \n/)
+      await barKey(app, 'Picture').trigger('click')
+      await settle()
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    })
+
+    it('never brings the words of one deck into another with Undo, in the deck as text', async () => {
+      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => undefined)
+      const fake = new SlidesFake()
+      const app = await openText(fake)
+      await barKey(app, 'List').trigger('click')
+      await settle()
+      expect(barKey(app, 'Undo').attributes('aria-disabled')).toBe('false')
+      const other = fake.agentWrites(fake.root, '# Another deck\n')
+      await vm(app).refresh()
+      await settle()
+      await app.findAll('.folio-pages button').find(each => each.text().includes('Another deck'))!.trigger('click')
+      await settle()
+      expect(textOf(app)).toBe('# Another deck\n')
+      expect(app.find('.typing-pill').exists()).toBe(false)
+      const editor = app.findComponent({ name: 'MarkdownEditor' })
+      ;(editor.vm as unknown as { undo: () => void }).undo()
+      await settle()
+      expect(textOf(app)).toBe('# Another deck\n')
+      expect(fake.resources.get(other)!.body).toBe('# Another deck\n')
+    })
+
+    it('has the tools step aside while typing on a slide, and a new slide in one tap, which Undo takes away', async () => {
+      // The slide is drawn in the page itself: the test DOM has no document inside a frame.
+      const drawn = new Map<HTMLElement, string>()
+      vi.spyOn(SlideFrame.methods, 'box').mockReturnValue({ left: 0, top: 0 } as never)
+      vi.spyOn(SlideFrame.methods, 'doc').mockImplementation(function (this: { $el: HTMLElement, slide: string }) {
+        if (drawn.get(this.$el) !== this.slide) this.$el.innerHTML = this.slide
+        drawn.set(this.$el, this.slide)
+        return { querySelectorAll: (selector: string) => this.$el.querySelectorAll(selector) } as never
+      } as never)
+      onPhone()
+      const fake = new SlidesFake()
+      const iri = fake.agentWrites(fake.root, AGENT_DECK)
+      const app = await open(fake)
+      await app.find('.stage-press').trigger('click')
+      await settle()
+      const field = () => app.find<HTMLTextAreaElement>('.stage-field')
+      expect(field().element.value).toBe('Allotment season 2027')
+      expect(app.find('.desk-bar').exists()).toBe(false)
+      expect(app.find('.rail.strip').exists()).toBe(false)
+      expect(app.findAll('.typing-pill button').map(each => each.attributes('aria-label'))).toEqual(['New slide', 'Bold', 'Italic', 'List', 'Undo'])
+      expect(barKey(app, 'List').attributes('aria-disabled')).toBe('true')
+
+      await barKey(app, 'New slide').trigger('click')
+      await settle()
+      expect(field().element.value).toBe('New slide')
+      await field().setValue('What is ready')
+      await barKey(app, 'Italic').trigger('click')
+      await vm(app).settle()
+      await settle()
+      expect(fake.resources.get(iri)!.body).toContain('# Allotment season 2027\n\n---\n\n## What is *ready*\n')
+      for (const left of ['What is ready', 'New slide', 'Allotment season 2027']) {
+        expect(barKey(app, 'Undo').attributes('aria-disabled')).toBe('false')
+        await barKey(app, 'Undo').trigger('click')
+        await settle()
+        expect(field().element.value).toBe(left)
+      }
+      expect(barKey(app, 'Undo').attributes('aria-disabled')).toBe('true')
+      await barKey(app, 'Bold').trigger('click')
+      await barKey(app, 'List').trigger('click')
+      await app.find('.slides-phone-done').trigger('click')
+      await vm(app).settle()
+      await settle()
+      expect(fake.resources.get(iri)!.body).toBe(AGENT_DECK.replace('# Allotment season 2027', '# **Allotment season 2027**'))
+      expect(app.find('.typing-pill').exists()).toBe(false)
+      expect(titles(app)).toHaveLength(2)
     })
 
     it('adds a slide after the one shown from the end of the strip', async () => {
