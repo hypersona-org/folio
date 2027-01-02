@@ -2,7 +2,7 @@
 
 The short terms, privacy notice and list of providers of Folio (Tasks, Docs and Slides) and Chronicle. One set covers both. Each app shows them at `/legal/<file name without .md>` on its own address, in its own look: Folio's on the three Folio apps, Chronicle's on Chronicle.
 
-**All three are published. The terms and the list of providers are at version 1.0 of 4 December 2026, the privacy notice at version 1.1 of 22 December 2026, which adds Memories.**
+**All three are published. The terms and the list of providers are at version 1.0 of 4 December 2026, the privacy notice at version 1.2 of 2 January 2027, which adds sharing (version 1.1 of 22 December 2026 added Memories).**
 
 | File | Document | Page |
 | --- | --- | --- |
