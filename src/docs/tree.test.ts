@@ -55,6 +55,7 @@ describe('pages in pages, in Docs', () => {
     wrapper = undefined
     window.localStorage.clear()
     vi.useRealTimers()
+    vi.unstubAllGlobals()
   })
 
   async function settle() {
@@ -114,6 +115,22 @@ describe('pages in pages, in Docs', () => {
     await wrapper!.get('.folio-crumb-open').trigger('click')
     await settle()
     expect(wrapper!.get('.page-title').text()).toBe('Garden plan for spring')
+  })
+
+  it('goes back up from the bar on a phone: to the page it is in, and from there to the list', async () => {
+    const media = globalThis.matchMedia
+    vi.stubGlobal('matchMedia', (query: string) => query === '(max-width: 899px)' ? Object.assign(new EventTarget(), { matches: true, media: query }) : media(query))
+    await start()
+    await wrapper!.findAll('.inside-pages button')[1]!.trigger('click')
+    await settle()
+    const back = () => wrapper!.get('.docs-phone-back')
+    expect(back().text()).toBe('Garden plan for spring')
+    await back().trigger('click')
+    await settle()
+    expect(wrapper!.get('.page-title').text()).toBe('Garden plan for spring')
+    expect(back().text()).toBe('Garden')
+    await back().trigger('click')
+    expect(wrapper!.get('.folio').classes()).toContain('phone-side')
   })
 
   it('folds them away on this device, and shows the open page all the same', async () => {

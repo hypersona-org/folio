@@ -359,7 +359,13 @@ const phonePane = ref<'side' | 'main'>('side')
 const narrowShell = useMediaQuery('(max-width: 899px)')
 /** The Share sheet of a page on a phone, opened from the More menu (round v235, 1253:324). */
 const phoneShare = useTemplateRef<{ openSheet: () => void }>('phoneShare')
-const backLabel = computed(() => (page.value === undefined ? undefined : folderOf(page.value)?.title) ?? 'Pages')
+const parent = computed(() => page.value === undefined ? undefined : tree.value.above(page.value))
+const backLabel = computed(() => parent.value?.title ?? (page.value === undefined ? undefined : folderOf(page.value)?.title) ?? 'Pages')
+/** On a phone, where the trail does not show: back to the page this one is in, or else to the list. */
+function goBack() {
+  if (parent.value === undefined) phonePane.value = 'side'
+  else open(parent.value)
+}
 /** The page menu shows in the shell's top bar or in the phone bar: one template for both places. */
 const [DefineMore, UseMore] = createReusableTemplate()
 
@@ -1582,7 +1588,7 @@ watch(() => state.suggestions, (list) => {
     <div class="docs">
       <ShareButton v-if="narrowShell" ref="phoneShare" sheet-only :title="page?.title ?? 'this page'" what="the page" :thing="page?.resource === undefined ? undefined : { item: page.resource }" />
       <header v-if="narrowShell" class="docs-phone-bar">
-        <Button type="button" variant="ghost" size="sm" class="docs-phone-back" @click="phonePane = 'side'">
+        <Button type="button" variant="ghost" size="sm" class="docs-phone-back" @click="goBack">
           <Icon name="back" /><span class="truncate">{{ backLabel }}</span>
         </Button>
         <p class="save-state" role="status">
