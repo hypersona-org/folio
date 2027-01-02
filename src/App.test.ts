@@ -2379,7 +2379,7 @@ describe('The suite', () => {
   /** Opens every part once and answers the name of each copy they look for on this device. */
   async function everyPart(): Promise<string[]> {
     const looked = vi.spyOn(server.device, 'get')
-    for (const part of ['home', 'tasks', 'docs', 'slides', 'memories']) {
+    for (const part of ['home', 'tasks', 'docs', 'slides', 'memories', 'shared']) {
       app?.unmount()
       app = undefined
       address(`${ORIGIN}/${part === 'home' ? '' : part}`)
@@ -2417,7 +2417,7 @@ describe('The suite', () => {
     return page
   }
 
-  it.each(['tasks', 'docs', 'slides', 'memories'])('leaves nothing of any part on this device after a disconnect in %s', async (part) => {
+  it.each(['tasks', 'docs', 'slides', 'memories', 'shared'])('leaves nothing of any part on this device after a disconnect in %s', async (part) => {
     server.config = { issuer: BASE, parts: PARTS }
     await connected()
     const names = await everyPart()
