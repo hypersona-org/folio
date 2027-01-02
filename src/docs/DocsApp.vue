@@ -18,7 +18,7 @@ import PeoplePicker from './PeoplePicker.vue'
 import AtMenu from './AtMenu.vue'
 import type { MenuKey } from './linemenu'
 import type { AtChoice } from './pagelinks'
-import { addressIn, atChoices, linkTo, linkable } from './pagelinks'
+import { addressIn, atChoices, linkTo, linkable, namedIn, ofSomeoneElse } from './pagelinks'
 import LinkDialog from './LinkDialog.vue'
 import ReviewBar from './ReviewBar.vue'
 import FormatBar from './FormatBar.vue'
@@ -45,6 +45,7 @@ import type { StoredDetails } from '@/suite/stored'
 import type { Finder } from '@/suite/switcher'
 import { DO, MOST, addressOf, matches, recents } from '@/suite/switcher'
 import Icon from '@/components/Icon.vue'
+import { PATHS } from '@/suite/parts'
 import { partHref, useSuite } from '@/suite/suite'
 import { held as heldLocks, hold } from '@/suite/tabs'
 import type { LibraryOptions, Opened, Person } from './library'
@@ -1410,9 +1411,17 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   closeMenus()
   popover.value = undefined
 })
-// Back and Forward, after a link to another page was followed.
+/** A link to a page of someone else opens where Folio shows what others share, which also says when it is not shared any more. */
+function sentOn(wanted: string): boolean {
+  if (!ofSomeoneElse(wanted, props.client.base, props.persona.id)) return false
+  window.location.replace(`${PATHS.shared}#${encodeURIComponent(wanted)}`)
+  return true
+}
+// Back and Forward after a link to another page was followed, and an address pasted in this tab.
 useEventListener(window, 'popstate', () => {
-  const to = pageLeft(decodeURIComponent(window.location.hash.slice(1)))
+  const wanted = namedIn(window.location.hash)
+  if (sentOn(wanted)) return
+  const to = pageLeft(wanted)
   if (to !== undefined && to.key !== page.value?.key) open(to)
   // That page is gone: the address goes on naming the one that shows.
   else if (page.value !== undefined) named(page.value)
@@ -1430,6 +1439,8 @@ onMounted(async () => {
   narrow = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : undefined
   follow()
   narrow?.addEventListener('change', follow)
+  const wanted = namedIn(window.location.hash)
+  if (sentOn(wanted)) return
   // Home and the other parts send the person here for a new page, with its title when it was typed in Find.
   const asked = newPageIn(window.location.hash)
   if (asked !== undefined) {
@@ -1441,7 +1452,6 @@ onMounted(async () => {
     await opening
     void dropGone().catch(() => undefined)
     bringing = setTimeout(() => void library.putBack(left, p => p.key === page.value?.key || putBack.has(p.key)).catch(() => undefined), DEVICE_TIME)
-    const wanted = decodeURIComponent(window.location.hash.slice(1))
     const linked = pageLeft(wanted)
     const first = linked ?? loose.value[0] ?? state.pages[0]
     // What the person opened while the pages were read stays: a new page, or a page of the list.

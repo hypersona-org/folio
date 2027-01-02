@@ -701,8 +701,10 @@ const tracking = $prose(() => new Plugin<Tracked[]>({
         }
         const link = (event.target as HTMLElement | null)?.closest('a[href]')
         const linked = link == null ? undefined : pageIn(link.getAttribute('href')!)
-        if (linked !== undefined && v.state.selection.empty) {
-          emit('openPage', linked.id, event.metaKey || event.ctrlKey)
+        // A press with Ctrl or Cmd chose the whole paragraph before the click came, which asks for a new tab all the same.
+        const aside = event.metaKey || event.ctrlKey
+        if (linked !== undefined && (aside || v.state.selection.empty)) {
+          emit('openPage', linked.id, aside)
           event.preventDefault()
           return true
         }
@@ -825,7 +827,10 @@ const inControls = () => document.activeElement?.closest('.format-bar, .slash-me
 
 /** Where the `@` stands that the person is typing after, until the caret leaves those words or they close the list. */
 const atKey = new PluginKey<number | undefined>('folio-at')
-/** An `@` is on its way into the page: an `@` that was there before opens nothing when the caret comes by. */
+/**
+ * An `@` is on its way into the page: an `@` that was there before opens nothing when the caret comes by. Nor does one where
+ * no link can be: in code and in the name of a toggle.
+ */
 let atComes = false
 const mentioning = $prose(() => new Plugin<number | undefined>({
   key: atKey,
@@ -837,7 +842,7 @@ const mentioning = $prose(() => new Plugin<number | undefined>({
       const typed = atComes && tr.docChanged ? $from.pos - 1 : undefined
       if (typed !== undefined) atComes = false
       const start = typed ?? (old === undefined ? undefined : tr.mapping.map(old))
-      if (start === undefined || !empty || start < $from.start() || start >= $from.pos || $from.parent.type.spec.code === true) return undefined
+      if (start === undefined || !empty || start < $from.start() || start >= $from.pos || !$from.parent.type.allowsMarkType(state.schema.marks.link!)) return undefined
       // The words from the start of the line, and nothing but words: a picture or a break in between ends it.
       const line = $from.parent.textBetween(0, $from.parentOffset, '\n', '\n')
       return $from.parentOffset === line.length && atQuery(line) !== undefined && line.lastIndexOf('@') === start - $from.start() ? start : undefined
@@ -1388,7 +1393,7 @@ function syncTodos(typed: () => TypedOn): boolean {
     // A space at the end is one the person just typed, and no part of a name.
     const says = line.text.trim()
     const name = oneLine(todo.name)
-    if (says !== '' && name !== '' && says !== name && !isTyped('names', iri)) tr = rename(tr, at + 2 + line.start, line, name, iri)
+    if (says !== '' && name !== '' && says !== name && !isTyped('names', iri)) tr = rename(tr, at + 2, node, name, iri)
   }
   if (!tr.docChanged) return false
   quietly(v, tr)
@@ -1398,23 +1403,73 @@ function syncTodos(typed: () => TypedOn): boolean {
 /** A name as a to-do line can hold it: another app may have put line ends in it. */
 const oneLine = (name: string) => name.trim().split(/[\r\n]+/).map(part => part.trim()).join(' ')
 
-/** Puts a new name in a to-do line that starts at `from`. Only what differs is written, so bold and code around it stay. */
-function rename(tr: import('@milkdown/kit/prose/state').Transaction, from: number, line: FirstLine, name: string, iri: string) {
-  const { schema } = tr.doc.type
+/**
+ * Puts a new name in the to-do line whose words start at `from`. A link to a page stays where the new name still says that
+ * page's title, and only there. Around it only what differs is written, so bold and code stay.
+ */
+function rename(tr: import('@milkdown/kit/prose/state').Transaction, from: number, item: Node, name: string, iri: string) {
+  const line = firstLine(item)
+  const first = from + line.start
+  // A picture in the line has a size and no words: then the places do not match, and all of it is written.
+  if (line.text.length !== line.size) return reword(tr, first, first + line.size, '', name, iri)
+  const parts: { at: number, end: number, name: string }[] = []
+  let at = 0
+  let said = 0
+  for (const link of pagesIn(item)) {
+    const place = placeOf(line.text.slice(link.from, link.to), name, said)
+    if (place === undefined) continue
+    parts.push({ at, end: link.from, name: name.slice(said, place) })
+    at = link.to
+    said = place + link.to - link.from
+  }
+  parts.push({ at, end: line.size, name: name.slice(said) })
+  // From the last one back, so the places before it hold.
+  for (const part of parts.reverse()) tr = reword(tr, first + part.at, first + part.end, line.text.slice(part.at, part.end), part.name, iri)
+  return tr
+}
+
+/** The links to pages in a line, by where they start and end in its words. */
+function pagesIn(item: Node): { from: number, to: number }[] {
+  const { start, size } = firstLine(item)
+  const found: { from: number, to: number, href: string }[] = []
+  item.firstChild?.forEach((child, offset) => {
+    const href = linkOf(child)
+    const from = offset - start
+    if (href === undefined || from < 0 || from >= size || !isPage(href)) return
+    const before = found.at(-1)
+    // A title that is bold in part is one link.
+    if (before !== undefined && before.to === from && before.href === href) before.to += child.nodeSize
+    else found.push({ from, to: from + child.nodeSize, href })
+  })
+  return found
+}
+
+/** Where a name says these words, from a place on: as words of their own and not inside another one. */
+function placeOf(words: string, name: string, from: number): number | undefined {
+  for (let at = name.indexOf(words, from); at >= 0; at = name.indexOf(words, at + 1)) {
+    if (!/[\p{L}\p{N}]$/u.test(name.slice(0, at)) && !/^[\p{L}\p{N}]/u.test(name.slice(at + words.length))) return at
+  }
+  return undefined
+}
+
+/** Writes `name` in place of `text`, as words of the to-do: only what differs is written. */
+function reword(tr: import('@milkdown/kit/prose/state').Transaction, from: number, to: number, text: string, name: string, iri: string) {
+  const link = tr.doc.type.schema.marks.link!.create({ href: iri })
   let start = 0
   let end = 0
-  // A picture in the line has a size and no words: then the places do not match, and all of it is written.
-  if (line.text.length === line.size) {
-    const most = Math.min(line.size, name.length)
-    while (start < most && line.text[start] === name[start]) start++
-    while (end < most - start && line.text.at(-1 - end) === name.at(-1 - end)) end++
-    // Never between the two halves of an emoji.
-    if (/[\uD800-\uDBFF]/.test(name[start - 1] ?? '')) start--
-    if (end > 0 && /[\uDC00-\uDFFF]/.test(name.at(-end)!)) end--
-  }
+  const most = Math.min(text.length, name.length)
+  while (start < most && text[start] === name[start]) start++
+  while (end < most - start && text.at(-1 - end) === name.at(-1 - end)) end++
+  // Never between the two halves of an emoji.
+  if (/[\uD800-\uDBFF]/.test(name[start - 1] ?? '')) start--
+  if (end > 0 && /[\uDC00-\uDFFF]/.test(name.at(-end)!)) end--
+  // The link to a page that the new name does not say goes, also from the words that stay: they are all the to-do's now.
+  let linked = false
+  tr.doc.nodesBetween(from, to, node => void (linked ||= ![undefined, iri].includes(linkOf(node))))
+  if (linked) tr = tr.removeMark(from, to, link.type).addMark(from, to, link)
   const words = name.slice(start, name.length - end)
-  const to = from + line.size - end
-  return words === '' ? tr.delete(from + start, to) : tr.replaceWith(from + start, to, schema.text(words, [schema.marks.link!.create({ href: iri })]))
+  if (words !== '') return tr.replaceWith(from + start, to - end, tr.doc.type.schema.text(words, [link]))
+  return from + start === to - end ? tr : tr.delete(from + start, to - end)
 }
 
 /** What the lines of to-dos say, per to-do, without the marks of bold or code. */

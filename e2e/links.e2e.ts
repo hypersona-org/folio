@@ -51,6 +51,18 @@ test('a page is linked with @, opens with a click, and Back comes back', async (
   await expect(title(page)).toHaveText('Paint and colours')
 })
 
+test('Ctrl, or Cmd on a Mac, opens a linked page in a new tab and leaves this one as it is', async ({ page, context }) => {
+  await page.setViewportSize(WIDE)
+  await openPlan(page, 'links')
+  await atEnd(page)
+  await page.keyboard.type(' @pain')
+  await page.keyboard.press('Enter')
+  const opened = context.waitForEvent('page')
+  await chip(page, 'Paint and colours').click({ modifiers: ['ControlOrMeta'] })
+  expect((await opened).url()).toMatch(/#http[^#]+%2Fr%2F\d+$/)
+  await expect(title(page)).toHaveText('Garden plan for spring')
+})
+
 test('Esc leaves the letters, people are still found, and Link to a page is in the / menu', async ({ page }) => {
   test.setTimeout(60_000)
   await page.setViewportSize(WIDE)

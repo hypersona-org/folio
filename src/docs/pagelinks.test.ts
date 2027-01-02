@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import AtMenu from './AtMenu.vue'
 import PageMenu from './PageMenu.vue'
-import { addressIn, atChoices, atQuery, linkTo, linkable } from './pagelinks'
+import { addressIn, atChoices, atQuery, linkTo, linkable, namedIn, ofSomeoneElse } from './pagelinks'
 import type { PageLink } from './pagelinks'
 import type { Page } from './pages'
 
@@ -90,4 +90,13 @@ describe('the menu of a page', () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
     wrapper.unmount()
   })
+})
+
+it('tells an address of someone else from the person’s own, and reads none from what is no valid text', () => {
+  const base = 'https://hypersona.example'
+  expect(ofSomeoneElse(`${base}/p/other/r/1`, base, 'me')).toBe(true)
+  expect(ofSomeoneElse(`${base}/p/me-too/r/1`, base, 'me')).toBe(true)
+  for (const own of [`${base}/p/me/r/1`, 'https://else.example/p/other/r/1', 'new', '']) expect(ofSomeoneElse(own, base, 'me')).toBe(false)
+  expect(namedIn('#a%2Fb')).toBe('a/b')
+  expect(namedIn('#%E0%A4%A')).toBe('')
 })

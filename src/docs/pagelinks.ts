@@ -53,7 +53,10 @@ export function linkable(pages: readonly Page[], folders: readonly Folder[]): Pa
   })
 }
 
-/** The address of a page in Folio, which Copy link gives: whoever may open the page reads it there. */
+/**
+ * The address of a page in Folio, which Copy link gives. The person's own pages open in Docs; for someone the page is shared
+ * with, Docs sends it on to the part that shows what others share (`ofSomeoneElse`).
+ */
 export const linkTo = (docs: string, resource: string) => `${docs}#${encodeURIComponent(resource)}`
 
 /** The address in Hypersona that a link names: the link itself, or the page a link into Folio opens. */
@@ -64,5 +67,19 @@ export function addressIn(href: string, docs: string | undefined): string {
   }
   catch {
     return href
+  }
+}
+
+/** True for an address in the storage of another persona than this one: a page there is not among the person's own. */
+export const ofSomeoneElse = (address: string, base: string, persona: string): boolean =>
+  address.startsWith(`${base}/p/`) && !address.startsWith(`${base}/p/${persona}/`)
+
+/** What the address of the tab names after its `#`: nothing when that is no valid text. */
+export function namedIn(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1))
+  }
+  catch {
+    return ''
   }
 }
