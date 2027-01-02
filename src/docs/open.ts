@@ -15,11 +15,15 @@ import { EARLIER_TODOS, HOME, TASKS_HOME } from './vocab'
 /**
  * The person's pages and their folders. A page whose text changed here and elsewhere stays a clash for Docs to merge;
  * `bases` keeps what both sides started from until then. The notes with last words go once those are stored (`left.ts`).
+ * A page names the page it is in by the key that one has on this device, which `references` turns into its address when
+ * the page is stored: both can be made without a connection. The SDK does so for files too, though its types leave it out
+ * (`tree.test.ts` holds it).
  */
 export function openPages(client: Client, bases: ClashBases, options: Partial<SyncOptions<unknown>> = {}, clashed?: (key: string, base: string) => void, left = leftWords(client.persona)): Synced<Body> {
   const pages = openFileSync(client, documentKind, {
     container: HOME,
     folders: true,
+    references: ['page'],
     ...options,
     onConflict: ({ key, property, base, mine }) => {
       if (property !== 'body') return undefined

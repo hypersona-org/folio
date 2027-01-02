@@ -84,6 +84,37 @@ describe('HeldDeletes', () => {
     expect(noted()).toBeNull()
   })
 
+  it('leaves what went along when it no longer stands in the deleted thing, now and on the next visit', async () => {
+    const out = new Set<string>()
+    const here = (...stored: string[]) => {
+      const made = part(...stored)
+      made.holder.goesWith = (name, deleted) => deleted === 'plan' && !out.has(name)
+      return made
+    }
+    const one = here('plan', 'beds', 'seeds')
+    one.held.hold('plan', 'beds', 'seeds')
+    out.add('beds')
+    expect(one.held.commit()).toEqual(['plan', 'seeds'])
+    expect(one.shown()).toEqual(['beds'])
+    vi.advanceTimersByTime(2000)
+    expect(noted()).toBeNull()
+    expect(one.held.commit()).toEqual([])
+
+    out.clear()
+    const closed = here('plan', 'beds', 'seeds').held
+    closed.hold('plan', 'beds', 'seeds')
+    expect(closed.due).toBe(Date.now() + UNDO_FOR + 2000)
+    vi.clearAllTimers()
+    out.add('seeds')
+    const next = here('plan', 'beds', 'seeds')
+    await next.held.resume(Promise.resolve())
+    expect(next.shown()).toEqual([])
+    vi.advanceTimersByTime(60_000)
+    expect(next.shown()).toEqual(['seeds'])
+    expect([...next.things]).toEqual(['seeds'])
+    expect(noted()).toBeNull()
+  })
+
   it('leaves a thing alone that another tab holds and brings back', async () => {
     const one = part('a')
     one.held.hold('a')

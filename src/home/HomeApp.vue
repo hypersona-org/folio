@@ -12,6 +12,7 @@ import type { LinkedTodo } from '@/docs/links'
 import { INBOX, dueTodos } from '@/docs/links'
 import PageList from '@/docs/PageList.vue'
 import type { Page } from '@/docs/pages'
+import { treeOf } from '@/docs/tree'
 import { pictureLoader } from '@/docs/pictures'
 import type { Config, Persona } from '@/session'
 import type { Things } from '@/suite/find'
@@ -117,14 +118,15 @@ const recentHere = recents('home')
 const recentPages = recents('docs')
 const lastOpenedFirst = <T>(things: readonly T[], address: (thing: T) => string) => recentHere.sort(things, address)
 const byLastOpened = (pages: readonly Page[]) => recentPages.sort(pages, page => page.key)
-const folderOf = (page: Page) => state.folders.find(folder => folder.container === page.folder)?.title
+const tree = computed(() => treeOf(state.pages))
+const whereOf = (page: Page) => tree.value.above(page)?.title ?? state.folders.find(folder => folder.container === page.folder)?.title ?? 'Page'
 const cards = computed<Card[]>(() => {
   // Pages opened before Home kept what was opened last come first, then the others by name.
   const pages = byLastOpened(state.pages).map(page => ({
     id: page.resource ?? page.key,
     title: page.title,
     href: pageLink(page),
-    where: folderOf(page) ?? 'Page',
+    where: whereOf(page),
     kind: 'page' as const,
     icon: page.details.icon,
     cover: page.details.cover,

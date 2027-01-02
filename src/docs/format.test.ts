@@ -103,7 +103,7 @@ describe('slash menu', () => {
   it('lists the blocks to write with in the words of round v326, then what comes from Hypersona', () => {
     wrapper = mount(SlashMenu, { props: { at, query: '' } })
     expect(wrapper.findAll('.format-label').map(l => l.text())).toEqual(['Write', 'From your Hypersona'])
-    expect(wrapper.findAll('.slash-name').map(n => n.text())).toEqual(['Heading', 'Small heading', 'List', 'Numbered list', 'Checklist', 'Callout', 'Toggle', 'Quote', 'Simple table', 'Code', 'Divider', 'Link to a page', 'Mention a person', 'Picture', 'Link to-dos'])
+    expect(wrapper.findAll('.slash-name').map(n => n.text())).toEqual(['Heading', 'Small heading', 'List', 'Numbered list', 'Checklist', 'Callout', 'Toggle', 'Quote', 'Simple table', 'Code', 'Divider', 'Page', 'Link to a page', 'Mention a person', 'Picture', 'Link to-dos'])
     expect(wrapper.find('.slash-item').classes()).toContain('current')
   })
 

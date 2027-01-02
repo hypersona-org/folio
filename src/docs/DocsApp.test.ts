@@ -563,7 +563,7 @@ describe('Folio Docs', () => {
     expect(wrapper!.find('.popover-replies').text()).toContain('Only if the tiles are really free')
   })
 
-  it('adds a page in a folder as a docs 1.1.0 Document with its title in its front matter and about the file, not <>', async () => {
+  it('adds a page in a folder as a docs 1.3.0 Document with its title in its front matter and about the file, not <>', async () => {
     const { server } = await openGarden()
     const folder = wrapper!.findAll('.docs-folder').find(f => f.text().startsWith('Garden'))!
     await folder.find('.icon-button').trigger('click')
@@ -573,7 +573,7 @@ describe('Folio Docs', () => {
     const created = [...server.resources.entries()]
       .find(([key, r]) => r.kind === 'file' && server.resources.has(`${key}/meta`) && server.body(`${key}/meta`).includes('"Seed order"'))!
     expect(String(created[1].body)).toBe('---\ntitle: "Seed order"\n---\n')
-    expect(created[1].conformsTo).toEqual(['https://hypersona.org/shapehub/docs@1.1.0#Document'])
+    expect(created[1].conformsTo).toEqual(['https://hypersona.org/shapehub/docs@1.3.0#Document'])
     const meta = server.body(`${created[0]}/meta`)
     expect(meta).toContain(`<${created[0]}> <http://purl.org/dc/terms/conformsTo>`)
     expect(meta).toContain('"Seed order"')
