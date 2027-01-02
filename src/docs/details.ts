@@ -8,13 +8,25 @@ export interface Details {
   icon?: string
 }
 
+/** An emoji that exists, as one sign. A browser that does not know the list (before 2024) goes without. */
+const EMOJI = (() => {
+  try {
+    return new RegExp(String.raw`^\p{RGI_Emoji}$`, 'v')
+  }
+  catch {
+    return undefined
+  }
+})()
+
 /**
  * The one sign a page shows as its icon. Folio stores one emoji, but another app, or the text of a page that someone
- * shares, can hold any words there, which would run over the title. What is stored stays as it is.
+ * shares, can hold any words there, which would run over the title. Signs can also be joined into one that no picture
+ * exists of, which shows as all of them: then it is the first. What is stored stays as it is.
  */
 export function shownIcon(stored: string | undefined): { icon?: string } {
   const [first] = new Intl.Segmenter().segment((stored ?? '').trim())
-  return first === undefined ? {} : { icon: first.segment }
+  if (first === undefined) return {}
+  return { icon: EMOJI?.test(first.segment) === false ? [...first.segment][0]! : first.segment }
 }
 
 /** What a page is called while nobody gave it a title. */

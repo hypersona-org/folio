@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { EMOJI } from './emoji'
 import { shownIcon, shownTitle } from './details'
 
 describe('page details', () => {
@@ -11,8 +12,10 @@ describe('page details', () => {
 
 describe('the icon a page shows', () => {
   it('is one sign, whatever is stored', () => {
-    for (const [stored, icon] of [['🌱', '🌱'], [' 🌱🌻🌳 ', '🌱'], ['👩‍🌾🥕', '👩‍🌾'], ['🗺️', '🗺️'], ['🇧🇪🇵🇹', '🇧🇪'], ['Garden', 'G']])
+    for (const [stored, icon] of [['🌱', '🌱'], [' 🌱🌻🌳 ', '🌱'], ['👩‍🌾🥕', '👩‍🌾'], ['🗺️', '🗺️'], ['🇧🇪🇵🇹', '🇧🇪'], ['👍🏽', '👍🏽'], ['1️⃣', '1️⃣'], ['Garden', 'G'],
+      ['🌱\u200D🌻\u200D🌳\u200D🍅', '🌱'], [`a${'\u0301'.repeat(40)}`, 'a']])
       expect(shownIcon(stored), stored).toEqual({ icon })
+    for (const { char } of EMOJI) expect(shownIcon(char), char).toEqual({ icon: char })
     for (const none of [undefined, '', '  ']) expect(shownIcon(none)).toEqual({})
   })
 })
