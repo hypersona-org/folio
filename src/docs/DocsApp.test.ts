@@ -186,11 +186,11 @@ describe('Folio Docs', () => {
     expect(writes(server)).toEqual([])
   })
 
-  it('says in the page menu where to see who can read and suggest, and opens it in Hypersona', async () => {
+  it('says in the page menu where to see who can see it, and opens it in Hypersona', async () => {
     await openGarden()
     await wrapper!.find('.more button[aria-label="More"]').trigger('click')
     const access = wrapper!.find('.more-menu .menu-access')
-    expect(access.text()).toContain('Who can read and suggest')
+    expect(access.text()).toContain('Who can see this page')
     expect(access.attributes()).toMatchObject({ role: 'menuitem', href: `${BASE}/admin/apps`, target: '_blank', rel: 'noopener' })
   })
 
@@ -347,7 +347,7 @@ describe('Folio Docs', () => {
   it('stores nothing of a new page nobody wrote on', async () => {
     const server = await openNew()
     await wrapper!.find('.more .icon-button').trigger('click')
-    await wrapper!.findAll('[role=menuitem]').find(item => item.text() === 'Delete page')!.trigger('click')
+    await wrapper!.findAll('[role=menuitem]').find(item => item.text() === 'Delete')!.trigger('click')
     await settle()
     expect(wrapper!.find('[data-state=empty]').exists()).toBe(true)
     expect(wrapper!.find('.docs-toast').exists()).toBe(false)
@@ -1371,7 +1371,7 @@ describe('Folio Docs', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { server, plan, shed } = await openGarden()
     await wrapper!.find('.more .icon-button').trigger('click')
-    await wrapper!.find('.more-menu .add-picture').trigger('click')
+    await wrapper!.find('.more-menu .menu-picture').trigger('click')
     for (let i = 0; i < 40 && !wrapper!.find('.cell').exists(); i++) await settle()
     expect(wrapper!.find('.cell-name').text()).toBe('shed-roof.png')
     await wrapper!.find('#alt-text').setValue('The new shed roof')
@@ -1394,7 +1394,7 @@ describe('Folio Docs', () => {
     expect(page.find('.folio').classes()).toContain('phone-main')
     // The page menu lives in the phone bar, since the shell's top bar is hidden.
     await bar.find('.more [aria-label=More]').trigger('click')
-    expect(bar.find('.more-menu .link-todos').exists()).toBe(true)
+    expect(bar.find('.more-menu .menu-todos').exists()).toBe(true)
     // Share sits in this menu on a phone (round v235, 1253:324) and opens its bottom sheet. Its list of shares is not
     // served here: answer it as off, as a server without sharing does.
     const real = globalThis.fetch
@@ -1440,7 +1440,7 @@ describe('Folio Docs', () => {
     async function remove() {
       await wrapper!.get('.more .icon-button').trigger('click')
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
-      await wrapper!.get('.more-menu .danger').trigger('click')
+      await wrapper!.get('.more-menu .menu-delete').trigger('click')
       await settle()
     }
 
@@ -1500,7 +1500,7 @@ describe('Folio Docs', () => {
       await settle()
       expect(titles()).toContain('Garden plan for spring')
       await wrapper!.get('.more .icon-button').trigger('click')
-      await wrapper!.get('.more-menu .danger').trigger('click')
+      await wrapper!.get('.more-menu .menu-delete').trigger('click')
       await vi.advanceTimersByTimeAsync(6000)
       await settle()
       expect(titles()).not.toContain('Garden plan for spring')
@@ -1542,7 +1542,7 @@ describe('Folio Docs', () => {
     it('links and unlinks a to-do in the page metadata, and never writes the to-do', async () => {
       const { server, plan, other, todos } = await openLinked()
       await wrapper!.find('.more .icon-button').trigger('click')
-      await wrapper!.find('.more-menu .link-todos').trigger('click')
+      await wrapper!.find('.more-menu .menu-todos').trigger('click')
       await settle()
       const row = (name: string) => wrapper!.findAll('.link-dialog .link-row').find(r => r.text().includes(name))!
       expect(wrapper!.findAll('.link-dialog h3').map(h => h.text())).toEqual(['Garden tasks', 'Lisbon in May'])
@@ -1575,7 +1575,7 @@ describe('Folio Docs', () => {
     it('links another deck in place of the one the page had', async () => {
       const { server, plan, deck, otherDeck } = await openLinked()
       await wrapper!.find('.more .icon-button').trigger('click')
-      await wrapper!.find('.more-menu .link-deck').trigger('click')
+      await wrapper!.find('.more-menu .menu-deck').trigger('click')
       await settle()
       const linked = wrapper!.findAll('.link-dialog .deck-row').map(r => [r.find('.link-name').text(), r.attributes('aria-pressed')])
       expect(linked).toEqual([['Allotment season 2027', 'true'], ['Home renovation budget', 'false']])
@@ -2264,7 +2264,7 @@ describe('Folio Docs', () => {
       expect(server.body(page)).toMatch(/\[ \] Measure the roof and the gutter\n/)
       // No row of it stays in the to-dos Docs reads, so the link dialog does not list it either.
       await wrapper!.find('.more .icon-button').trigger('click')
-      await wrapper!.find('.more-menu .link-todos').trigger('click')
+      await wrapper!.find('.more-menu .menu-todos').trigger('click')
       await settle()
       expect(wrapper!.find('.link-dialog').text()).not.toContain('Measure the roof and the gutter')
       expect(wrapper!.findAll('.linked-todo')).toHaveLength(before)
@@ -2358,7 +2358,7 @@ describe('Folio Docs', () => {
     const title = wrapper!.get('.page-title').text()
     expect(wrapper!.findAll('.page-link').length).toBeGreaterThan(1)
     await wrapper!.get('.more .icon-button').trigger('click')
-    await wrapper!.get('.more-menu .danger').trigger('click')
+    await wrapper!.get('.more-menu .menu-delete').trigger('click')
     await settle()
     expect(wrapper!.get('.page-title').text()).not.toBe(title)
     expect(wrapper!.findAll('.page-link').map(link => link.text())).not.toContain(title)

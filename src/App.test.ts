@@ -2289,6 +2289,21 @@ describe('The suite', () => {
     expect(window.location.search).toBe('')
   })
 
+  it('opens what a copied link names after Connect, and when a persona was handed over', async () => {
+    server.config = { issuer: BASE, parts: PARTS }
+    const named = encodeURIComponent(`${BASE}/p/other/r/7`)
+    address(`${ORIGIN}/shared?persona=${PERSONA}#${named}`)
+    let sent = ''
+    open(0, href => sent = href)
+    await until(() => sent !== '', 'the trip to Hypersona')
+    expect(window.location.href).toBe(`${ORIGIN}/shared#${named}`)
+    address(server.op.authorize(sent))
+    const app = open()
+    await until(() => window.location.pathname === '/shared' && app.find('.part-shared').exists(), 'Shared with you again')
+    expect(window.location.href).toBe(`${ORIGIN}/shared#${named}`)
+    expect(window.sessionStorage.getItem('folio.connect.at')).toBeNull()
+  })
+
   it.each(['/', '/no-such-part'])('opens Home at %s, also after another part was open', async (path) => {
     server.config = { issuer: BASE, parts: PARTS }
     const board = await connected()

@@ -30,7 +30,7 @@ export function todo(name: string, options: { due?: number, done?: boolean } = {
     <${schema}dateCreated> "${day(-3)}"^^<${xsd}>${options.due === undefined ? '' : ` ; <${schema}scheduledTime> "${day(options.due)}"^^<${xsd}>`} .`
 }
 
-export function garden(): { server: StandIn, plan: string, anna: string, shed: string, todos: string[], other: string, deck: string, otherDeck: string } {
+export function garden(): { server: StandIn, home: string, plan: string, anna: string, shed: string, todos: string[], other: string, deck: string, otherDeck: string } {
   const server = new StandIn()
   const toDos = server.folder(server.root, TASKS_HOME)
   const gardenTasks = server.folder(toDos, 'Garden tasks')
@@ -70,5 +70,5 @@ export function garden(): { server: StandIn, plan: string, anna: string, shed: s
     <${doc}after> "## Watering while I am in Lisbon\\n\\nFrom 12 to 19 May Anna waters beds 1 and 2 on Tuesday and Friday. The rain barrel by the shed is enough for one week." ;
     <${doc}author> "Claude" ; <https://schema.org/description> "Adds who waters the beds while you are away." ;
     <https://schema.org/dateCreated> "${new Date(now - 60000).toISOString()}"^^<http://www.w3.org/2001/XMLSchema#dateTime> .`, 'text/turtle', [SUGGESTION])
-  return { server, plan, anna, shed, todos, other, deck, otherDeck }
+  return { server, home, plan, anna, shed, todos, other, deck, otherDeck }
 }

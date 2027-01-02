@@ -48,7 +48,7 @@ export const TURNS: { kind: BlockKind | 'callout' | 'toggle', name: string, glyp
 ]
 
 /** What a slash menu item does: turn the block into a kind, or bring in a thing from the person's Hypersona. */
-export type SlashAction = { block: BlockKind } | { insert: 'table' | 'divider' | 'callout' | 'toggle' } | { hypersona: 'mention' | 'picture' | 'todos' }
+export type SlashAction = { block: BlockKind } | { insert: 'table' | 'divider' | 'callout' | 'toggle' } | { hypersona: 'page' | 'mention' | 'picture' | 'todos' }
 
 export interface SlashItem {
   id: string
@@ -75,6 +75,7 @@ export const SLASH_ITEMS: SlashItem[] = [
   { id: 'table', name: 'Simple table', hint: 'Rows and columns in the text', glyph: 'table', group: 'write', action: { insert: 'table' } },
   { id: 'code', name: 'Code', hint: 'Shown as it is', glyph: 'code', group: 'write', action: { block: 'codeblock' } },
   { id: 'divider', name: 'Divider', hint: 'Between two parts', glyph: 'divider', also: 'line rule', group: 'write', action: { insert: 'divider' } },
+  { id: 'page-link', name: 'Link to a page', hint: 'One you already have', glyph: 'link', also: 'mention', group: 'write', action: { hypersona: 'page' } },
   { id: 'mention', name: 'Mention a person', hint: 'From your people', glyph: 'at', group: 'hypersona', action: { hypersona: 'mention' } },
   { id: 'picture', name: 'Picture', hint: 'From your pictures', glyph: 'picture', also: 'image photo', group: 'hypersona', action: { hypersona: 'picture' } },
   { id: 'todos', name: 'Link to-dos', hint: 'From your lists', glyph: 'todos', group: 'hypersona', action: { hypersona: 'todos' } },

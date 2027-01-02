@@ -97,6 +97,7 @@ const legal = typeof window === 'undefined' ? undefined : legalName(window.locat
 const connecting = typeof window !== 'undefined' && isCallback(window.location.href)
 /** Where the part the person connects from is kept during the trip to Hypersona, which sends them back to `/`. */
 const FROM_KEY = 'folio.connect.from'
+const AT_KEY = 'folio.connect.at'
 /** The part this page is about to show, before the config is read: the way back from Hypersona is always the root. */
 const going: FolioPartId = connecting ? keptFrom() ?? 'home' : partOf(window.location.pathname)
 const note = ref<string>()
@@ -170,7 +171,7 @@ function handedOver(): string | undefined {
   const id = url.searchParams.get('persona')
   if (id === null) return undefined
   url.searchParams.delete('persona')
-  window.history.replaceState(null, '', `${url.pathname}${url.search}`)
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
   return /^[a-z0-9-]{1,64}$/.test(id) ? id : undefined
 }
 
@@ -194,7 +195,7 @@ onMounted(async () => {
       // part back to Folio's root; the part the person connected from opens again.
       const from = cameFrom()
       const asked = askedMemoriesIn()
-      window.history.replaceState(null, '', from === undefined ? window.location.pathname : PATHS[from])
+      window.history.replaceState(null, '', from === undefined ? window.location.pathname : `${PATHS[from]}${cameAt()}`)
       if (from !== undefined && props.part === undefined) config.value = { ...config.value, part: from }
       const left = personaOf(session.value)
       if (await finish(session.value, href) === 'denied') {
@@ -400,6 +401,7 @@ function fail(error: unknown) {
 function rememberPart() {
   try {
     if (config.value !== undefined) window.sessionStorage.setItem(FROM_KEY, config.value.part)
+    window.sessionStorage.setItem(AT_KEY, window.location.hash)
   }
   catch {
     // No session storage: the person comes back to Home.
@@ -416,6 +418,18 @@ function cameFrom(): FolioPartId | undefined {
     // Nothing was kept then either.
   }
   return from
+}
+
+/** The page, list or deck that a link named when it was opened before Folio was connected, once. */
+function cameAt(): string {
+  try {
+    const at = window.sessionStorage.getItem(AT_KEY)
+    window.sessionStorage.removeItem(AT_KEY)
+    return at ?? ''
+  }
+  catch {
+    return ''
+  }
 }
 
 function keptFrom(): FolioPartId | undefined {

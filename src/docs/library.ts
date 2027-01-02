@@ -276,9 +276,20 @@ export class Library {
     this.write(page, { body: withFront(row?.data.body ?? '', frontOf(row), markdown) })
   }
 
-  /** True for a link to a to-do in the person's Hypersona: an address in the service that is no person they keep. */
+  /**
+   * True for a link to a to-do in the person's Hypersona: an address in the service that is no person or page they keep.
+   * Once the to-dos are read, one that is not among them still is a to-do where a page names it, as Folio does with every
+   * to-do of a line. Any other address may be of a page that was deleted, and a link to that is not a line's to-do.
+   */
   isTodo(href: string): boolean {
-    return href.startsWith(`${this.base}/`) && !this.state.people.some(p => p.id === href)
+    const { people, pages, todos, linksRead } = this.state
+    if (!href.startsWith(`${this.base}/`) || people.some(p => p.id === href) || pages.some(p => p.resource === href)) return false
+    return !linksRead || todos.some(todo => todo.id === href) || pages.some(p => p.details.mentions.includes(href))
+  }
+
+  /** True for a link to a page, also to one that is gone by now: an address in the service that is no person and no to-do. */
+  isPage(href: string): boolean {
+    return href.startsWith(`${this.base}/`) && !this.state.people.some(p => p.id === href) && !this.isTodo(href)
   }
 
   /**

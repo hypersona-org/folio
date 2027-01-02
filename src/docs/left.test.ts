@@ -258,7 +258,7 @@ describe('the last words of a page', { timeout: 20_000 }, () => {
     tab.type(' and canes')
     await vi.waitFor(() => expect(tab.note()).toContain('Could not save the page'), { timeout: 4000 })
     await tab.wrapper.find('button[aria-label="More"]').trigger('click')
-    await tab.wrapper.find('.danger').trigger('click')
+    await tab.wrapper.find('.more-menu .menu-delete').trigger('click')
     await settle(2500)
     expect(tab.text()).not.toContain('Buy string')
     expect(notes()).toMatchObject([{ mine: TEXT.replace('string', 'string and canes') }])

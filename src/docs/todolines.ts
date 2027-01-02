@@ -84,9 +84,9 @@ export function lineTodos(markdown: string, isTodo: (href: string) => boolean): 
 /**
  * The page with its first line that says `says`, and belongs to no to-do yet, linked to this one, and whether that line
  * is ticked. `says` is the line's text, and where it is known also its Markdown, which finds a line with bold or code in
- * it too. Undefined without such a line.
+ * it too. A link to another page (`isPage`) in the line stays. Undefined without such a line.
  */
-export function linkedLine(markdown: string, says: { text: string, markdown?: string }, iri: string, isTodo: (href: string) => boolean): { markdown: string, checked: boolean } | undefined {
+export function linkedLine(markdown: string, says: { text: string, markdown?: string }, iri: string, isTodo: (href: string) => boolean, isPage: (href: string) => boolean = () => false): { markdown: string, checked: boolean } | undefined {
   const free = todoLines(markdown, isTodo).filter(line => line.iri === undefined)
   const found = free.find(line => line.text === says.markdown) ?? free.find(line => unescape(line.text) === says.text)
   if (found === undefined) return undefined
@@ -94,7 +94,7 @@ export function linkedLine(markdown: string, says: { text: string, markdown?: st
   const source = lines[found.line]!.trimEnd()
   // A single backslash at the end stands for a line break: in the link it would escape the bracket that closes it.
   const text = trailing(found.text, '\\').length % 2 === 1 ? found.text.slice(0, -1) : found.text
-  lines[found.line] = `${source.slice(0, source.length - found.text.length)}[${asLinkText(text)}](${iri})${found.text.slice(text.length)}`
+  lines[found.line] = `${source.slice(0, source.length - found.text.length)}${around(text, iri, isPage)}${found.text.slice(text.length)}`
   return { markdown: lines.join('\n'), checked: found.checked }
 }
 
@@ -152,6 +152,21 @@ export function linkText(name: string): string {
 /** What a to-do line's Markdown holds, read by `todoLines`: for a line written by the editor on its own. */
 export function todoSource(markdown: string): string | undefined {
   return taskLines(markdown.trim())[0]?.content
+}
+
+/**
+ * The Markdown of a line with its words linked to the to-do and its links to other pages left as they are. Bold or crossed
+ * out words can begin before such a link and end after it: then the to-do's link goes around all of them.
+ */
+function around(markdown: string, iri: string, isPage: (href: string) => boolean): string {
+  const pages = addressLinks(markdown).filter(link => isPage(link.address))
+  const parts = [...pages.map((page, i) => markdown.slice(pages[i - 1]?.end ?? 0, page.start)), markdown.slice(pages.at(-1)?.end ?? 0)]
+  if (pages.length === 0 || parts.some(part => /[*_~]/.test(part))) return `[${asLinkText(markdown)}](${iri})`
+  const linked = (part: string) => {
+    const words = part.trim()
+    return words === '' ? part : part.replace(words, () => `[${asLinkText(words)}](${iri})`)
+  }
+  return parts.map((part, i) => linked(part) + (pages[i] === undefined ? '' : markdown.slice(pages[i].start, pages[i].end))).join('')
 }
 
 /** A line's Markdown as the text of one link around all of it: no link in it, and no bare bracket. */
