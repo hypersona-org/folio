@@ -426,7 +426,7 @@ a.format-key { text-decoration: none; font-size: 13px; }
 .drawing-tools button, .drawing-bar button { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border: 0; border-radius: 8px; background: none; color: var(--f2-text); font: 500 14px/20px var(--f2-ui, 'Inter Variable', sans-serif); cursor: pointer; }
 .drawing-tools button:hover { background: var(--f2-hover); }
 .drawing-icon { display: grid; color: var(--f2-muted); }
-.drawing.ProseMirror-selectednode { box-shadow: 0 0 0 2px var(--f2-agent); }
+.drawing:is(.ProseMirror-selectednode, .chosen) { box-shadow: 0 0 0 2px var(--f2-agent); }
 /* Its code: open while the caret is in it, and where no drawing could be made of it. */
 .drawing.editing { box-shadow: var(--f2-raise); }
 .drawing.editing > .drawing-bar { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--f2-line); font: 600 15px/20px var(--f2-ui, 'Inter Variable', sans-serif); user-select: none; }

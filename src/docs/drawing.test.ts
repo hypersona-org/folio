@@ -6,7 +6,7 @@ import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorState } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { drawingKeys, drawingView, drawings, saying } from './drawing'
-import { NotFinished } from './mermaid'
+import { NotFinished, arrived } from './mermaid'
 import type * as Mermaid from './mermaid'
 
 // What makes the drawing is tried in mermaid.test.ts; here it answers at once, or not at all.
@@ -68,7 +68,8 @@ async function page(markdown = PAGE, { readOnly = false, marked = () => [] as nu
 const frame = () => document.querySelector<HTMLElement>('.drawing')!
 const picture = () => frame().querySelector('.drawing-see')!.shadowRoot?.textContent
 const said = () => frame().querySelector('.drawing-say')!.textContent
-const press = (view: EditorView, key: string) => view.someProp('handleKeyDown', handle => handle(view, new KeyboardEvent('keydown', { key })) || undefined) === true
+const press = (view: EditorView, key: string, held: KeyboardEventInit = {}) => view.someProp('handleKeyDown', handle => handle(view, new KeyboardEvent('keydown', { key, ...held })) || undefined) === true
+const chosen = (view: EditorView) => view.state.selection instanceof NodeSelection && view.state.selection.node.textContent
 const button = (name: string) => frame().querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!
 /** Puts the caret in the block with these words, at its start or its end. */
 function caret(view: EditorView, words: string, end = false) {
@@ -211,19 +212,102 @@ describe('The keys beside a drawing', () => {
     expect(editor!.action(getMarkdown())).toBe('Before.\n\nAfter.\n')
   })
 
-  it('Escape goes to the line under it, or chooses a drawing that is the last of the page', async () => {
-    let view = await page()
+  it('do so with whatever is held down beside them', async () => {
+    const view = await page()
+    for (const held of [{ shiftKey: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { ctrlKey: true, shiftKey: true }]) {
+      for (const [words, end, key] of [['After', false, 'Backspace'], ['Before', true, 'Delete']] as const) {
+        caret(view, words, end)
+        expect(press(view, key, held)).toBe(true)
+        expect(chosen(view)).toBe(CODE)
+      }
+    }
+  })
+
+  const inside = CODE.replace('\n', '\n  ')
+  it.each([
+    ['the last line of a list', `- One\n- Above\n\n\`\`\`mermaid\n${CODE}\n\`\`\`\n`, 'Above', true, 'Delete'],
+    ['the last line of a quote', `> Above\n\n\`\`\`mermaid\n${CODE}\n\`\`\`\n`, 'Above', true, 'Delete'],
+    ['the line under a list that ends with one', `- One\n\n  \`\`\`mermaid\n  ${inside}\n  \`\`\`\n\nUnder\n`, 'Under', false, 'Backspace'],
+    ['the item under an item that ends with one', `- One\n\n  \`\`\`mermaid\n  ${inside}\n  \`\`\`\n\n- Under\n`, 'Under', false, 'Backspace'],
+    ['the first line of a quote under one', `\`\`\`mermaid\n${CODE}\n\`\`\`\n\n> Under\n`, 'Under', false, 'Backspace'],
+  ])('choose the drawing from %s', async (_, markdown, words, end, key) => {
+    const view = await page(markdown)
+    const before = editor!.action(getMarkdown())
+    caret(view, words, end)
+    expect(press(view, key)).toBe(true)
+    expect(chosen(view)).toBe(CODE)
+    expect(editor!.action(getMarkdown())).toBe(before)
+  })
+
+  it('take the first line of a list under one out of the list first', async () => {
+    const view = await page(`\`\`\`mermaid\n${CODE}\n\`\`\`\n\n- Under\n- Last\n`)
+    caret(view, 'Under')
+    press(view, 'Backspace')
+    expect(editor!.action(getMarkdown())).toBe(`\`\`\`mermaid\n${CODE}\n\`\`\`\n\nUnder\n\n- Last\n`)
+    press(view, 'Backspace')
+    expect(chosen(view)).toBe(CODE)
+  })
+
+  it('go from one drawing to the next as a whole, and never take a letter of its code', async () => {
+    const view = await page(`Before.\n\n\`\`\`mermaid\nA\n\`\`\`\n\n\`\`\`mermaid\nB\n\`\`\`\n\nAfter.\n`)
+    caret(view, 'B')
+    press(view, 'Backspace')
+    expect(chosen(view)).toBe('A')
+    press(view, 'Delete')
+    expect(chosen(view)).toBe('B')
+    press(view, 'Delete')
+    expect(editor!.action(getMarkdown())).toBe('Before.\n\nAfter.\n')
+  })
+
+  it('Escape goes to the line under it', async () => {
+    const view = await page()
     caret(view, 'flowchart')
     expect(press(view, 'Escape')).toBe(true)
     expect(view.state.selection.$from.parent.textContent).toBe('After.')
     expect(press(view, 'Escape')).toBe(false)
-    await editor!.destroy()
-    view = await page(PAGE.replace('\nAfter.\n', ''))
-    caret(view, 'flowchart')
-    press(view, 'Escape')
-    expect(view.state.selection).toBeInstanceOf(NodeSelection)
-    expect(openNow()).toBe(false)
   })
+
+  it.each([['the end of the page', ''], ['a list', '\n- One\n'], ['a divider', '\n***\n'], ['another drawing', '\n```mermaid\nB\n```\n']])('Escape makes a line for what is typed next before %s', async (_, after) => {
+    const start = PAGE.replace('\nAfter.\n', '')
+    const view = await page(start + after)
+    caret(view, 'flowchart')
+    expect(press(view, 'Escape')).toBe(true)
+    expect(document.querySelector('.drawing.editing')).toBeNull()
+    view.dispatch(view.state.tr.insertText('Next.'))
+    expect(editor!.action(getMarkdown())).toBe(`${start}\nNext.\n${after}`)
+  })
+
+  it('Done at the end of the page closes the code and leaves the page as it is', async () => {
+    const markdown = PAGE.replace('\nAfter.\n', '')
+    const view = await page(markdown)
+    caret(view, 'flowchart')
+    button('Done').click()
+    expect(openNow()).toBe(false)
+    expect(view.state.doc.childCount).toBe(2)
+    expect(editor!.action(getMarkdown())).toBe(markdown)
+  })
+})
+
+it('a drawing in a selection of more than it shows that it is in it', async () => {
+  const view = await page()
+  const select = (from: number, to: number) => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+  select(1, view.state.doc.content.size - 1)
+  expect(frame().classList.contains('chosen')).toBe(true)
+  select(1, 4)
+  expect(frame().classList.contains('chosen')).toBe(false)
+})
+
+it('a drawing that could not be made is made once another one has fetched the library', async () => {
+  library.online = false
+  await page()
+  await vi.waitFor(() => expect(frame().dataset.state).not.toBe('drawn'))
+  await new Promise(resolve => setTimeout(resolve, 20))
+  library.online = true
+  for (const tell of arrived) tell()
+  await vi.waitFor(() => expect(frame().dataset.state).toBe('drawn'))
+  await editor!.destroy()
+  editor = undefined
+  expect(arrived.size).toBe(0)
 })
 
 it('says what is wrong in words, with a line when it is known', () => {

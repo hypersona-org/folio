@@ -1,14 +1,15 @@
 import { codeBlockSchema } from '@milkdown/kit/preset/commonmark'
 import type { Node } from '@milkdown/kit/prose/model'
-import { keymap } from '@milkdown/kit/prose/keymap'
+import { keydownHandler } from '@milkdown/kit/prose/keymap'
 import { NodeSelection, Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state'
 import type { Command, EditorState } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import type { EditorView, NodeView } from '@milkdown/kit/prose/view'
 import { $prose, $view } from '@milkdown/kit/utils'
 import { iconMarkup } from '@/components/icons'
-import { NotFinished, STYLES, draw, drawn } from './mermaid'
+import { NotFinished, STYLES, arrived, draw, drawn } from './mermaid'
 import type { Drawing } from './mermaid'
+import { MAC } from './toggle'
 
 /**
  * A block of `mermaid` code shows as a drawing, with its code behind Edit (round v342). The code stays what the page
@@ -49,20 +50,24 @@ export const drawings = (marked: (state: EditorState) => readonly number[]) => $
         const $pos = state.doc.resolve(Math.min(pos, state.doc.content.size))
         if (isDrawing($pos.parent)) found.set($pos.before(), 'with-code')
       }
+      // A selection over a drawing shows on it: its picture is no text that a browser marks.
+      const { from, to } = state.selection
+      if (around(state) === undefined && !(state.selection instanceof NodeSelection)) state.doc.nodesBetween(from, to, (node, pos) => { if (from !== to && isDrawing(node)) found.set(pos, 'chosen') })
       if (open !== undefined) found.set(open, 'editing')
       return DecorationSet.create(state.doc, [...found].map(([pos, name]) => Decoration.node(pos, pos + state.doc.nodeAt(pos)!.nodeSize, { class: name })))
     },
   },
 }))
 
-/** The drawing right before (-1) or after (1) the line the caret is on, where that line starts or ends. */
-function beside(state: EditorState, way: -1 | 1, outside: boolean): number | undefined {
-  const { $from } = state.selection
+/** The drawing the line of the caret meets when it goes back (-1) or on (1): also the last one in a list or a toggle, or the first. */
+function beside({ doc, selection: { $from } }: EditorState, way: -1 | 1): number | undefined {
   for (let depth = $from.depth; depth > 0; depth--) {
-    const $edge = state.doc.resolve(way < 0 ? $from.before(depth) : $from.after(depth))
-    const next = way < 0 ? $edge.nodeBefore : $edge.nodeAfter
-    if (next !== null) return isDrawing(next) ? (way < 0 ? $edge.pos - next.nodeSize : $edge.pos) : undefined
-    if (!outside) return undefined
+    const edge = way < 0 ? $from.before(depth) : $from.after(depth)
+    const $edge = doc.resolve(edge)
+    let next = way < 0 ? $edge.nodeBefore : $edge.nodeAfter
+    let pos = way < 0 ? edge - (next?.nodeSize ?? 0) : edge
+    for (; next && !next.isTextblock && next.childCount > 0; next = way < 0 ? next.lastChild : next.firstChild) pos += way < 0 ? next.nodeSize - 1 - next.lastChild!.nodeSize : 1
+    if (next) return isDrawing(next) ? pos : undefined
   }
   return undefined
 }
@@ -71,44 +76,72 @@ function beside(state: EditorState, way: -1 | 1, outside: boolean): number | und
 const into = (way: -1 | 1, key: 'up' | 'down' | 'left' | 'right'): Command => (state, dispatch, view) => {
   const { selection } = state
   if (!(selection instanceof TextSelection) || !selection.empty || view?.endOfTextblock(key) !== true) return false
-  const pos = beside(state, way, true)
+  const pos = beside(state, way)
   if (pos === undefined) return false
   const at = way < 0 ? pos + state.doc.nodeAt(pos)!.nodeSize - 1 : pos + 1
   dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, at)).scrollIntoView())
   return true
 }
 
-/** Backspace and Delete beside a drawing choose it as a whole: the line would otherwise go into code nobody sees. */
+/** A key that joins two lines beside a drawing chooses it as a whole: the line would otherwise go into code nobody sees. */
 const choose = (way: -1 | 1): Command => (state, dispatch) => {
   const { selection } = state
+  if (selection instanceof NodeSelection && isDrawing(selection.node)) {
+    const tr = state.tr.deleteSelection()
+    // The next press takes the drawing after it as a whole too, and not the first letter of its code.
+    const { $from } = tr.selection
+    if (isDrawing($from.parent)) tr.setSelection(NodeSelection.create(tr.doc, $from.before()))
+    dispatch?.(tr.scrollIntoView())
+    return true
+  }
   if (!(selection instanceof TextSelection) || !selection.empty) return false
-  const { parentOffset, parent } = selection.$from
-  if (isDrawing(parent) || parentOffset !== (way < 0 ? 0 : parent.content.size)) return false
-  const pos = beside(state, way, false)
+  const { $from } = selection
+  if ($from.parentOffset !== (way < 0 ? 0 : $from.parent.content.size)) return false
+  // Before the first words of a list the key takes the line out of the list, and joins nothing.
+  if (way < 0 && $from.depth > 2 && $from.node(-1).type.name === 'list_item' && $from.index(-1) === 0 && $from.index(-2) === 0) return false
+  const pos = beside(state, way)
   if (pos === undefined) return false
   dispatch?.(state.tr.setSelection(NodeSelection.create(state.doc, pos)).scrollIntoView())
   return true
 }
 
-/** Out of the code, to the line under the drawing; where there is none the drawing itself is chosen. */
-const leave: Command = (state, dispatch) => {
+/** Which way a key joins the line, with whatever is held down beside it: a browser joins lines at each of them. */
+function joins({ key, code, ctrlKey, altKey }: KeyboardEvent): -1 | 1 | undefined {
+  if (key === 'Backspace') return MAC && ctrlKey && altKey ? 1 : -1
+  if (key === 'Delete' || (MAC && ((ctrlKey && key === 'd') || (altKey && code === 'KeyD')))) return 1
+  return MAC && ctrlKey && key === 'h' ? -1 : undefined
+}
+
+/** Out of the code, to the line under the drawing. Where there is none, `line` makes one: what is typed next never takes the place of the drawing. */
+const leave = (line: boolean): Command => (state, dispatch) => {
   const pos = around(state)
   if (pos === undefined) return false
   const end = pos + state.doc.nodeAt(pos)!.nodeSize
   const next = state.doc.nodeAt(end)
-  dispatch?.(state.tr.setSelection(next?.isTextblock && !isDrawing(next) ? TextSelection.create(state.doc, end + 1) : NodeSelection.create(state.doc, pos)))
+  const under = next?.isTextblock === true && !isDrawing(next)
+  const tr = state.tr
+  if (!under && line) tr.insert(end, state.schema.nodes.paragraph!.create())
+  dispatch?.(tr.setSelection(under || line ? TextSelection.create(tr.doc, end + 1) : NodeSelection.create(tr.doc, pos)).scrollIntoView())
   return true
 }
 
-export const drawingKeys = $prose(() => keymap({
-  ArrowUp: into(-1, 'up'),
-  ArrowLeft: into(-1, 'left'),
-  ArrowDown: into(1, 'down'),
-  ArrowRight: into(1, 'right'),
-  Backspace: choose(-1),
-  Delete: choose(1),
-  Escape: leave,
-}))
+export const drawingKeys = $prose(() => {
+  const keys = keydownHandler({
+    ArrowUp: into(-1, 'up'),
+    ArrowLeft: into(-1, 'left'),
+    ArrowDown: into(1, 'down'),
+    ArrowRight: into(1, 'right'),
+    Escape: leave(true),
+  })
+  return new Plugin({
+    props: {
+      handleKeyDown: (view, event) => {
+        const way = joins(event)
+        return way === undefined ? keys(view, event) : choose(way)(view.state, view.dispatch)
+      },
+    },
+  })
+})
 
 /** What a person reads when the code is no drawing yet. */
 export function saying({ line, tooMuch }: NotFinished, before: boolean): string {
@@ -277,6 +310,7 @@ function drawingOf(first: Node, view: EditorView, getPos: () => number | undefin
   state('waiting')
   resized.observe(view.dom)
   window.addEventListener('online', again)
+  arrived.add(again)
 
   for (const part of [bar, tools]) part.addEventListener('mousedown', event => event.preventDefault())
   edit.addEventListener('click', () => {
@@ -287,7 +321,7 @@ function drawingOf(first: Node, view: EditorView, getPos: () => number | undefin
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos + 1 + node.content.size)).scrollIntoView())
   })
   done.addEventListener('click', () => {
-    leave(view.state, view.dispatch)
+    leave(false)(view.state, view.dispatch)
     view.dom.blur()
   })
   larger.addEventListener('click', () => { if (shown !== undefined) enlarge(shown) })
@@ -309,6 +343,7 @@ function drawingOf(first: Node, view: EditorView, getPos: () => number | undefin
       clearTimeout(timer)
       resized.disconnect()
       window.removeEventListener('online', again)
+      arrived.delete(again)
     },
   }
 }

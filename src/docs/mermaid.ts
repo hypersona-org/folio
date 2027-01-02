@@ -50,8 +50,8 @@ svg { display: block; width: 100%; height: auto; }
 
 const SVG = 'http://www.w3.org/2000/svg'
 const SHAPES = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textPath', 'defs', 'marker', 'title', 'desc', 'symbol', 'use', 'clipPath', 'mask', 'pattern', 'linearGradient', 'radialGradient', 'stop'])
-/** An address that leads out of the drawing. Inside it `url(#…)` names a marker or a colour. */
-const OUTSIDE = /url\(\s*(?!["']?#)/i
+/** An address that leads out of the drawing, in each way a style can write one. Inside it `url(#…)` names a marker or a colour. */
+const OUTSIDE = /url\(\s*(?!["']?#)|(?:image|image-set|src)\(|\\/i
 
 /** Only shapes and words: no script, no style sheet, no picture, no link and no address outside the drawing. */
 export function plainTree(root: Element): void {
@@ -78,10 +78,13 @@ function restyle(root: Element): void {
 }
 
 let library: Promise<Mermaid> | undefined
+/** Told when the library is there: one drawing may have asked for it again after others had given up. */
+export const arrived = new Set<() => void>()
 function fetched(): Promise<Mermaid> {
   library ??= import('mermaid').then(({ createMermaid }) => {
     const mermaid = createMermaid()
     mermaid.initialize(CONFIG)
+    queueMicrotask(() => { for (const tell of [...arrived]) tell() })
     return mermaid
   })
   // Without a network it is asked again the next time.

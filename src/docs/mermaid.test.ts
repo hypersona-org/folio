@@ -81,4 +81,12 @@ describe('What goes on the page of a drawing', () => {
     expect(left).toContain('#m')
     expect(left).toContain('href="#shape"')
   })
+
+  it.each([
+    'image-set("https://out.example/x" 1x)', 'src("https://out.example/x")', 'image("https://out.example/x")', '\\75rl(https://out.example/x)',
+  ])('has no address written in another way: %s', (value) => {
+    const left = plain(`<rect fill='${value}' style='fill: ${value}'/>`)
+    expect(left).toContain('<rect')
+    expect(left).not.toMatch(/out\.example|fill/)
+  })
 })
